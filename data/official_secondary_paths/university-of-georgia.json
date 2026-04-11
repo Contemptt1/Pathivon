@@ -1,0 +1,186 @@
+[
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/13626",
+    "labels": [
+      "Learning, Design, and Technology"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/67330",
+    "labels": [
+      "Publishing"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/74845",
+    "labels": [
+      "Personal and Organizational Leadership"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/90001",
+    "labels": [
+      "Child Life"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/62630",
+    "labels": [
+      "New Media"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/43260",
+    "labels": [
+      "Water Resources"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/67181",
+    "labels": [
+      "Applied History"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/88269",
+    "labels": [
+      "Sustainability"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/52204",
+    "labels": [
+      "One Health"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/74035",
+    "labels": [
+      "Film and Media Scoring"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/21229",
+    "labels": [
+      "Studio Furniture Design and Fabrication"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/46969",
+    "labels": [
+      "Archaeological Sciences"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/17029?IDc=ARTS",
+    "labels": [
+      "Museum Studies"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/74588?IDc=ARTS",
+    "labels": [
+      "Geographic Information Science"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/82772?IDc=CAES",
+    "labels": [
+      "Leadership and Service"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "certificate",
+    "source": "https://bulletin.uga.edu/Program/Details/82831?IDc=ARTS",
+    "labels": [
+      "Medieval Studies"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "minor",
+    "source": "https://bulletin.uga.edu/Program/Details/18267?IDc=ARTS",
+    "labels": [
+      "English"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "minor",
+    "source": "https://bulletin.uga.edu/Program/Details/95018?IDc=ARTS",
+    "labels": [
+      "Geology"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "minor",
+    "source": "https://bulletin.uga.edu/Program/Details/85904?IDc=ARTS",
+    "labels": [
+      "Artificial Intelligence"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "minor",
+    "source": "https://bulletin.uga.edu/Program/Details/86328?IDc=ARTS",
+    "labels": [
+      "Medieval and Renaissance Studies"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "minor",
+    "source": "https://bulletin.uga.edu/Program/Details/10594?IDc=ARTS",
+    "labels": [
+      "Women's Studies"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "minor",
+    "source": "https://bulletin.uga.edu/Program/Details/26570?IDc=ARTS",
+    "labels": [
+      "Asian Studies"
+    ]
+  },
+  {
+    "institution_name": "University of Georgia",
+    "path_type": "minor",
+    "source": "https://bulletin.uga.edu/Program/Details/17518?IDc=VET",
+    "labels": [
+      "Animal Health"
+    ]
+  }
+]

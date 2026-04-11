@@ -9,6 +9,7 @@ from typing import Optional, Tuple
 ROOT = Path("/Users/lukelemay/Documents/ProjectGrad")
 PROGRAM_SEED_FILE = ROOT / "docs/supabase-institution-programs-seed.sql"
 OFFICIAL_PATHS_FILE = ROOT / "data/official_secondary_paths.json"
+OFFICIAL_PATHS_DIR = ROOT / "data/official_secondary_paths"
 OUTPUT_FILE = ROOT / "docs/supabase-secondary-paths-seed.sql"
 
 ROW_PATTERN = re.compile(
@@ -22,6 +23,38 @@ def sql_unescape(value: str) -> str:
 
 def sql_escape(value: str) -> str:
     return value.replace("'", "''")
+
+
+def load_official_groups() -> list[dict]:
+    if OFFICIAL_PATHS_DIR.exists():
+        groups: list[dict] = []
+
+        for path in sorted(OFFICIAL_PATHS_DIR.glob("*.json")):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, list):
+                raise ValueError(f"{path} must contain a JSON list.")
+
+            for group in data:
+                if not isinstance(group, dict):
+                    raise ValueError(f"{path} contains a non-object group.")
+                groups.append(group)
+
+        return groups
+
+    if OFFICIAL_PATHS_FILE.exists():
+        data = json.loads(OFFICIAL_PATHS_FILE.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            raise ValueError(f"{OFFICIAL_PATHS_FILE} must contain a JSON list.")
+        return data
+
+    return []
+
+
+def write_aggregate_official_groups(groups: list[dict]) -> None:
+    OFFICIAL_PATHS_FILE.write_text(
+        json.dumps(groups, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
 
 def infer_path_type_and_label(program_name: str, credential_title: str) -> Optional[Tuple[str, str]]:
@@ -70,28 +103,27 @@ def main() -> None:
             ")"
         )
 
-    if OFFICIAL_PATHS_FILE.exists():
-        official_groups = json.loads(OFFICIAL_PATHS_FILE.read_text(encoding="utf-8"))
-        for group in official_groups:
-            institution_name = group["institution_name"]
-            path_type = group["path_type"]
-            source = group.get("source", "official-catalog")
-            labels = group.get("labels", [])
+    official_groups = load_official_groups()
+    for group in official_groups:
+        institution_name = group["institution_name"]
+        path_type = group["path_type"]
+        source = group.get("source", "official-catalog")
+        labels = group.get("labels", [])
 
-            for label in labels:
-                key = (institution_name.casefold(), label.casefold(), path_type)
-                if key in seen:
-                    continue
+        for label in labels:
+            key = (institution_name.casefold(), label.casefold(), path_type)
+            if key in seen:
+                continue
 
-                seen.add(key)
-                rows.append(
-                    "  ("
-                    f"'{sql_escape(institution_name)}', "
-                    f"'{sql_escape(label)}', "
-                    f"'{path_type}', "
-                    f"'{sql_escape(source)}'"
-                    ")"
-                )
+            seen.add(key)
+            rows.append(
+                "  ("
+                f"'{sql_escape(institution_name)}', "
+                f"'{sql_escape(label)}', "
+                f"'{path_type}', "
+                f"'{sql_escape(source)}'"
+                ")"
+            )
 
     header = """delete from public.institution_secondary_paths;
 
@@ -109,6 +141,7 @@ values
         file.write(",\n".join(rows))
         file.write(";\n")
 
+    write_aggregate_official_groups(official_groups)
     print(f"Wrote {len(rows)} secondary path rows to {OUTPUT_FILE}")
 
 

@@ -1,0 +1,214 @@
+[
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/colleges-schools/arts-humanities/classical-languages-literature/classical-mythology-minor/",
+    "labels": [
+      "Classical Mythology"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/colleges-schools/arts-humanities/classical-languages-literature/greek-language-culture-minor/",
+    "labels": [
+      "Greek Language and Culture"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/colleges-schools/arts-humanities/classical-languages-literature/latin-language-literature-minor/",
+    "labels": [
+      "Latin Language and Literature"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/colleges-schools/arts-humanities/english-language-literature/digital-storytelling-poetics-minor/",
+    "labels": [
+      "Digital Storytelling and Poetics"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/colleges-schools/computer-mathematical-natural-sciences/atmospheric-oceanic-science/atmospheric-chemistry-minor/",
+    "labels": [
+      "Atmospheric Chemistry"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/colleges-schools/computer-mathematical-natural-sciences/geology/surficial-geology-minor/",
+    "labels": [
+      "Surficial Geology"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/colleges-schools/engineering/electrical-and-computer/quantum-science-engineering-minor/",
+    "labels": [
+      "Quantum Science and Engineering"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/colleges-schools/engineering/science-technology-ethics-policy-minor/",
+    "labels": [
+      "Science, Technology, Ethics and Policy"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/colleges-schools/undergraduate-studies/army-leadership-studies-minor/",
+    "labels": [
+      "Army Leadership Studies"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "certificate",
+    "source": "https://academiccatalog.umd.edu/undergraduate/",
+    "labels": [
+      "Latin American Studies Education Abroad"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "minor",
+    "source": "https://academiccatalog.umd.edu/undergraduate/",
+    "labels": [
+      "Global Poverty",
+      "Sustainability Studies",
+      "Soil Science",
+      "Agricultural Science Technology",
+      "Landscape Management",
+      "Construction Project Management",
+      "Creative Placemaking",
+      "History Theory Architecture",
+      "Real Estate Development",
+      "US Latina Latino Studies",
+      "Archaeology",
+      "Art History",
+      "Classical Mythology",
+      "Greek Language and Culture",
+      "Latin Language and Literature",
+      "Rhetoric",
+      "Creative Writing",
+      "Digital Storytelling and Poetics",
+      "Humanities, Health, and Medicine",
+      "Professional Writing",
+      "Black Women's Studies",
+      "Lesbian, Gay, Bisexual, and Transgender Studies",
+      "History",
+      "Middle Eastern Studies",
+      "Hebrew Studies",
+      "Israel Studies",
+      "Jewish Studies",
+      "Religious Studies",
+      "Latin American Studies",
+      "Linguistics",
+      "Philosophy",
+      "Arabic",
+      "Chinese Language",
+      "French Studies",
+      "German Studies",
+      "Hebrew",
+      "Italian Language and Culture",
+      "Japanese",
+      "Korean Studies",
+      "Persian Studies",
+      "Portuguese and Brazilian Studies",
+      "Russian Studies",
+      "Spanish Heritage Language and Latino Culture",
+      "Spanish Language, Culture, and Professional",
+      "Spanish Literature, Linguistics, and Culture",
+      "Music Culture",
+      "Music Performance",
+      "Arts Leadership",
+      "African Studies",
+      "Anti-Black Racism",
+      "Economics",
+      "Geographic Information Science",
+      "Remote Sensing and Environmental Change",
+      "Global Terrorism Studies",
+      "International Development and Conflict Management",
+      "Hearing and Speech Sciences",
+      "Law and Society",
+      "Neuroscience",
+      "Demography",
+      "Sociology",
+      "Survey Methodology",
+      "Business Analytics",
+      "Computational Finance",
+      "Entrepreneurial Leadership",
+      "General Business",
+      "Astronomy",
+      "Planetary Sciences",
+      "Atmospheric Chemistry",
+      "Atmospheric Sciences",
+      "Meteorology",
+      "Computer Science",
+      "Data Science",
+      "Robotics and Autonomous Systems",
+      "Entomology",
+      "Earth History",
+      "Earth Material Properties",
+      "Geochemistry",
+      "Geophysics",
+      "Hydrology",
+      "Actuarial Mathematics",
+      "Mathematics",
+      "Statistics",
+      "Physics",
+      "Disability Studies",
+      "Leadership Studies",
+      "Human Development",
+      "Education Policy, Equity, and Justice",
+      "Secondary Education",
+      "TESOL Education",
+      "Project Management",
+      "Computer Engineering",
+      "Global Engineering Leadership",
+      "Nuclear Engineering",
+      "Nanoscale Science and Technology",
+      "Science, Technology, Ethics, and Policy",
+      "Technology Entrepreneurship",
+      "Information Risk Management, Ethics, and Privacy",
+      "Technology Innovation Leadership",
+      "Media and Technology Democracy",
+      "Kinesiology: Biomechanics and Motor Control",
+      "Kinesiology: Exercise Physiology",
+      "Kinesiology: Sport, Commerce, and Culture",
+      "Nonprofit Leadership and Social Innovation",
+      "Public Leadership",
+      "Asian American Studies",
+      "Global Studies",
+      "Army Leadership Studies",
+      "Military Studies",
+      "Naval Science",
+      "Advanced Cybersecurity Experience for Students"
+    ]
+  },
+  {
+    "institution_name": "University of Maryland-College Park",
+    "path_type": "certificate",
+    "source": "https://academiccatalog.umd.edu/undergraduate/",
+    "labels": [
+      "International Agriculture and Natural Resources",
+      "LGBTQ Studies",
+      "Women, Gender, and Sexuality Studies",
+      "East Asian Studies",
+      "Latin American and Caribbean Studies",
+      "African American and Africana Studies",
+      "Leadership Studies",
+      "Secondary Education"
+    ]
+  }
+]

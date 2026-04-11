@@ -1,0 +1,34 @@
+[
+  {
+    "institution_name": "Ohio State University-Main Campus",
+    "path_type": "minor",
+    "source": "https://fisher.osu.edu/undergraduate/academics/accounting-minor",
+    "labels": [
+      "Accounting"
+    ]
+  },
+  {
+    "institution_name": "Ohio State University-Main Campus",
+    "path_type": "minor",
+    "source": "https://fisher.osu.edu/undergraduate/academics/curriculum/specializations/general-business-minor-curriculum-requirements",
+    "labels": [
+      "Business"
+    ]
+  },
+  {
+    "institution_name": "Ohio State University-Main Campus",
+    "path_type": "minor",
+    "source": "https://fisher.osu.edu/undergraduate/international-business-minor",
+    "labels": [
+      "International Business"
+    ]
+  },
+  {
+    "institution_name": "Ohio State University-Main Campus",
+    "path_type": "minor",
+    "source": "https://files.fisher.osu.edu/undergraduate/public/entrepreneurship_innovation_minor_v1.0.pdf",
+    "labels": [
+      "Innovation"
+    ]
+  }
+]

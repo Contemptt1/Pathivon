@@ -1,0 +1,185 @@
+[
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "certificate",
+    "source": "https://catalog.missouri.edu/collegeofartsandscience/additionalcertificatesminors/",
+    "labels": [
+      "Addiction Studies",
+      "American Constitutional Democracy",
+      "Arts Entrepreneurship",
+      "Biostatistics",
+      "Computational Physics",
+      "Digital Global Studies",
+      "Digital Merchandising",
+      "Ethical Theory and Practice",
+      "Geographical Information Science - Interdisciplinary",
+      "Jazz Studies",
+      "Logic and Strategic Decision Making",
+      "Multicultural Studies",
+      "Music Production",
+      "Neuroscience",
+      "Professional Communication",
+      "Sports Analytics",
+      "Writing Intensive"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "minor",
+    "source": "https://catalog.missouri.edu/collegeofartsandscience/additionalcertificatesminors/",
+    "labels": [
+      "Aerospace Studies",
+      "American Constitutional Democracy",
+      "Archaeology",
+      "Astronomy",
+      "Black Studies",
+      "Canadian Studies",
+      "Chinese Studies",
+      "Creative Writing",
+      "East Asian Studies",
+      "French",
+      "Global Brazil",
+      "Italian Studies",
+      "Japanese Studies",
+      "Jazz Studies",
+      "Korean Studies",
+      "Latinx Studies",
+      "Latin American Studies",
+      "Law",
+      "Leadership and Public Service",
+      "Medieval and Renaissance Studies",
+      "Migration Studies",
+      "Military Science",
+      "Missouri Studies",
+      "Musical Theatre",
+      "Native American and Indigenous Studies",
+      "Paleobiology",
+      "Peace Studies",
+      "Rhetoric and Writing Studies",
+      "Spanish",
+      "Women's and Gender Studies"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "certificate",
+    "source": "https://catalog.missouri.edu/collegeofengineering/additionalcertificatesminors/",
+    "labels": [
+      "Biomaterials Engineering",
+      "Clinical Engineering",
+      "Cyber Security",
+      "Industry 4.0",
+      "Information Systems and Technology",
+      "Media Technology and Design",
+      "Neural Engineering-Signals",
+      "Neural Engineering-Systems",
+      "Web and Mobile Applications Development"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "minor",
+    "source": "https://catalog.missouri.edu/collegeofengineering/additionalcertificatesminors/",
+    "labels": [
+      "Aerospace Engineering",
+      "Agricultural Engineering",
+      "Computational Neuroscience",
+      "Construction Management",
+      "Energy Engineering",
+      "Engineering Sustainability",
+      "Medical/Health Physics",
+      "Naval Science",
+      "Nuclear Engineering",
+      "Radioenvironmental Sciences"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "certificate",
+    "source": "https://catalog.missouri.edu/collegeofbusiness/additionalcertificatesminors/",
+    "labels": [
+      "Digital Marketing",
+      "Corporate Finance",
+      "Global Business",
+      "Global Supply Chain Management",
+      "Human Resource Management",
+      "Investments",
+      "Marketing Analytics",
+      "Sales and Customer Development"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "minor",
+    "source": "https://catalog.missouri.edu/collegeofbusiness/additionalcertificatesminors/",
+    "labels": [
+      "Accountancy",
+      "Entrepreneurship and Innovation Management"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "certificate",
+    "source": "https://catalog.missouri.edu/collegeofeducation/additionalcertificatesminors/",
+    "labels": [
+      "Applied Child and Youth Development",
+      "Business of Child Care",
+      "Child Care Director"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "minor",
+    "source": "https://catalog.missouri.edu/collegeofeducation/additionalcertificatesminors/",
+    "labels": [
+      "Education",
+      "Social Justice for Educational Leaders"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "certificate",
+    "source": "https://catalog.missouri.edu/collegeofagriculturefoodandnaturalresources/additionalcertificatesminors/",
+    "labels": [
+      "Coaching Sports",
+      "Equine Science and Management",
+      "Floral Artistry and Management",
+      "Landscape Design",
+      "Personal Branding",
+      "Precision Agriculture Technology",
+      "Sustainability"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "minor",
+    "source": "https://catalog.missouri.edu/collegeofagriculturefoodandnaturalresources/additionalcertificatesminors/",
+    "labels": [
+      "Agricultural Leadership",
+      "Captive Wild Animal Management",
+      "International Agriculture, Food & Natural Resources",
+      "Nutritional Sciences",
+      "Science and Agricultural Communications",
+      "Wellness"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "certificate",
+    "source": "https://catalog.missouri.edu/collegeofhealthsciences/additionalcertificatesminors/",
+    "labels": [
+      "Interprofessional Practice",
+      "Public Health and Gender"
+    ]
+  },
+  {
+    "institution_name": "University of Missouri-Columbia",
+    "path_type": "minor",
+    "source": "https://catalog.missouri.edu/collegeofhealthsciences/additionalcertificatesminors/",
+    "labels": [
+      "Criminology/Criminal and Juvenile Justice",
+      "Social Justice",
+      "Social Work-Gerontology"
+    ]
+  }
+]

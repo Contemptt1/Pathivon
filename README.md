@@ -8,6 +8,7 @@ Greenfield scaffold for the student path analytics MVP described in `/Users/luke
 - `main/ios`: a generated Xcode project plus SwiftUI app shell for Pathivon that mirrors the same information architecture and design language.
 - `docs/product-foundation.md`: product and architecture decisions translated from the brief.
 - `docs/design-system.md`: shared UI rules for both platforms.
+- `docs/worktree-school-import-workflow.md`: Git/worktree process for parallel school imports.
 
 ## Current assumptions
 
@@ -30,3 +31,14 @@ npm run dev
 1. Wire real authentication and persistence.
 2. Replace mock data with a first public-data ingestion layer.
 3. Boot a simulator or device and verify the iOS flows interactively in Xcode.
+
+## School import workflow
+
+Official secondary path data now lives in one file per institution under
+`/Users/lukelemay/Documents/ProjectGrad/data/official_secondary_paths/`.
+
+Regenerate the aggregate JSON and SQL seed from those files with:
+
+```bash
+python3 /Users/lukelemay/Documents/ProjectGrad/tools/generate_secondary_paths_seed.py
+```

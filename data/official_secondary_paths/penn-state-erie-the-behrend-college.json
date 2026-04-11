@@ -1,0 +1,59 @@
+[
+  {
+    "institution_name": "Penn State Erie, The Behrend College",
+    "path_type": "minor",
+    "source": "https://bulletins.psu.edu/undergraduate/colleges/behrend/",
+    "labels": [
+      "Accounting",
+      "Applied Economics",
+      "Communication Arts and Mass Media",
+      "Computer Engineering",
+      "Computer Science",
+      "Crime, Law, and Psychology",
+      "Data Visualization",
+      "English",
+      "Finance",
+      "Game Development",
+      "History",
+      "Management Information Systems",
+      "Marketing",
+      "Mathematics",
+      "Media Production",
+      "Operations and Supply Chain Management",
+      "Politics and Government",
+      "Project and Supply Chain Management",
+      "Psychological Science",
+      "Statistics",
+      "Technical Sales"
+    ]
+  },
+  {
+    "institution_name": "Penn State Erie, The Behrend College",
+    "path_type": "certificate",
+    "source": "https://bulletins.psu.edu/undergraduate/colleges/behrend/",
+    "labels": [
+      "Actuarial Mathematics and Statistics",
+      "Advertising",
+      "Artificial Intelligence and Society",
+      "Behavioral Finance",
+      "Behavioral Health and Counseling Psychology",
+      "Building Artificial Intelligence",
+      "Child Development",
+      "Energy Finance",
+      "Enterprise Resource Planning with Oracle",
+      "Enterprise Resource Planning with SAP",
+      "Financial Controllership",
+      "Financial Planning",
+      "Financial Risk Management",
+      "German Studies",
+      "Global Awareness",
+      "Human Factors",
+      "Medical Plastics",
+      "Plastics Processing",
+      "Project and Supply Chain Analytics",
+      "Public Relations",
+      "Sports Administration",
+      "Trauma Studies"
+    ]
+  }
+]

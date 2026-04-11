@@ -1,0 +1,34 @@
+[
+  {
+    "institution_name": "Georgia Institute of Technology-Main Campus",
+    "path_type": "certificate",
+    "source": "https://catalog.gatech.edu/programs/undergraduate-embedded-certificate-information-technology-management/",
+    "labels": [
+      "Information Technology Management",
+      "Global Engagement",
+      "Global Engineering Leadership",
+      "Real Estate Development",
+      "Construction Management",
+      "Operations and Supply Chain Management",
+      "Sustainable Business",
+      "Business Analytics",
+      "International Business"
+    ]
+  },
+  {
+    "institution_name": "Georgia Institute of Technology-Main Campus",
+    "path_type": "graduate",
+    "source": "https://catalog.gatech.edu/programs/embedded-graduate-certificate-industrial-design-fundamentals/",
+    "labels": [
+      "Industrial Design Fundamentals"
+    ]
+  },
+  {
+    "institution_name": "Georgia Institute of Technology-Main Campus",
+    "path_type": "certificate",
+    "source": "https://catalog.gatech.edu/programs/undergraduate-embedded-certificate-genetics-genomics-and-bioinformatics/",
+    "labels": [
+      "Genetics, Genomics, and Bioinformatics"
+    ]
+  }
+]

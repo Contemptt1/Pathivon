@@ -1,0 +1,115 @@
+[
+  {
+    "institution_name": "Oklahoma State University-Main Campus",
+    "path_type": "minor",
+    "source": "https://catalog.okstate.edu/arts-sciences/minors/",
+    "labels": [
+      "African American and Africana Studies",
+      "American Indian Studies",
+      "Asian Studies",
+      "Central Asian Studies",
+      "Classical Studies",
+      "European Studies",
+      "Hispanic and Latin American Studies",
+      "Middle East Studies",
+      "Russian and East European Studies"
+    ]
+  },
+  {
+    "institution_name": "Oklahoma State University-Main Campus",
+    "path_type": "certificate",
+    "source": "https://catalog.okstate.edu/arts-sciences/certificates/",
+    "labels": [
+      "Biblical Studies",
+      "Digital Studies",
+      "eSports",
+      "General Education Digital Citizenship: Media and Information Literacy",
+      "General Education Leadership",
+      "Pre-Health Care Administration",
+      "Pre-Medical Sciences"
+    ]
+  },
+  {
+    "institution_name": "Oklahoma State University-Main Campus",
+    "path_type": "minor",
+    "source": "https://catalog.okstate.edu/ferguson-college-agriculture/ferguson-college-agriculture_minorstext.pdf",
+    "labels": [
+      "Agricultural Economics and Agribusiness",
+      "Agricultural Leadership",
+      "Agricultural Real Estate Appraisal",
+      "Agronomy",
+      "Animal Science",
+      "Biochemistry",
+      "Entomology",
+      "Environmental Economics, Politics and Policy",
+      "Environmental Science",
+      "Fisheries and Aquatic Ecology",
+      "Food Science",
+      "Forestry",
+      "Horticulture",
+      "Natural Resource Ecology and Management",
+      "Pest Management",
+      "Rangeland Ecology and Management",
+      "Soil Science",
+      "Wildlife Ecology"
+    ]
+  },
+  {
+    "institution_name": "Oklahoma State University-Main Campus",
+    "path_type": "certificate",
+    "source": "https://catalog.okstate.edu/ferguson-college-agriculture/",
+    "labels": [
+      "Equine Enterprise Management",
+      "Food Safety",
+      "General Education Leadership",
+      "Pest Management"
+    ]
+  },
+  {
+    "institution_name": "Oklahoma State University-Main Campus",
+    "path_type": "certificate",
+    "source": "https://catalog.okstate.edu/spears-business/certificates/",
+    "labels": [
+      "General Education Business Solutions to Global Challenges"
+    ]
+  },
+  {
+    "institution_name": "Oklahoma State University-Main Campus",
+    "path_type": "minor",
+    "source": "https://catalog.okstate.edu/education-human-sciences/certificates/",
+    "labels": [
+      "Truth and Reconciliation in the Americas",
+      "Pre-Art Therapy",
+      "Screen Studies",
+      "Campaigns and Lobbying",
+      "Intelligence and Security Analysis",
+      "Speech Communication",
+      "Applied Statistics",
+      "Statistical Data Science",
+      "Aerospace Administration and Operations: Aerospace Security",
+      "Aerospace Administration and Operations: Aviation Management",
+      "Aerospace Administration and Operations: Professional Pilot",
+      "Creativity Studies",
+      "Learning and Motivation",
+      "Public School Support Specialist for Children At-Risk",
+      "Data Analytics for Engineers",
+      "Mechatronic Engineering Technology for EET Students",
+      "Mechatronic Engineering Technology for MET Students",
+      "Architectural Studies: Architecture and Entrepreneurship",
+      "Architectural Studies: Design",
+      "Architectural Studies: History and Theory",
+      "Business Sustainability and Nonprofit Management",
+      "Data Science",
+      "Management Information Systems"
+    ]
+  },
+  {
+    "institution_name": "Oklahoma State University-Main Campus",
+    "path_type": "certificate",
+    "source": "https://catalog.okstate.edu/education-human-sciences/certificates/",
+    "labels": [
+      "Ethical Leadership",
+      "Undergraduate Research"
+    ]
+  }
+]

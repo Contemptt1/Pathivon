@@ -1,0 +1,74 @@
+[
+  {
+    "institution_name": "University of Nebraska-Lincoln",
+    "path_type": "minor",
+    "source": "https://catalog.unl.edu/undergraduate/arts-sciences/arts-sciences.pdf",
+    "labels": [
+      "Actuarial Science",
+      "African American Studies",
+      "African Studies",
+      "Anthropology",
+      "Arabic Studies",
+      "Archaeology",
+      "Asian Studies",
+      "Astronomy",
+      "Biochemistry",
+      "Biological Sciences",
+      "Chemistry",
+      "Classics",
+      "Communication Studies",
+      "Computational Biology and Bioinformatics",
+      "Czech Studies",
+      "Digital Humanities",
+      "Economics",
+      "English",
+      "Environmental Studies",
+      "Ethnic Studies",
+      "Film Studies",
+      "French",
+      "Geography",
+      "Geology",
+      "German",
+      "Global Studies",
+      "Greek",
+      "History",
+      "Human Rights & Humanitarian Affairs",
+      "Humanities in Medicine",
+      "Indigenous Studies",
+      "Individualized Program of Studies",
+      "Japanese Studies",
+      "Jewish Studies",
+      "Latin",
+      "Latinx and Latin American Studies",
+      "Lesbian, Gay, Bisexual, Transgender, Queer/Sexuality Studies",
+      "Mathematics",
+      "Medieval & Renaissance Studies",
+      "Meteorology",
+      "National Security Studies",
+      "Philosophy",
+      "Physics",
+      "Political Science",
+      "Psychology",
+      "Religious Studies",
+      "Sociology",
+      "Spanish",
+      "Women’s & Gender Studies"
+    ]
+  },
+  {
+    "institution_name": "University of Nebraska-Lincoln",
+    "path_type": "certificate",
+    "source": "https://catalog.unl.edu/undergraduate/arts-sciences/arts-sciences.pdf",
+    "labels": [
+      "Public Policy Analysis & Evaluation"
+    ]
+  },
+  {
+    "institution_name": "University of Nebraska-Lincoln",
+    "path_type": "certificate",
+    "source": "https://catalog.unl.edu/undergraduate/public-affairs-community-service/gerontology-minor/gerontology-minor.pdf",
+    "labels": [
+      "Gerontology"
+    ]
+  }
+]

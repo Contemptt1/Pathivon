@@ -1,0 +1,52 @@
+[
+  {
+    "institution_name": "Indiana University-Bloomington",
+    "path_type": "minor",
+    "source": "https://bulletin.iu.edu/iu/spea-ugrad/2023-2024/programs/bloomington/minors.shtml",
+    "labels": [
+      "Arts Management",
+      "Education Policy",
+      "Environmental and Sustainability Studies",
+      "Environmental Management",
+      "Environmental Science",
+      "Environmental Science and Health",
+      "Healthcare Management and Policy",
+      "Homeland Security",
+      "Human Resource Management",
+      "Information Systems",
+      "Law and Public Policy",
+      "Nonprofit Management and Leadership",
+      "Policy Studies",
+      "Public and Environmental Affairs",
+      "Public Finance",
+      "Public Management and Leadership",
+      "Urban Planning and Community Development",
+      "Water Resources Science, Policy, and Management"
+    ]
+  },
+  {
+    "institution_name": "Indiana University-Bloomington",
+    "path_type": "minor",
+    "source": "https://bulletin.iu.edu/iub/college/2012-2013/distinctions-opportunities/outside-opportunities/approved-minors.shtml",
+    "labels": [
+      "Business—Undergraduate",
+      "Dance",
+      "Educational Studies",
+      "Entrepreneurship and Small Business Management",
+      "Exercise Science",
+      "Financial Literacy",
+      "Fundraising and Resource Development",
+      "Gerontology",
+      "Human-Centered Computing",
+      "Informatics",
+      "Information Technology",
+      "Labor Studies",
+      "Marketing",
+      "Medical Sciences",
+      "Music Studies",
+      "Public Health",
+      "Security Informatics",
+      "Social Welfare Advocacy"
+    ]
+  }
+]
