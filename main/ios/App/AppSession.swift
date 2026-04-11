@@ -1,0 +1,401 @@
+import Combine
+import Foundation
+import Supabase
+
+@MainActor
+final class AppSession: ObservableObject {
+    private enum StorageKeys {
+        static let session = "pathivon.session"
+    }
+
+    private let defaults: UserDefaults
+    private let authService: AuthServicing
+    private let profileService: ProfileServicing
+    private let lookupService: LookupServicing
+    private let officialProgramsService: OfficialProgramsServicing
+    private let supabaseProjectHost: String?
+    private var authenticatedUserID: UUID?
+    private var defaultMajorOptions = OnboardingOptions.majors
+    private var schoolSpecificMajorCache: [String: [String]] = [:]
+    private var schoolSpecificPathCache: [String: [AcademicPathOption]] = [:]
+
+    @Published var isAuthenticated = false
+    @Published var isOnboarded = false
+    @Published var profile = StudentProfile.sample
+    @Published var authErrorMessage: String?
+    @Published var syncStatusMessage: String?
+    @Published var schoolOptions = OnboardingOptions.schools
+    @Published var majorOptions = OnboardingOptions.majors
+    @Published var pathOptions = OnboardingOptions.pathOptions
+    let snapshot = InsightSnapshot.sample
+    let metrics = SnapshotMetric.sample
+    let comparison = ComparisonMetric.sample
+    let semesterPlan = SemesterMilestone.sample
+    let nextMoves = PreviewLibrary.nextMoves
+    let savedScenarios = PreviewLibrary.savedScenarios
+    let dataSources = PreviewLibrary.dataSources
+
+    init(
+        defaults: UserDefaults = .standard,
+        authService: AuthServicing? = nil
+    ) {
+        self.defaults = defaults
+        if let authService {
+            self.authService = authService
+            self.profileService = DemoProfileService()
+            self.lookupService = DemoLookupService()
+            self.officialProgramsService = DemoOfficialProgramsService()
+            self.supabaseProjectHost = nil
+        } else {
+            do {
+                let config = try SupabaseConfig.loadFromBundle()
+                let client = SupabaseClient(
+                    supabaseURL: config.url,
+                    supabaseKey: config.anonKey
+                )
+                self.authService = SupabaseAuthService(client: client)
+                self.profileService = SupabaseProfileService(client: client)
+                self.lookupService = SupabaseLookupService(client: client)
+                self.officialProgramsService = CollegeScorecardProgramsService()
+                self.supabaseProjectHost = config.projectHost
+                self.syncStatusMessage = "Cloud profile sync ready."
+            } catch {
+                self.authService = DemoAuthService(
+                    errorMessage: error.localizedDescription
+                )
+                self.profileService = DemoProfileService()
+                self.lookupService = DemoLookupService()
+                self.officialProgramsService = DemoOfficialProgramsService()
+                self.supabaseProjectHost = nil
+                self.authErrorMessage = error.localizedDescription
+                self.syncStatusMessage = "Using local-only profile storage."
+            }
+        }
+        restore()
+        Task {
+            await refreshLookups()
+        }
+    }
+
+    func signUp(fullName: String, email: String, password: String, schoolName: String) async throws {
+        let user = try await authService.signUp(email: email, password: password)
+        authenticatedUserID = user.id
+        profile.fullName = fullName
+        profile.email = user.email
+        profile.school = schoolName
+        profile.verifiedSchoolName = schoolName
+        profile.isSchoolVerified = SchoolDirectory.isVerifiedSchoolEmail(
+            email: user.email,
+            schoolName: schoolName
+        )
+        isAuthenticated = user.hasSession
+        authErrorMessage = user.hasSession
+            ? nil
+            : "Check your email to confirm your account, then log in."
+        if user.hasSession {
+            do {
+                try await profileService.saveProfile(profile, isOnboarded: isOnboarded, for: user.id)
+                syncStatusMessage = "Profile synced to Supabase."
+            } catch {
+                syncStatusMessage = "Supabase connected, but initial profile sync failed."
+            }
+        }
+        await refreshMajors(for: schoolName)
+        persist()
+    }
+
+    func logIn(email: String, password: String) async throws {
+        let user = try await authService.signIn(email: email, password: password)
+        authenticatedUserID = user.id
+        profile.email = user.email
+        isAuthenticated = user.hasSession
+        authErrorMessage = nil
+        do {
+            if let remoteProfile = try await profileService.fetchProfile(for: user.id) {
+                profile = remoteProfile.profile
+                isOnboarded = remoteProfile.isOnboarded
+                syncStatusMessage = "Profile loaded from Supabase."
+            } else {
+                syncStatusMessage = "Signed in. No cloud profile found yet."
+            }
+        } catch {
+            syncStatusMessage = "Signed in. Run the Supabase profile schema SQL to enable cloud profile sync."
+        }
+        await refreshLookups()
+        persist()
+    }
+
+    func finishOnboarding(with profile: StudentProfile) {
+        self.profile = profile
+        isOnboarded = profile.hasCompletedOnboarding
+        persist()
+        Task {
+            await refreshMajors(for: profile.school)
+            await persistProfileToSupabase()
+        }
+    }
+
+    func updateProfile(_ profile: StudentProfile) {
+        self.profile = profile
+        isOnboarded = profile.hasCompletedOnboarding
+        persist()
+        Task {
+            await refreshMajors(for: profile.school)
+            await persistProfileToSupabase()
+        }
+    }
+
+    func signOut() async {
+        try? await authService.signOut()
+        authenticatedUserID = nil
+        isAuthenticated = false
+        syncStatusMessage = supabaseProjectHost == nil
+            ? "Using local-only profile storage."
+            : "Signed out. Cloud profile sync paused."
+        persist()
+    }
+
+    func resetDemoState() {
+        authenticatedUserID = nil
+        isAuthenticated = false
+        isOnboarded = false
+        profile = .sample
+        syncStatusMessage = supabaseProjectHost == nil
+            ? "Using local-only profile storage."
+            : "Local profile reset. Sign in to reload Supabase data."
+        defaults.removeObject(forKey: StorageKeys.session)
+    }
+
+    private func persist() {
+        let snapshot = SessionSnapshot(
+            isAuthenticated: isAuthenticated,
+            isOnboarded: isOnboarded,
+            profile: profile
+        )
+
+        guard let data = try? JSONEncoder().encode(snapshot) else {
+            return
+        }
+
+        defaults.set(data, forKey: StorageKeys.session)
+    }
+
+    private func restore() {
+        guard
+            let data = defaults.data(forKey: StorageKeys.session),
+            let snapshot = try? JSONDecoder().decode(SessionSnapshot.self, from: data)
+        else {
+            return
+        }
+
+        // Require a fresh login on launch while retaining the prototype profile state.
+        isAuthenticated = false
+        isOnboarded = snapshot.isOnboarded
+        profile = snapshot.profile
+    }
+
+    func setAuthError(_ message: String?) {
+        authErrorMessage = message
+    }
+
+    var supabaseStatusText: String {
+        guard let supabaseProjectHost else {
+            return "Supabase is not configured."
+        }
+
+        return "Connected to \(supabaseProjectHost)"
+    }
+
+    func resyncFromSupabase() async {
+        await refreshLookups()
+
+        guard let authenticatedUserID else {
+            syncStatusMessage = "Lookup data refreshed. Sign in to sync profile data."
+            return
+        }
+
+        do {
+            if let remoteProfile = try await profileService.fetchProfile(for: authenticatedUserID) {
+                profile = remoteProfile.profile
+                isOnboarded = remoteProfile.isOnboarded
+                persist()
+                syncStatusMessage = "Profile and lookup data refreshed from Supabase."
+            } else {
+                syncStatusMessage = "Lookup data refreshed. No cloud profile row found yet."
+            }
+        } catch {
+            syncStatusMessage = "Lookup data refreshed, but profile sync failed."
+        }
+    }
+
+    func refreshMajors(for schoolName: String) async {
+        let normalizedSchoolName = SchoolDirectory.normalizedSchoolName(schoolName)
+        let cacheKey = normalizedSchoolName.lowercased()
+
+        guard
+            !normalizedSchoolName.isEmpty,
+            !SchoolDirectory.isOutOfCountrySelection(normalizedSchoolName)
+        else {
+            majorOptions = defaultMajorOptions
+            pathOptions = defaultPathOptions(using: defaultMajorOptions)
+            return
+        }
+
+        if let cachedMajors = schoolSpecificMajorCache[cacheKey] {
+            majorOptions = cachedMajors
+            pathOptions = schoolSpecificPathCache[cacheKey] ?? schoolSpecificPathOptions(using: cachedMajors)
+            return
+        }
+
+        let knownUSInstitution = isKnownUSInstitution(named: normalizedSchoolName)
+        majorOptions = knownUSInstitution ? [] : defaultMajorOptions
+        pathOptions = knownUSInstitution ? [] : defaultPathOptions(using: defaultMajorOptions)
+
+        do {
+            let scopedMajors = try await lookupService.fetchMajors(forSchool: normalizedSchoolName)
+            let scopedPaths = try await lookupService.fetchPaths(forSchool: normalizedSchoolName)
+
+            if !scopedMajors.isEmpty {
+                schoolSpecificMajorCache[cacheKey] = scopedMajors
+                schoolSpecificPathCache[cacheKey] = scopedPaths.isEmpty
+                    ? schoolSpecificPathOptions(using: scopedMajors)
+                    : scopedPaths
+                majorOptions = scopedMajors
+                pathOptions = schoolSpecificPathCache[cacheKey] ?? schoolSpecificPathOptions(using: scopedMajors)
+                return
+            }
+        } catch {
+            // Fall through to the official field-of-study lookup before using the global fallback.
+        }
+
+        do {
+            let officialMajors = try await officialProgramsService.fetchMajors(forSchool: normalizedSchoolName)
+            let officialPaths = try await officialProgramsService.fetchPaths(forSchool: normalizedSchoolName)
+            if !officialMajors.isEmpty {
+                schoolSpecificMajorCache[cacheKey] = officialMajors
+                schoolSpecificPathCache[cacheKey] = officialPaths.isEmpty
+                    ? schoolSpecificPathOptions(using: officialMajors)
+                    : officialPaths
+                majorOptions = officialMajors
+                pathOptions = schoolSpecificPathCache[cacheKey] ?? schoolSpecificPathOptions(using: officialMajors)
+            } else {
+                majorOptions = knownUSInstitution ? [] : defaultMajorOptions
+                pathOptions = knownUSInstitution ? [] : defaultPathOptions(using: defaultMajorOptions)
+            }
+        } catch {
+            majorOptions = knownUSInstitution ? [] : defaultMajorOptions
+            pathOptions = knownUSInstitution ? [] : defaultPathOptions(using: defaultMajorOptions)
+        }
+    }
+
+    private func persistProfileToSupabase() async {
+        guard let authenticatedUserID else {
+            return
+        }
+
+        do {
+            try await profileService.saveProfile(
+                profile,
+                isOnboarded: isOnboarded,
+                for: authenticatedUserID
+            )
+            syncStatusMessage = "Profile synced to Supabase."
+        } catch {
+            syncStatusMessage = "Supabase connected, but profile sync failed."
+        }
+    }
+
+    private func refreshLookups() async {
+        do {
+            let catalog = try await lookupService.fetchCatalog()
+            schoolOptions = ["Out of country"] + mergedUniqueValues(
+                primary: catalog.schools,
+                fallback: InstitutionDirectory.schools
+            ).filter {
+                $0.caseInsensitiveCompare("Out of country") != .orderedSame
+            }
+            defaultMajorOptions = mergedUniqueValues(
+                primary: catalog.defaultMajors,
+                fallback: OnboardingOptions.majors
+            )
+            await refreshMajors(for: profile.school)
+        } catch {
+            schoolOptions = OnboardingOptions.schools
+            defaultMajorOptions = OnboardingOptions.majors
+            majorOptions = defaultMajorOptions
+            pathOptions = defaultPathOptions(using: defaultMajorOptions)
+        }
+    }
+
+    private func mergedUniqueValues(primary: [String], fallback: [String]) -> [String] {
+        var seen = Set<String>()
+        var ordered: [String] = []
+
+        for value in primary + fallback {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                continue
+            }
+
+            let key = trimmed.lowercased()
+            if seen.insert(key).inserted {
+                ordered.append(trimmed)
+            }
+        }
+
+        return ordered
+    }
+
+    private func mergedUniquePathOptions(
+        primary: [AcademicPathOption],
+        fallback: [AcademicPathOption]
+    ) -> [AcademicPathOption] {
+        var seen = Set<String>()
+        var ordered: [AcademicPathOption] = []
+
+        for option in primary + fallback {
+            let trimmed = option.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                continue
+            }
+
+            let key = "\(option.type.rawValue)::\(trimmed.lowercased())"
+            if seen.insert(key).inserted {
+                ordered.append(
+                    AcademicPathOption(
+                        label: trimmed,
+                        type: option.type,
+                        source: option.source
+                    )
+                )
+            }
+        }
+
+        return ordered
+    }
+
+    private func isKnownUSInstitution(named schoolName: String) -> Bool {
+        let normalizedSchoolName = schoolName.lowercased()
+        return schoolOptions.contains(where: { $0.lowercased() == normalizedSchoolName }) ||
+            InstitutionDirectory.schools.contains(where: { $0.lowercased() == normalizedSchoolName })
+    }
+
+    private func defaultPathOptions(using majors: [String]) -> [AcademicPathOption] {
+        mergedUniquePathOptions(
+            primary: OnboardingOptions.pathOptions,
+            fallback: majors.map {
+                AcademicPathOption(label: $0, type: .major, source: "default-major-fallback")
+            }
+        )
+    }
+
+    private func schoolSpecificPathOptions(using majors: [String]) -> [AcademicPathOption] {
+        majors.map {
+            AcademicPathOption(
+                label: "Alternative major in \($0)",
+                type: .major,
+                source: "derived-from-school-majors"
+            )
+        }
+    }
+}

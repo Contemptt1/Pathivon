@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SUPABASE_URL</key>
+	<string>https://zszcjenwzeirnekcxqqh.supabase.co</string>
+	<key>SUPABASE_ANON_KEY</key>
+	<string>eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpzemNqZW53emVpcm5la2N4cXFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU1OTEzMzEsImV4cCI6MjA5MTE2NzMzMX0.DPZ1BOm3UGJIPW07YxAWtOYYf5ftELJbLegjgsfl7iM</string>
+</dict>
+</plist>

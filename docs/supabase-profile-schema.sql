@@ -1,0 +1,236 @@
+create extension if not exists pgcrypto;
+
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+create table if not exists public.user_profiles (
+  auth_user_id uuid primary key references auth.users (id) on delete cascade,
+  full_name text not null default '',
+  email text not null default '',
+  school text not null default '',
+  verified_school_name text not null default '',
+  is_school_verified boolean not null default false,
+  standing text not null default '',
+  current_major text not null default '',
+  alternate_major text not null default '',
+  alternate_major_type text not null default 'major',
+  graduation_year text not null default '',
+  career_interests text not null default '',
+  is_onboarded boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.user_alternative_paths (
+  id uuid primary key default gen_random_uuid(),
+  auth_user_id uuid not null references auth.users (id) on delete cascade,
+  position integer not null,
+  path_label text not null default '',
+  path_type text not null default 'other',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (auth_user_id, position)
+);
+
+create index if not exists user_alternative_paths_auth_user_id_idx
+  on public.user_alternative_paths (auth_user_id, position);
+
+create table if not exists public.institutions (
+  id uuid primary key default gen_random_uuid(),
+  unitid bigint,
+  name text not null unique,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.program_taxonomy (
+  id uuid primary key default gen_random_uuid(),
+  cip_code text,
+  name text not null unique,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.institution_programs (
+  id uuid primary key default gen_random_uuid(),
+  institution_name text not null references public.institutions (name) on delete cascade,
+  program_name text not null,
+  cip_code text,
+  credential_level integer not null,
+  credential_title text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (institution_name, program_name, credential_level)
+);
+
+create table if not exists public.institution_secondary_paths (
+  id uuid primary key default gen_random_uuid(),
+  institution_name text not null references public.institutions (name) on delete cascade,
+  path_label text not null,
+  path_type text not null,
+  source text not null default 'curated',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (institution_name, path_label, path_type)
+);
+
+alter table public.institutions
+  add column if not exists unitid bigint;
+
+alter table public.program_taxonomy
+  add column if not exists cip_code text;
+
+alter table public.user_profiles
+  add column if not exists alternate_major_type text not null default 'major';
+
+alter table public.user_alternative_paths
+  add column if not exists path_type text not null default 'other';
+
+create index if not exists institutions_name_idx
+  on public.institutions (name);
+
+create unique index if not exists institutions_unitid_idx
+  on public.institutions (unitid)
+  where unitid is not null;
+
+create index if not exists program_taxonomy_name_idx
+  on public.program_taxonomy (name);
+
+create unique index if not exists program_taxonomy_cip_code_idx
+  on public.program_taxonomy (cip_code)
+  where cip_code is not null;
+
+create index if not exists institution_programs_institution_name_idx
+  on public.institution_programs (institution_name);
+
+create index if not exists institution_programs_program_name_idx
+  on public.institution_programs (program_name);
+
+create index if not exists institution_secondary_paths_institution_name_idx
+  on public.institution_secondary_paths (institution_name);
+
+create index if not exists institution_secondary_paths_path_type_idx
+  on public.institution_secondary_paths (path_type);
+
+drop trigger if exists user_profiles_set_updated_at on public.user_profiles;
+create trigger user_profiles_set_updated_at
+before update on public.user_profiles
+for each row execute function public.set_updated_at();
+
+drop trigger if exists user_alternative_paths_set_updated_at on public.user_alternative_paths;
+create trigger user_alternative_paths_set_updated_at
+before update on public.user_alternative_paths
+for each row execute function public.set_updated_at();
+
+drop trigger if exists institutions_set_updated_at on public.institutions;
+create trigger institutions_set_updated_at
+before update on public.institutions
+for each row execute function public.set_updated_at();
+
+drop trigger if exists program_taxonomy_set_updated_at on public.program_taxonomy;
+create trigger program_taxonomy_set_updated_at
+before update on public.program_taxonomy
+for each row execute function public.set_updated_at();
+
+drop trigger if exists institution_programs_set_updated_at on public.institution_programs;
+create trigger institution_programs_set_updated_at
+before update on public.institution_programs
+for each row execute function public.set_updated_at();
+
+drop trigger if exists institution_secondary_paths_set_updated_at on public.institution_secondary_paths;
+create trigger institution_secondary_paths_set_updated_at
+before update on public.institution_secondary_paths
+for each row execute function public.set_updated_at();
+
+alter table public.user_profiles enable row level security;
+alter table public.user_alternative_paths enable row level security;
+alter table public.institutions enable row level security;
+alter table public.program_taxonomy enable row level security;
+alter table public.institution_programs enable row level security;
+alter table public.institution_secondary_paths enable row level security;
+
+drop policy if exists "profiles_select_own" on public.user_profiles;
+create policy "profiles_select_own"
+on public.user_profiles
+for select
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "profiles_insert_own" on public.user_profiles;
+create policy "profiles_insert_own"
+on public.user_profiles
+for insert
+to authenticated
+with check (auth.uid() = auth_user_id);
+
+drop policy if exists "profiles_update_own" on public.user_profiles;
+create policy "profiles_update_own"
+on public.user_profiles
+for update
+to authenticated
+using (auth.uid() = auth_user_id)
+with check (auth.uid() = auth_user_id);
+
+drop policy if exists "alternative_paths_select_own" on public.user_alternative_paths;
+create policy "alternative_paths_select_own"
+on public.user_alternative_paths
+for select
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "alternative_paths_insert_own" on public.user_alternative_paths;
+create policy "alternative_paths_insert_own"
+on public.user_alternative_paths
+for insert
+to authenticated
+with check (auth.uid() = auth_user_id);
+
+drop policy if exists "alternative_paths_update_own" on public.user_alternative_paths;
+create policy "alternative_paths_update_own"
+on public.user_alternative_paths
+for update
+to authenticated
+using (auth.uid() = auth_user_id)
+with check (auth.uid() = auth_user_id);
+
+drop policy if exists "alternative_paths_delete_own" on public.user_alternative_paths;
+create policy "alternative_paths_delete_own"
+on public.user_alternative_paths
+for delete
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "institutions_select_public" on public.institutions;
+create policy "institutions_select_public"
+on public.institutions
+for select
+to anon, authenticated
+using (true);
+
+drop policy if exists "program_taxonomy_select_public" on public.program_taxonomy;
+create policy "program_taxonomy_select_public"
+on public.program_taxonomy
+for select
+to anon, authenticated
+using (true);
+
+drop policy if exists "institution_programs_select_public" on public.institution_programs;
+create policy "institution_programs_select_public"
+on public.institution_programs
+for select
+to anon, authenticated
+using (true);
+
+drop policy if exists "institution_secondary_paths_select_public" on public.institution_secondary_paths;
+create policy "institution_secondary_paths_select_public"
+on public.institution_secondary_paths
+for select
+to anon, authenticated
+using (true);
