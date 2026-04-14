@@ -6,7 +6,7 @@ import re
 from typing import Optional, Tuple
 
 
-ROOT = Path("/Users/lukelemay/Documents/ProjectGrad")
+ROOT = Path(__file__).resolve().parents[1]
 PROGRAM_SEED_FILE = ROOT / "docs/supabase-institution-programs-seed.sql"
 OFFICIAL_PATHS_FILE = ROOT / "data/official_secondary_paths.json"
 OFFICIAL_PATHS_DIR = ROOT / "data/official_secondary_paths"
