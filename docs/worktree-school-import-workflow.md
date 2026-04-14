@@ -96,6 +96,7 @@ Before an agent finishes a school file, it should verify:
   `certificate`
 - the source URL is as specific as practical
 - the global generated SQL was not edited
+- `python3 tools/validate_secondary_paths.py <school-json>` returns no errors
 
 ## Recommended worker prompt
 
@@ -134,6 +135,7 @@ Before finishing, validate:
 - the file parses as JSON
 - there are no duplicate labels within a path_type
 - no obviously misclassified labels remain
+- `python3 tools/validate_secondary_paths.py <school-json>` returns no errors
 
 In your final response, report:
 - the exact official source URLs used
