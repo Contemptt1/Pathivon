@@ -28,10 +28,35 @@ Each file must contain a JSON list of source blocks:
 ]
 ```
 
+### Allowed path types
+
+- `minor`
+- `certificate`
+- `graduate`
+
+Use these conservatively:
+
+- `minor` is only for official minors.
+- `certificate` is only for items the school explicitly presents as certificates.
+- `graduate` is for graduate certificates or clearly graduate-only secondary
+  paths.
+
+Do not put licenses, apprenticeships, endorsements, prep tracks, or generic
+training programs into `certificate` unless the official source explicitly calls
+them certificates.
+
+### Source quality
+
+- Use official school-owned URLs only.
+- Prefer specific catalog or program URLs over a generic browse page.
+- Copy labels from the official source and fix only obvious extraction mistakes.
+- Remove duplicates within the same `path_type`.
+- Exclude entries marked discontinued, suspended, archived, or not currently
+  offered.
+
 ### Workflow
 
 1. Create or update one school file in your branch or worktree.
 2. Avoid regenerating the aggregate SQL during active parallel school research.
 3. Merge school branches back into `main`.
 4. Run `python3 tools/generate_secondary_paths_seed.py` once on `main`.
-
