@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 
-ROOT = Path("/Users/lukelemay/Documents/ProjectGrad")
+ROOT = Path(__file__).resolve().parents[1]
 INSTITUTIONS_FILE = ROOT / "main/ios/App/InstitutionDirectory.swift"
 STUDENT_MODELS_FILE = ROOT / "main/ios/App/StudentModels.swift"
 OUTPUT_FILE = ROOT / "docs/supabase-reference-seed.sql"
