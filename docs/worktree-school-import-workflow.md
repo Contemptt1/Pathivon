@@ -1,8 +1,16 @@
 # School Import Worktree Workflow
 
-This project supports parallel school imports by splitting official secondary path
-data into one file per institution under
-`/Users/lukelemay/Documents/ProjectGrad/data/official_secondary_paths/`.
+This project is currently in a majors-first phase.
+
+That means the active completion focus is:
+
+- broad major coverage for schools
+- official catalog major overrides where needed
+
+Secondary-path expansion is deferred for now unless explicitly prioritized.
+
+The authoritative design is documented in
+`/Users/lukelemay/Documents/ProjectGrad/docs/official-catalog-completion-plan.md`.
 
 ## Branch model
 
@@ -28,10 +36,32 @@ git worktree add ../ProjectGrad-utah-state-university school/utah-state-universi
 git worktree add ../ProjectGrad-university-of-kentucky school/university-of-kentucky
 ```
 
+## Candidate discovery
+
+Before assigning new schools, generate a ranked discovery queue:
+
+```bash
+python3 /Users/lukelemay/Documents/ProjectGrad/tools/generate_secondary_path_candidates.py --limit 150
+```
+
+That command reads:
+
+- `/Users/lukelemay/Documents/ProjectGrad/docs/supabase-institution-programs-seed.sql`
+- `/Users/lukelemay/Documents/ProjectGrad/data/official_secondary_paths/*.json`
+
+And writes:
+
+- `/Users/lukelemay/Documents/ProjectGrad/docs/secondary-path-candidate-queue.json`
+- `/Users/lukelemay/Documents/ProjectGrad/docs/secondary-path-candidate-queue.md`
+
+Use the generated queue only to prioritize manual research. It is not production
+truth and must not be imported directly into Supabase.
+
 ## Ownership rules
 
-- Each school worktree should only edit its own file in
-  `data/official_secondary_paths/`.
+- Each school worktree should only edit its own school-scoped files.
+- For the current phase, that usually means:
+  - `data/official_catalog_majors/<slug>.json`
 - Keep notes or temporary research scoped to that worktree or to a school-specific
   notes file.
 - Do not hand-edit `docs/supabase-secondary-paths-seed.sql`.
@@ -107,46 +137,52 @@ You are working in the ProjectGrad repo on a dedicated school branch/worktree.
 Ownership: only modify files for <SCHOOL> inside <WORKTREE_PATH>. You are not
 alone in the codebase; do not revert or interfere with edits made by others.
 
-Task: research official secondary academic paths for <SCHOOL> using official
-school-owned sources only, then add or update
-<WORKTREE_PATH>/data/official_secondary_paths/<slug>.json.
+Task: research official catalog majors for <SCHOOL> using official
+school-owned sources only when an override is needed.
+
+Create or update:
+
+- <WORKTREE_PATH>/data/official_catalog_majors/<slug>.json
 
 Requirements:
 - Use the exact institution_name already present in docs/supabase-reference-seed.sql.
-- Match the schema exactly: a JSON array of objects with keys institution_name,
-  path_type, source, labels.
-- Allowed path types are only: minor, certificate, graduate.
-- Use minor only for official minors.
-- Use certificate only for items the school explicitly presents as certificates.
-  Do not put licenses, apprenticeships, endorsements, prep tracks, or training
-  academies into certificate unless the official source explicitly calls them
-  certificates.
-- Use graduate for graduate certificates or clearly graduate-only secondary
-  paths.
+- Treat catalog majors as a high-quality override source.
+- For majors, capture only official catalog majors or degree-bearing primary
+  programs as the school presents them.
 - Prefer specific official catalog/program URLs over a broad index page.
-- Keep labels clean, deduped, and copied from the official source. Fix obvious
-  scraping typos only.
-- Exclude items marked not currently offered, discontinued, archived, or
-  suspended.
-- Prefer a small number of grouped source blocks, not one object per label.
+- Keep labels clean, deduped within the same degree type, and copied from the
+  official source. Fix obvious scraping typos only.
 - Do not regenerate the global SQL.
 
 Before finishing, validate:
-- the file parses as JSON
-- there are no duplicate labels within a path_type
-- no obviously misclassified labels remain
-- `python3 tools/validate_secondary_paths.py <school-json>` returns no errors
+- each file parses as JSON
+- the official major file uses the exact institution_name
+- `python3 tools/validate_official_catalog_majors.py <major-json>` returns no errors
 
 In your final response, report:
 - the exact official source URLs used
-- counts per path_type
+- counts for official majors
 - any ambiguous items you excluded
 - the file paths you changed
 ```
 
 ## Integration
 
-After school branches are merged into `main`, regenerate the shared artifacts:
+After school branches are merged into `main`, regenerate the shared artifacts.
+
+For official majors:
+
+```bash
+python3 /Users/lukelemay/Documents/ProjectGrad/tools/generate_official_catalog_majors_seed.py
+```
+
+That command will regenerate:
+
+- `/Users/lukelemay/Documents/ProjectGrad/data/official_catalog_majors.json`
+- `/Users/lukelemay/Documents/ProjectGrad/docs/supabase-official-majors-seed.sql`
+
+Secondary-path regeneration remains available but is not the current expansion
+priority:
 
 ```bash
 python3 /Users/lukelemay/Documents/ProjectGrad/tools/generate_secondary_paths_seed.py
@@ -159,3 +195,6 @@ That command:
   `/Users/lukelemay/Documents/ProjectGrad/data/official_secondary_paths.json`
 - regenerates
   `/Users/lukelemay/Documents/ProjectGrad/docs/supabase-secondary-paths-seed.sql`
+
+For the current phase, school completion means the official-major seed is
+regenerated and loadable when an override file exists for that school.

@@ -7,7 +7,6 @@ private enum AuthMode: String, CaseIterable {
 
 struct LoginView: View {
     private enum Field: Hashable {
-        case fullName
         case email
         case school
         case password
@@ -21,19 +20,24 @@ struct LoginView: View {
 
     @ObservedObject var session: AppSession
     @State private var mode: AuthMode = .signUp
-    @State private var fullName: String
     @State private var email: String
+    @State private var dateOfBirth: Date
     @State private var schoolQuery: String
     @State private var password = ""
     @State private var isSubmitting = false
+    @State private var hasLeftEmailField = false
     @FocusState private var focusedField: Field?
 
     init(session: AppSession) {
         self.session = session
-        _fullName = State(initialValue: session.profile.fullName)
-        _email = State(initialValue: session.profile.email)
+        _email = State(initialValue: session.profile.schoolEmail)
+        _dateOfBirth = State(initialValue: session.profile.dateOfBirth ?? Self.defaultBirthDate)
         _schoolQuery = State(initialValue: session.profile.school)
     }
+
+    private static let defaultBirthDate: Date = {
+        Calendar.current.date(byAdding: .year, value: -18, to: .now) ?? .now
+    }()
 
     private var isSchoolVerified: Bool {
         !SchoolDirectory.normalizedSchoolName(schoolQuery).isEmpty &&
@@ -49,8 +53,7 @@ struct LoginView: View {
 
         switch mode {
         case .signUp:
-            return !fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                !normalizedEmail.isEmpty &&
+            return !normalizedEmail.isEmpty &&
                 !normalizedPassword.isEmpty &&
                 isSchoolVerified
         case .logIn:
@@ -58,99 +61,129 @@ struct LoginView: View {
         }
     }
 
+    private var isEditingForm: Bool {
+        focusedField != nil
+    }
+
     var body: some View {
         GeometryReader { geometry in
-            VStack(spacing: 0) {
-                heroSection
-                    .frame(height: geometry.size.height * 0.36)
+            ScrollView {
+                VStack(spacing: 18) {
+                    heroSection
+                        .frame(height: isEditingForm ? 120 : geometry.size.height * 0.32)
+                        .animation(.easeInOut(duration: 0.2), value: isEditingForm)
 
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 18) {
-                        authModePicker
+                    AppSurface {
+                        VStack(alignment: .leading, spacing: 18) {
+                            authModePicker
 
-                        if mode == .signUp {
-                            TextField("Full name", text: $fullName)
-                                .textInputAutocapitalization(.words)
+                            TextField(mode == .signUp ? "School email" : "Email", text: $email)
+                                .textInputAutocapitalization(.never)
+                                .keyboardType(.emailAddress)
                                 .appFieldStyle()
-                                .focused($focusedField, equals: .fullName)
-                        }
+                                .focused($focusedField, equals: .email)
 
-                        TextField(mode == .signUp ? "School email" : "Email", text: $email)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .appFieldStyle()
-                            .focused($focusedField, equals: .email)
-
-                        if mode == .signUp {
-                            VStack(alignment: .leading, spacing: 10) {
-                                suggestionField(
-                                    title: "School",
-                                    text: $schoolQuery,
-                                    suggestions: filteredSuggestions(
-                                        query: schoolQuery,
-                                        in: session.schoolOptions
-                                    ),
-                                    focusedFieldCase: .school
+                            if mode == .signUp {
+                                DatePicker(
+                                    "Date of birth",
+                                    selection: $dateOfBirth,
+                                    in: ...Date.now,
+                                    displayedComponents: .date
                                 )
-
-                                schoolVerificationSection
+                                .datePickerStyle(.compact)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .background(AppPalette.surfaceRaised)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .stroke(AppPalette.line, lineWidth: 1)
+                                )
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             }
-                        }
 
-                        SecureField(mode == .signUp ? "Create password" : "Password", text: $password)
-                            .appFieldStyle()
-                            .focused($focusedField, equals: .password)
+                            if mode == .signUp {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    suggestionField(
+                                        title: "School",
+                                        text: $schoolQuery,
+                                        suggestions: filteredSuggestions(
+                                            query: schoolQuery,
+                                            in: session.schoolOptions
+                                        ),
+                                        focusedFieldCase: .school
+                                    )
 
-                        if let authErrorMessage = session.authErrorMessage {
-                            Text(authErrorMessage)
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-
-                        Button(isSubmitting ? "Working..." : (mode == .signUp ? "Create account" : "Log in")) {
-                            focusedField = nil
-                            isSubmitting = true
-                            session.setAuthError(nil)
-
-                            Task {
-                                do {
-                                    if mode == .signUp {
-                                        try await session.signUp(
-                                            fullName: fullName.trimmingCharacters(in: .whitespacesAndNewlines),
-                                            email: email.trimmingCharacters(in: .whitespacesAndNewlines),
-                                            password: password.trimmingCharacters(in: .whitespacesAndNewlines),
-                                            schoolName: SchoolDirectory.normalizedSchoolName(schoolQuery)
-                                        )
-                                    } else {
-                                        try await session.logIn(
-                                            email: email.trimmingCharacters(in: .whitespacesAndNewlines),
-                                            password: password.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        )
-                                    }
-                                } catch {
-                                    session.setAuthError(error.localizedDescription)
+                                    schoolVerificationSection
                                 }
-
-                                isSubmitting = false
                             }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(AppPalette.navy)
-                        .disabled(!canContinue || isSubmitting)
-                    }
-                }
-                .padding(20)
-                .padding(.top, -28)
-                .padding(.bottom, 20)
 
-                Spacer(minLength: 0)
+                            SecureField(mode == .signUp ? "Create password" : "Password", text: $password)
+                                .appFieldStyle()
+                                .focused($focusedField, equals: .password)
+
+                            if let authErrorMessage = session.authErrorMessage {
+                                Text(authErrorMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
+
+                            Button(isSubmitting ? "Working..." : (mode == .signUp ? "Create account" : "Log in")) {
+                                focusedField = nil
+                                isSubmitting = true
+                                session.setAuthError(nil)
+
+                                Task {
+                                    do {
+                                        if mode == .signUp {
+                                            try await session.signUp(
+                                                email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                password: password.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                schoolName: SchoolDirectory.normalizedSchoolName(schoolQuery),
+                                                dateOfBirth: dateOfBirth
+                                            )
+                                        } else {
+                                            try await session.logIn(
+                                                email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                password: password.trimmingCharacters(in: .whitespacesAndNewlines)
+                                            )
+                                        }
+                                    } catch {
+                                        session.setAuthError(error.localizedDescription)
+                                    }
+
+                                    isSubmitting = false
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(AppPalette.navy)
+                            .disabled(!canContinue || isSubmitting)
+                        }
+                    }
+                    .padding(.bottom, 24)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .scrollDismissesKeyboard(.interactively)
             .contentShape(Rectangle())
             .onTapGesture {
                 focusedField = nil
             }
+            .onChange(of: focusedField) { _, newValue in
+                if newValue != .email, !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    hasLeftEmailField = true
+                }
+            }
             .background(Self.authHeroBackground.ignoresSafeArea())
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        focusedField = nil
+                    }
+                }
+            }
         }
         .ignoresSafeArea(edges: .top)
     }
@@ -181,6 +214,7 @@ struct LoginView: View {
                 .padding(.vertical, 12)
                 .background(mode == authMode ? AppPalette.navy : AppPalette.surfaceRaised)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(Rectangle())
             }
         }
     }
@@ -219,18 +253,22 @@ struct LoginView: View {
             return "Your institutional email is accepted for international verification."
         }
 
-        return "Your `.edu` address is accepted for \(normalizedSchool)."
+        return "Your .edu address is accepted for \(normalizedSchool)."
     }
 
     private var verificationInstructionText: String {
         if SchoolDirectory.isOutOfCountrySelection(schoolQuery) {
-            return "Select `Out of country` and use your institution-issued email to verify your school."
+            return "Select Out of country and use your institution-issued email to verify your school."
         }
 
-        return "Enter your school and use your official `.edu` email to verify it."
+        return "Enter your school and use your official .edu email to verify it."
     }
 
     private var verificationWarningText: String? {
+        guard hasLeftEmailField, focusedField != .email else {
+            return nil
+        }
+
         guard let domain = SchoolDirectory.emailDomain(for: email) else {
             return nil
         }
@@ -264,27 +302,31 @@ struct LoginView: View {
                 .focused($focusedField, equals: focusedFieldCase)
 
             if focusedField == focusedFieldCase && !suggestions.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(suggestions, id: \.self) { suggestion in
-                        Button {
-                            text.wrappedValue = suggestion
-                            focusedField = nil
-                        } label: {
-                            HStack {
-                                Text(suggestion)
-                                    .foregroundStyle(AppPalette.ink)
-                                Spacer()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(suggestions, id: \.self) { suggestion in
+                            Button {
+                                text.wrappedValue = suggestion
+                                focusedField = nil
+                            } label: {
+                                HStack {
+                                    Text(suggestion)
+                                        .foregroundStyle(AppPalette.ink)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                        }
-                        .buttonStyle(.plain)
+                            .buttonStyle(.plain)
 
-                        if suggestion != suggestions.last {
-                            Divider()
+                            if suggestion != suggestions.last {
+                                Divider()
+                            }
                         }
                     }
                 }
+                .frame(maxHeight: 180)
                 .background(AppPalette.surfaceRaised)
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)

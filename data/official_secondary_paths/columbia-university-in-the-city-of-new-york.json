@@ -1,0 +1,237 @@
+[
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "minor",
+    "source": "https://bulletin.columbia.edu/general-studies/majors-concentrations/",
+    "labels": [
+      "African-American Studies",
+      "American Studies",
+      "Anthropology",
+      "Archaeology",
+      "Architecture",
+      "Art History",
+      "Artificial Intelligence",
+      "Astronomy",
+      "Biology",
+      "Catalan",
+      "Chemistry",
+      "Classics",
+      "Climate System Science",
+      "Computer Science",
+      "Dance",
+      "Drama and Theatre Arts",
+      "Earth and Environmental Science",
+      "Earth and Space",
+      "East Asian Studies",
+      "Ecology, Evolution, and Environmental Biology",
+      "Education Studies",
+      "English",
+      "Film and Media Studies",
+      "French and Francophone Studies",
+      "German",
+      "German Thought and Critical Theory",
+      "Hispanic Cultures",
+      "Hellenic Studies",
+      "History",
+      "History and Theory of Architecture",
+      "Human Rights",
+      "Italian",
+      "Jewish Studies",
+      "Latin American and Caribbean Studies",
+      "Linguistics",
+      "Mathematics",
+      "Mathematical Probability",
+      "Medieval and Renaissance Studies",
+      "Mediterranean Studies",
+      "Modern Greek, Language, Literature, and Culture",
+      "Music",
+      "Philosophy",
+      "Physics",
+      "Political Science",
+      "Portuguese",
+      "Religion",
+      "Science and Society",
+      "Slavic and Eastern European Culture",
+      "Slavic and Eastern European Language and Culture",
+      "Sociology",
+      "Statistics",
+      "Sustainable Development",
+      "Urban Studies",
+      "Visual Arts",
+      "Women's and Gender Studies",
+      "Yiddish Studies"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "minor",
+    "source": "https://bulletin.columbia.edu/columbia-engineering/undergraduate-minors/",
+    "labels": [
+      "Aerospace Engineering",
+      "Applied Mathematics",
+      "Applied Physics",
+      "Biomedical Engineering",
+      "Chemical Engineering",
+      "Civil Engineering",
+      "Earth and Environmental Engineering",
+      "Electrical Engineering",
+      "Engineering Mechanics",
+      "Entrepreneurship and Innovation",
+      "Ethnicity and Race",
+      "English and Comparative Literature",
+      "Fusion Energy",
+      "Greek or Latin",
+      "Hispanic Studies",
+      "Industrial Engineering",
+      "Materials Science",
+      "Mechanical Engineering",
+      "Mining Engineering",
+      "Operations Research",
+      "Sustainable Engineering",
+      "Women's, Gender and Sexuality Studies"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "certificate",
+    "source": "https://bulletin.columbia.edu/general-studies/postbaccalaureate-premedical-program/certificate-in-premedical-sciences/",
+    "labels": [
+      "Premedical Sciences",
+      "Prehealth Sciences"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "certificate",
+    "source": "https://sps.columbia.edu/academics/certificates",
+    "labels": [
+      "Ecology, Evolution, and Environmental Biology",
+      "Psychology",
+      "Quantitative Studies for Finance"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "certificate",
+    "source": "https://sps.columbia.edu/admissions/certificate-certification-applicants/contact-us",
+    "labels": [
+      "Biotechnology"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://sps.columbia.edu/events/online-information-session-all-business-programs",
+    "labels": [
+      "Business"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://sps.columbia.edu/academics/certificates/classics-certificate",
+    "labels": [
+      "Classics"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://ias.columbia.edu/content/graduate-certificate-african-studies",
+    "labels": [
+      "African Studies"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://comparativemedia.columbia.edu/certificate",
+    "labels": [
+      "Comparative Media"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://icls.columbia.edu/graduate-program/about-the-graduate-certificate/",
+    "labels": [
+      "Comparative Literature and Society"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://humanrights.columbia.edu/content/graduate-certificate-human-rights",
+    "labels": [
+      "Human Rights"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://ilas.columbia.edu/content/certificate-latin-american-studies",
+    "labels": [
+      "Latin American Studies"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://medren.columbia.edu/content/phd-certificate",
+    "labels": [
+      "Medieval and Renaissance Studies"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://www.mei.columbia.edu/graduate-certificate",
+    "labels": [
+      "Middle East Institute Certificate"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://icls.columbia.edu/graduate-program/psychoanalytic-studies-program/",
+    "labels": [
+      "Psychoanalytic Studies"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://sai.columbia.edu/content/certificate-south-asia-studies",
+    "labels": [
+      "South Asia Studies"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://europe.columbia.edu/content/european-studies-certificate",
+    "labels": [
+      "European Studies"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://harriman.columbia.edu/study/harriman-certificate/",
+    "labels": [
+      "Harriman Certificate"
+    ]
+  },
+  {
+    "institution_name": "Columbia University in the City of New York",
+    "path_type": "graduate",
+    "source": "https://weai.columbia.edu/content/weai-certificate-program",
+    "labels": [
+      "Chinese Studies",
+      "Japanese Studies",
+      "Korean Studies",
+      "Tibetan Studies",
+      "Vietnamese Studies"
+    ]
+  }
+]

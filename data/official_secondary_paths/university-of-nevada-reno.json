@@ -1,6 +1,6 @@
 [
   {
-    "institution_name": "University of Nevada, Reno",
+    "institution_name": "University of Nevada-Reno",
     "path_type": "minor",
     "source": "https://catalog.unr.edu/search_advanced.php?cur_cat_oid=58&location=&filter[keyword]=MINAP&filter[3]=&filter[1]=1&filter[28]=&filter[30]=&filter[exact_match]=1&navoid=120154",
     "labels": [
@@ -138,7 +138,7 @@
     ]
   },
   {
-    "institution_name": "University of Nevada, Reno",
+    "institution_name": "University of Nevada-Reno",
     "path_type": "certificate",
     "source": "https://catalog.unr.edu/search_advanced.php?cur_cat_oid=58&location=&filter[keyword]=UCAP&filter[3]=&filter[1]=1&filter[28]=&filter[30]=&filter[exact_match]=1&navoid=120170",
     "labels": [

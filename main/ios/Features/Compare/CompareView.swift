@@ -10,7 +10,7 @@ struct CompareView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionEyebrow(text: "Compare")
                         Text("\(session.profile.currentMajor) versus \(session.profile.alternateMajor)")
-                            .font(.system(size: 30, weight: .semibold, design: .serif))
+                            .font(AppTypography.screenTitle)
                         Text("Directional comparisons should guide the decision without pretending to know the future exactly.")
                             .foregroundStyle(.secondary)
                     }
@@ -28,7 +28,7 @@ struct CompareView: View {
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.secondary)
                                     Text(metric.currentValue)
-                                        .font(.title3.weight(.semibold))
+                                        .font(AppTypography.sectionTitle)
                                 }
 
                                 Spacer()
@@ -38,7 +38,7 @@ struct CompareView: View {
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.secondary)
                                     Text(metric.alternateValue)
-                                        .font(.title3.weight(.semibold))
+                                        .font(AppTypography.sectionTitle)
                                         .foregroundStyle(AppPalette.navy)
                                 }
                             }

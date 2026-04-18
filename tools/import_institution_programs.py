@@ -16,8 +16,9 @@ from import_institutions import DATA_HOME_URL, resolve_api_key
 
 PER_PAGE = 50
 BASE_URL = "https://api.data.gov/ed/collegescorecard/v1/schools"
-REFERENCE_SEED_PATH = Path("/Users/lukelemay/Documents/ProjectGrad/docs/supabase-reference-seed.sql")
-PROGRAM_SEED_PATH = Path("/Users/lukelemay/Documents/ProjectGrad/docs/supabase-institution-programs-seed.sql")
+ROOT = Path(__file__).resolve().parents[1]
+REFERENCE_SEED_PATH = ROOT / "docs/supabase-reference-seed.sql"
+PROGRAM_SEED_PATH = ROOT / "docs/supabase-institution-programs-seed.sql"
 
 
 @dataclass(frozen=True)

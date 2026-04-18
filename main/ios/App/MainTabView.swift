@@ -14,7 +14,12 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             NavigationStack {
-                HomeView(session: session)
+                HomeView(
+                    session: session,
+                    onOpenCompare: { selectedTab = .compare },
+                    onOpenPlan: { selectedTab = .plan },
+                    onOpenProfile: { selectedTab = .profile }
+                )
             }
             .tabItem {
                 Label("Home", systemImage: "house")

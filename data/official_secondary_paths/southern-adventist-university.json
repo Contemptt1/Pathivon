@@ -1,0 +1,142 @@
+[
+  {
+    "institution_name": "Southern Adventist University",
+    "path_type": "minor",
+    "source": "https://circ.cs.southern.edu/sau-catalog/academic-program/index?page=1&per-page=100&sort=id",
+    "labels": [
+      "Arabic",
+      "Archaeology",
+      "Art Education",
+      "Art History",
+      "Art",
+      "Biology",
+      "Chemistry"
+    ]
+  },
+  {
+    "institution_name": "Southern Adventist University",
+    "path_type": "minor",
+    "source": "https://circ.cs.southern.edu/sau-catalog/academic-program/index?page=2&per-page=100&sort=id",
+    "labels": [
+      "Behavioral Science"
+    ]
+  },
+  {
+    "institution_name": "Southern Adventist University",
+    "path_type": "minor",
+    "source": "https://circ.cs.southern.edu/sau-catalog/academic-program/index?page=3&per-page=100&sort=id",
+    "labels": [
+      "Biblical Languages",
+      "Computing",
+      "Cybersecurity",
+      "Economics",
+      "Education",
+      "English",
+      "Evangelism",
+      "Film Production",
+      "French",
+      "German",
+      "Graphic Design",
+      "Health & Wellness",
+      "Intercultural Communication",
+      "Italian",
+      "Journalism",
+      "Leadership",
+      "Management",
+      "Mathematics",
+      "Media Production",
+      "Missions",
+      "Music",
+      "Outdoor Leadership",
+      "Photography",
+      "Physical Education",
+      "Political Science",
+      "Practical Theology",
+      "Religion",
+      "Spanish",
+      "TESOL",
+      "Therapeutic Recreation",
+      "Web and New Media Design",
+      "Youth Ministry"
+    ]
+  },
+  {
+    "institution_name": "Southern Adventist University",
+    "path_type": "minor",
+    "source": "https://circ.cs.southern.edu/sau-catalog/academic-program/index?page=4&per-page=100&sort=id",
+    "labels": [
+      "Accounting",
+      "Advertising",
+      "Applied Technology",
+      "Animation",
+      "Automotive Service",
+      "Business Administration",
+      "Communication Studies",
+      "Construction",
+      "Entrepreneurship",
+      "Family Systems Psychology",
+      "Finance",
+      "Human Resources",
+      "Marketing",
+      "Public Relations",
+      "Social Media",
+      "Web Development"
+    ]
+  },
+  {
+    "institution_name": "Southern Adventist University",
+    "path_type": "minor",
+    "source": "https://circ.cs.southern.edu/sau-catalog/academic-program/index?page=5&per-page=100&sort=id",
+    "labels": [
+      "History",
+      "Industrial/Organizational Psychology",
+      "International Development",
+      "International Relations",
+      "Legal Studies",
+      "Physics",
+      "Sociology",
+      "Western Philosophy and Culture",
+      "Writing"
+    ]
+  },
+  {
+    "institution_name": "Southern Adventist University",
+    "path_type": "minor",
+    "source": "https://circ.cs.southern.edu/sau-catalog/academic-program/index?page=6&per-page=100&sort=id",
+    "labels": [
+      "Psychology"
+    ]
+  },
+  {
+    "institution_name": "Southern Adventist University",
+    "path_type": "certificate",
+    "source": "https://circ.cs.southern.edu/sau-catalog/academic-program/index?page=2&per-page=100&sort=id",
+    "labels": [
+      "Bible Worker"
+    ]
+  },
+  {
+    "institution_name": "Southern Adventist University",
+    "path_type": "certificate",
+    "source": "https://circ.cs.southern.edu/sau-catalog/academic-program/index?page=4&per-page=100&sort=id",
+    "labels": [
+      "Automotive Service Technician"
+    ]
+  },
+  {
+    "institution_name": "Southern Adventist University",
+    "path_type": "graduate",
+    "source": "https://www.southern.edu/graduatestudies/programs/index.html",
+    "labels": [
+      "Biblical Counseling",
+      "Church Leadership & Management",
+      "Clinical Mental Health Counseling",
+      "Computer Science",
+      "Cyber Security",
+      "Data Analytics",
+      "Evangelism & Ministry",
+      "School Counseling",
+      "Web Development"
+    ]
+  }
+]

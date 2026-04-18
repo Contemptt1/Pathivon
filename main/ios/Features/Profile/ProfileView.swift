@@ -16,10 +16,12 @@ struct ProfileView: View {
                 AppSurface {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionEyebrow(text: "Student")
-                        Text(session.profile.fullName)
-                            .font(.system(size: 30, weight: .semibold, design: .serif))
+                        Text(session.profile.displayName.isEmpty ? "Student profile" : session.profile.displayName)
+                            .font(AppTypography.screenTitle)
                         Text(session.profile.school)
                         Text(session.profile.summaryLine)
+                            .foregroundStyle(.secondary)
+                        Text(session.profile.identityLine)
                             .foregroundStyle(.secondary)
 
                         HStack {
@@ -45,7 +47,7 @@ struct ProfileView: View {
                         SectionEyebrow(text: "Supabase")
                         Text(session.supabaseStatusText)
                             .font(.subheadline)
-                        Text("Signed in as \(session.profile.email.isEmpty ? "not set" : session.profile.email)")
+                        Text("Signed in as \(session.profile.schoolEmail.isEmpty ? "not set" : session.profile.schoolEmail)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Text(session.profile.isSchoolVerified ? "School verification is active." : "School verification is pending.")
@@ -69,9 +71,9 @@ struct ProfileView: View {
 
                 AppSurface {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionEyebrow(text: "Career interests")
-                        ForEach(session.profile.interestTags, id: \.self) { interest in
-                            Text(interest)
+                        SectionEyebrow(text: "Decision context")
+                        ForEach(session.profile.decisionSummary, id: \.self) { item in
+                            Text(item)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
                                 .background(AppPalette.navy.opacity(0.08))
@@ -136,22 +138,33 @@ private struct ProfileEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Student") {
-                    TextField("Full name", text: $draft.fullName)
-                    TextField("Email", text: $draft.email)
+                Section("Identity") {
+                    TextField("First name", text: $draft.firstName)
+                    TextField("Last name", text: $draft.lastName)
+                    TextField("Middle initial", text: Binding(
+                        get: { draft.middleInitial },
+                        set: { draft.middleInitial = String($0.prefix(1)).uppercased() }
+                    ))
+                    TextField("School email", text: $draft.schoolEmail)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.emailAddress)
-                    TextField("School", text: $draft.school)
-                    TextField("Academic standing", text: $draft.standing)
+                    TextField("Home city", text: $draft.homeCity)
+                    TextField("Home state", text: $draft.homeState)
                 }
 
-                Section("Path") {
-                    TextField("Current major", text: $draft.currentMajor)
-                    TextField("Alternate major", text: $draft.alternateMajor)
-                    TextField("Graduation year", text: $draft.graduationYear)
+                Section("Academic") {
+                    TextField("School", text: $draft.school)
+                    TextField("Current year in school", text: $draft.standing)
+                    TextField("Expected graduation year", text: $draft.graduationYear)
                         .keyboardType(.numberPad)
-                    TextField("Career interests", text: $draft.careerInterests, axis: .vertical)
-                        .lineLimit(3...6)
+                    TextField("Current major", text: $draft.currentMajor)
+                    TextField("Alternate path", text: $draft.alternateMajor)
+                }
+
+                Section("Decision") {
+                    TextField("Primary goal", text: $draft.primaryGoal)
+                    TextField("Preferred state", text: $draft.preferredLocationState)
+                    TextField("Preferred city", text: $draft.preferredLocationCity)
                 }
             }
             .navigationTitle("Edit Profile")

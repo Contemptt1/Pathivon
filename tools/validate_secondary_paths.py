@@ -13,7 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 OFFICIAL_PATHS_DIR = ROOT / "data/official_secondary_paths"
 REFERENCE_SEED_FILE = ROOT / "docs/supabase-reference-seed.sql"
 ALLOWED_PATH_TYPES = {"minor", "certificate", "graduate"}
-INSTITUTION_ROW_PATTERN = re.compile(r"\((?:-?\d+|null), '((?:[^']|'')+)'\)")
+INSTITUTION_ROW_PATTERNS = (
+    re.compile(r"\((?:-?\d+|null), '((?:[^']|'')+)'\)"),
+    re.compile(r"\('((?:[^']|'')+)'\)"),
+)
 
 WEAK_SOURCE_PATTERNS = (
     "selector.aspx",
@@ -55,7 +58,10 @@ def sql_unescape(value: str) -> str:
 
 def load_seed_institutions() -> set[str]:
     sql = REFERENCE_SEED_FILE.read_text(encoding="utf-8")
-    return {sql_unescape(match.group(1)) for match in INSTITUTION_ROW_PATTERN.finditer(sql)}
+    institutions: set[str] = set()
+    for pattern in INSTITUTION_ROW_PATTERNS:
+        institutions.update(sql_unescape(match.group(1)) for match in pattern.finditer(sql))
+    return institutions
 
 
 def slugify(value: str) -> str:

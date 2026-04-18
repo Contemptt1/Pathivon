@@ -1,0 +1,2503 @@
+{
+  "summary": {
+    "covered_institutions": 43,
+    "candidate_institutions": 5637,
+    "limit": 150,
+    "top_high_priority_count": 1542
+  },
+  "candidates": [
+    {
+      "institution_name": "Southern Adventist University",
+      "score": 1290.0,
+      "priority_tier": "high",
+      "distinct_program_count": 92,
+      "distinct_cip_count": 92,
+      "certificate_signal_count": 91,
+      "graduate_certificate_signal_count": 91,
+      "graduate_degree_signal_count": 91,
+      "undergraduate_degree_signal_count": 92,
+      "reasons": [
+        "91 certificate-like program signals",
+        "91 graduate-certificate signals",
+        "91 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Columbia University in the City of New York",
+      "score": 1280.0,
+      "priority_tier": "high",
+      "distinct_program_count": 132,
+      "distinct_cip_count": 132,
+      "certificate_signal_count": 88,
+      "graduate_certificate_signal_count": 88,
+      "graduate_degree_signal_count": 115,
+      "undergraduate_degree_signal_count": 67,
+      "reasons": [
+        "88 certificate-like program signals",
+        "88 graduate-certificate signals",
+        "115 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Arizona",
+      "score": 1270.0,
+      "priority_tier": "high",
+      "distinct_program_count": 183,
+      "distinct_cip_count": 183,
+      "certificate_signal_count": 90,
+      "graduate_certificate_signal_count": 71,
+      "graduate_degree_signal_count": 128,
+      "undergraduate_degree_signal_count": 123,
+      "reasons": [
+        "90 certificate-like program signals",
+        "71 graduate-certificate signals",
+        "128 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Cincinnati-Main Campus",
+      "score": 1244.0,
+      "priority_tier": "high",
+      "distinct_program_count": 167,
+      "distinct_cip_count": 167,
+      "certificate_signal_count": 107,
+      "graduate_certificate_signal_count": 65,
+      "graduate_degree_signal_count": 99,
+      "undergraduate_degree_signal_count": 106,
+      "reasons": [
+        "107 certificate-like program signals",
+        "65 graduate-certificate signals",
+        "99 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Texas A&M University-College Station",
+      "score": 1086.0,
+      "priority_tier": "high",
+      "distinct_program_count": 166,
+      "distinct_cip_count": 166,
+      "certificate_signal_count": 79,
+      "graduate_certificate_signal_count": 56,
+      "graduate_degree_signal_count": 116,
+      "undergraduate_degree_signal_count": 108,
+      "reasons": [
+        "79 certificate-like program signals",
+        "56 graduate-certificate signals",
+        "116 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Southern California",
+      "score": 1083.0,
+      "priority_tier": "high",
+      "distinct_program_count": 168,
+      "distinct_cip_count": 168,
+      "certificate_signal_count": 63,
+      "graduate_certificate_signal_count": 63,
+      "graduate_degree_signal_count": 143,
+      "undergraduate_degree_signal_count": 89,
+      "reasons": [
+        "63 certificate-like program signals",
+        "63 graduate-certificate signals",
+        "143 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "George Washington University",
+      "score": 1082.0,
+      "priority_tier": "high",
+      "distinct_program_count": 137,
+      "distinct_cip_count": 137,
+      "certificate_signal_count": 72,
+      "graduate_certificate_signal_count": 71,
+      "graduate_degree_signal_count": 99,
+      "undergraduate_degree_signal_count": 83,
+      "reasons": [
+        "72 certificate-like program signals",
+        "71 graduate-certificate signals",
+        "99 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Temple University",
+      "score": 1077.0,
+      "priority_tier": "high",
+      "distinct_program_count": 146,
+      "distinct_cip_count": 146,
+      "certificate_signal_count": 88,
+      "graduate_certificate_signal_count": 56,
+      "graduate_degree_signal_count": 94,
+      "undergraduate_degree_signal_count": 98,
+      "reasons": [
+        "88 certificate-like program signals",
+        "56 graduate-certificate signals",
+        "94 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Utah",
+      "score": 1057.0,
+      "priority_tier": "high",
+      "distinct_program_count": 151,
+      "distinct_cip_count": 151,
+      "certificate_signal_count": 71,
+      "graduate_certificate_signal_count": 63,
+      "graduate_degree_signal_count": 108,
+      "undergraduate_degree_signal_count": 93,
+      "reasons": [
+        "71 certificate-like program signals",
+        "63 graduate-certificate signals",
+        "108 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Minnesota-Twin Cities",
+      "score": 1055.0,
+      "priority_tier": "high",
+      "distinct_program_count": 177,
+      "distinct_cip_count": 177,
+      "certificate_signal_count": 70,
+      "graduate_certificate_signal_count": 53,
+      "graduate_degree_signal_count": 126,
+      "undergraduate_degree_signal_count": 120,
+      "reasons": [
+        "70 certificate-like program signals",
+        "53 graduate-certificate signals",
+        "126 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "George Mason University",
+      "score": 1048.0,
+      "priority_tier": "high",
+      "distinct_program_count": 124,
+      "distinct_cip_count": 124,
+      "certificate_signal_count": 71,
+      "graduate_certificate_signal_count": 71,
+      "graduate_degree_signal_count": 91,
+      "undergraduate_degree_signal_count": 70,
+      "reasons": [
+        "71 certificate-like program signals",
+        "71 graduate-certificate signals",
+        "91 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Texas Tech University",
+      "score": 1029.0,
+      "priority_tier": "high",
+      "distinct_program_count": 132,
+      "distinct_cip_count": 132,
+      "certificate_signal_count": 72,
+      "graduate_certificate_signal_count": 64,
+      "graduate_degree_signal_count": 94,
+      "undergraduate_degree_signal_count": 82,
+      "reasons": [
+        "72 certificate-like program signals",
+        "64 graduate-certificate signals",
+        "94 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University at Buffalo",
+      "score": 1027.0,
+      "priority_tier": "high",
+      "distinct_program_count": 145,
+      "distinct_cip_count": 145,
+      "certificate_signal_count": 67,
+      "graduate_certificate_signal_count": 61,
+      "graduate_degree_signal_count": 115,
+      "undergraduate_degree_signal_count": 81,
+      "reasons": [
+        "67 certificate-like program signals",
+        "61 graduate-certificate signals",
+        "115 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Drexel University",
+      "score": 1012.0,
+      "priority_tier": "high",
+      "distinct_program_count": 143,
+      "distinct_cip_count": 143,
+      "certificate_signal_count": 65,
+      "graduate_certificate_signal_count": 62,
+      "graduate_degree_signal_count": 107,
+      "undergraduate_degree_signal_count": 86,
+      "reasons": [
+        "65 certificate-like program signals",
+        "62 graduate-certificate signals",
+        "107 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Pittsburgh-Pittsburgh Campus",
+      "score": 984.0,
+      "priority_tier": "high",
+      "distinct_program_count": 156,
+      "distinct_cip_count": 156,
+      "certificate_signal_count": 75,
+      "graduate_certificate_signal_count": 48,
+      "graduate_degree_signal_count": 101,
+      "undergraduate_degree_signal_count": 104,
+      "reasons": [
+        "75 certificate-like program signals",
+        "48 graduate-certificate signals",
+        "101 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Indiana University-Indianapolis (Indianapolis, IN)",
+      "score": 975.0,
+      "priority_tier": "high",
+      "distinct_program_count": 131,
+      "distinct_cip_count": 131,
+      "certificate_signal_count": 82,
+      "graduate_certificate_signal_count": 51,
+      "graduate_degree_signal_count": 83,
+      "undergraduate_degree_signal_count": 78,
+      "reasons": [
+        "82 certificate-like program signals",
+        "51 graduate-certificate signals",
+        "83 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Portland State University",
+      "score": 959.0,
+      "priority_tier": "high",
+      "distinct_program_count": 117,
+      "distinct_cip_count": 117,
+      "certificate_signal_count": 66,
+      "graduate_certificate_signal_count": 65,
+      "graduate_degree_signal_count": 76,
+      "undergraduate_degree_signal_count": 72,
+      "reasons": [
+        "66 certificate-like program signals",
+        "65 graduate-certificate signals",
+        "76 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Connecticut-Avery Point",
+      "score": 933.0,
+      "priority_tier": "high",
+      "distinct_program_count": 127,
+      "distinct_cip_count": 127,
+      "certificate_signal_count": 59,
+      "graduate_certificate_signal_count": 59,
+      "graduate_degree_signal_count": 92,
+      "undergraduate_degree_signal_count": 85,
+      "reasons": [
+        "59 certificate-like program signals",
+        "59 graduate-certificate signals",
+        "92 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Connecticut-Stamford",
+      "score": 933.0,
+      "priority_tier": "high",
+      "distinct_program_count": 127,
+      "distinct_cip_count": 127,
+      "certificate_signal_count": 59,
+      "graduate_certificate_signal_count": 59,
+      "graduate_degree_signal_count": 92,
+      "undergraduate_degree_signal_count": 85,
+      "reasons": [
+        "59 certificate-like program signals",
+        "59 graduate-certificate signals",
+        "92 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Connecticut-Hartford Campus",
+      "score": 932.0,
+      "priority_tier": "high",
+      "distinct_program_count": 127,
+      "distinct_cip_count": 127,
+      "certificate_signal_count": 59,
+      "graduate_certificate_signal_count": 59,
+      "graduate_degree_signal_count": 92,
+      "undergraduate_degree_signal_count": 84,
+      "reasons": [
+        "59 certificate-like program signals",
+        "59 graduate-certificate signals",
+        "92 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Ohio University-Main Campus",
+      "score": 927.0,
+      "priority_tier": "high",
+      "distinct_program_count": 145,
+      "distinct_cip_count": 145,
+      "certificate_signal_count": 65,
+      "graduate_certificate_signal_count": 50,
+      "graduate_degree_signal_count": 88,
+      "undergraduate_degree_signal_count": 111,
+      "reasons": [
+        "65 certificate-like program signals",
+        "50 graduate-certificate signals",
+        "88 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Connecticut-Waterbury Campus",
+      "score": 922.0,
+      "priority_tier": "high",
+      "distinct_program_count": 127,
+      "distinct_cip_count": 127,
+      "certificate_signal_count": 58,
+      "graduate_certificate_signal_count": 58,
+      "graduate_degree_signal_count": 92,
+      "undergraduate_degree_signal_count": 85,
+      "reasons": [
+        "58 certificate-like program signals",
+        "58 graduate-certificate signals",
+        "92 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Missouri State University-Springfield",
+      "score": 920.0,
+      "priority_tier": "high",
+      "distinct_program_count": 121,
+      "distinct_cip_count": 121,
+      "certificate_signal_count": 84,
+      "graduate_certificate_signal_count": 51,
+      "graduate_degree_signal_count": 53,
+      "undergraduate_degree_signal_count": 73,
+      "reasons": [
+        "84 certificate-like program signals",
+        "51 graduate-certificate signals",
+        "53 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Johns Hopkins University",
+      "score": 900.0,
+      "priority_tier": "high",
+      "distinct_program_count": 112,
+      "distinct_cip_count": 112,
+      "certificate_signal_count": 57,
+      "graduate_certificate_signal_count": 57,
+      "graduate_degree_signal_count": 99,
+      "undergraduate_degree_signal_count": 60,
+      "reasons": [
+        "57 certificate-like program signals",
+        "57 graduate-certificate signals",
+        "99 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Northwestern University",
+      "score": 872.0,
+      "priority_tier": "high",
+      "distinct_program_count": 145,
+      "distinct_cip_count": 145,
+      "certificate_signal_count": 58,
+      "graduate_certificate_signal_count": 42,
+      "graduate_degree_signal_count": 115,
+      "undergraduate_degree_signal_count": 85,
+      "reasons": [
+        "58 certificate-like program signals",
+        "42 graduate-certificate signals",
+        "115 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Virginia Polytechnic Institute and State University",
+      "score": 868.0,
+      "priority_tier": "high",
+      "distinct_program_count": 127,
+      "distinct_cip_count": 127,
+      "certificate_signal_count": 56,
+      "graduate_certificate_signal_count": 56,
+      "graduate_degree_signal_count": 82,
+      "undergraduate_degree_signal_count": 73,
+      "reasons": [
+        "56 certificate-like program signals",
+        "56 graduate-certificate signals",
+        "82 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Pennsylvania",
+      "score": 862.0,
+      "priority_tier": "high",
+      "distinct_program_count": 136,
+      "distinct_cip_count": 136,
+      "certificate_signal_count": 49,
+      "graduate_certificate_signal_count": 49,
+      "graduate_degree_signal_count": 116,
+      "undergraduate_degree_signal_count": 76,
+      "reasons": [
+        "49 certificate-like program signals",
+        "49 graduate-certificate signals",
+        "116 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Washington State University",
+      "score": 847.0,
+      "priority_tier": "high",
+      "distinct_program_count": 139,
+      "distinct_cip_count": 139,
+      "certificate_signal_count": 63,
+      "graduate_certificate_signal_count": 41,
+      "graduate_degree_signal_count": 91,
+      "undergraduate_degree_signal_count": 89,
+      "reasons": [
+        "63 certificate-like program signals",
+        "41 graduate-certificate signals",
+        "91 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "San Francisco State University",
+      "score": 843.0,
+      "priority_tier": "high",
+      "distinct_program_count": 105,
+      "distinct_cip_count": 105,
+      "certificate_signal_count": 56,
+      "graduate_certificate_signal_count": 54,
+      "graduate_degree_signal_count": 70,
+      "undergraduate_degree_signal_count": 84,
+      "reasons": [
+        "56 certificate-like program signals",
+        "54 graduate-certificate signals",
+        "70 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Harvard University",
+      "score": 843.0,
+      "priority_tier": "high",
+      "distinct_program_count": 137,
+      "distinct_cip_count": 137,
+      "certificate_signal_count": 47,
+      "graduate_certificate_signal_count": 47,
+      "graduate_degree_signal_count": 123,
+      "undergraduate_degree_signal_count": 65,
+      "reasons": [
+        "47 certificate-like program signals",
+        "47 graduate-certificate signals",
+        "123 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Denver",
+      "score": 823.0,
+      "priority_tier": "high",
+      "distinct_program_count": 121,
+      "distinct_cip_count": 121,
+      "certificate_signal_count": 49,
+      "graduate_certificate_signal_count": 49,
+      "graduate_degree_signal_count": 95,
+      "undergraduate_degree_signal_count": 79,
+      "reasons": [
+        "49 certificate-like program signals",
+        "49 graduate-certificate signals",
+        "95 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Massachusetts-Amherst",
+      "score": 804.0,
+      "priority_tier": "high",
+      "distinct_program_count": 131,
+      "distinct_cip_count": 131,
+      "certificate_signal_count": 69,
+      "graduate_certificate_signal_count": 36,
+      "graduate_degree_signal_count": 77,
+      "undergraduate_degree_signal_count": 74,
+      "reasons": [
+        "69 certificate-like program signals",
+        "36 graduate-certificate signals",
+        "77 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Eastern Michigan University",
+      "score": 800.0,
+      "priority_tier": "high",
+      "distinct_program_count": 131,
+      "distinct_cip_count": 131,
+      "certificate_signal_count": 46,
+      "graduate_certificate_signal_count": 46,
+      "graduate_degree_signal_count": 88,
+      "undergraduate_degree_signal_count": 103,
+      "reasons": [
+        "46 certificate-like program signals",
+        "46 graduate-certificate signals",
+        "88 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Syracuse University",
+      "score": 785.0,
+      "priority_tier": "high",
+      "distinct_program_count": 115,
+      "distinct_cip_count": 115,
+      "certificate_signal_count": 48,
+      "graduate_certificate_signal_count": 47,
+      "graduate_degree_signal_count": 84,
+      "undergraduate_degree_signal_count": 80,
+      "reasons": [
+        "48 certificate-like program signals",
+        "47 graduate-certificate signals",
+        "84 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Rowan University",
+      "score": 781.0,
+      "priority_tier": "high",
+      "distinct_program_count": 126,
+      "distinct_cip_count": 126,
+      "certificate_signal_count": 76,
+      "graduate_certificate_signal_count": 32,
+      "graduate_degree_signal_count": 55,
+      "undergraduate_degree_signal_count": 84,
+      "reasons": [
+        "76 certificate-like program signals",
+        "32 graduate-certificate signals",
+        "55 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Wisconsin-Milwaukee",
+      "score": 780.0,
+      "priority_tier": "high",
+      "distinct_program_count": 127,
+      "distinct_cip_count": 127,
+      "certificate_signal_count": 62,
+      "graduate_certificate_signal_count": 39,
+      "graduate_degree_signal_count": 66,
+      "undergraduate_degree_signal_count": 89,
+      "reasons": [
+        "62 certificate-like program signals",
+        "39 graduate-certificate signals",
+        "66 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Northern Arizona University",
+      "score": 778.0,
+      "priority_tier": "high",
+      "distinct_program_count": 124,
+      "distinct_cip_count": 124,
+      "certificate_signal_count": 65,
+      "graduate_certificate_signal_count": 38,
+      "graduate_degree_signal_count": 64,
+      "undergraduate_degree_signal_count": 82,
+      "reasons": [
+        "65 certificate-like program signals",
+        "38 graduate-certificate signals",
+        "64 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "East Carolina University",
+      "score": 777.0,
+      "priority_tier": "high",
+      "distinct_program_count": 112,
+      "distinct_cip_count": 112,
+      "certificate_signal_count": 55,
+      "graduate_certificate_signal_count": 47,
+      "graduate_degree_signal_count": 69,
+      "undergraduate_degree_signal_count": 67,
+      "reasons": [
+        "55 certificate-like program signals",
+        "47 graduate-certificate signals",
+        "69 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Wright State University-Main Campus",
+      "score": 777.0,
+      "priority_tier": "high",
+      "distinct_program_count": 111,
+      "distinct_cip_count": 111,
+      "certificate_signal_count": 60,
+      "graduate_certificate_signal_count": 45,
+      "graduate_degree_signal_count": 59,
+      "undergraduate_degree_signal_count": 74,
+      "reasons": [
+        "60 certificate-like program signals",
+        "45 graduate-certificate signals",
+        "59 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Nevada-Las Vegas",
+      "score": 775.0,
+      "priority_tier": "high",
+      "distinct_program_count": 118,
+      "distinct_cip_count": 118,
+      "certificate_signal_count": 42,
+      "graduate_certificate_signal_count": 37,
+      "graduate_degree_signal_count": 110,
+      "undergraduate_degree_signal_count": 108,
+      "reasons": [
+        "42 certificate-like program signals",
+        "37 graduate-certificate signals",
+        "110 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Wayne State University",
+      "score": 765.0,
+      "priority_tier": "high",
+      "distinct_program_count": 128,
+      "distinct_cip_count": 128,
+      "certificate_signal_count": 44,
+      "graduate_certificate_signal_count": 43,
+      "graduate_degree_signal_count": 94,
+      "undergraduate_degree_signal_count": 84,
+      "reasons": [
+        "44 certificate-like program signals",
+        "43 graduate-certificate signals",
+        "94 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "The University of Montana",
+      "score": 758.0,
+      "priority_tier": "high",
+      "distinct_program_count": 130,
+      "distinct_cip_count": 130,
+      "certificate_signal_count": 72,
+      "graduate_certificate_signal_count": 29,
+      "graduate_degree_signal_count": 62,
+      "undergraduate_degree_signal_count": 85,
+      "reasons": [
+        "72 certificate-like program signals",
+        "29 graduate-certificate signals",
+        "62 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "New York University",
+      "score": 757.0,
+      "priority_tier": "high",
+      "distinct_program_count": 143,
+      "distinct_cip_count": 143,
+      "certificate_signal_count": 37,
+      "graduate_certificate_signal_count": 36,
+      "graduate_degree_signal_count": 131,
+      "undergraduate_degree_signal_count": 79,
+      "reasons": [
+        "37 certificate-like program signals",
+        "36 graduate-certificate signals",
+        "131 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Washington University in St Louis",
+      "score": 750.0,
+      "priority_tier": "high",
+      "distinct_program_count": 122,
+      "distinct_cip_count": 122,
+      "certificate_signal_count": 50,
+      "graduate_certificate_signal_count": 37,
+      "graduate_degree_signal_count": 88,
+      "undergraduate_degree_signal_count": 87,
+      "reasons": [
+        "50 certificate-like program signals",
+        "37 graduate-certificate signals",
+        "88 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Akron Main Campus",
+      "score": 744.0,
+      "priority_tier": "high",
+      "distinct_program_count": 140,
+      "distinct_cip_count": 140,
+      "certificate_signal_count": 65,
+      "graduate_certificate_signal_count": 26,
+      "graduate_degree_signal_count": 73,
+      "undergraduate_degree_signal_count": 102,
+      "reasons": [
+        "65 certificate-like program signals",
+        "26 graduate-certificate signals",
+        "73 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Kent State University at Kent",
+      "score": 738.0,
+      "priority_tier": "high",
+      "distinct_program_count": 147,
+      "distinct_cip_count": 147,
+      "certificate_signal_count": 48,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 85,
+      "undergraduate_degree_signal_count": 109,
+      "reasons": [
+        "48 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "85 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Western Oregon University",
+      "score": 731.25,
+      "priority_tier": "high",
+      "distinct_program_count": 53,
+      "distinct_cip_count": 53,
+      "certificate_signal_count": 52,
+      "graduate_certificate_signal_count": 51,
+      "graduate_degree_signal_count": 51,
+      "undergraduate_degree_signal_count": 50,
+      "reasons": [
+        "52 certificate-like program signals",
+        "51 graduate-certificate signals",
+        "51 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Boise State University",
+      "score": 729.0,
+      "priority_tier": "high",
+      "distinct_program_count": 110,
+      "distinct_cip_count": 110,
+      "certificate_signal_count": 67,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 52,
+      "undergraduate_degree_signal_count": 71,
+      "reasons": [
+        "67 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "52 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of North Texas",
+      "score": 724.0,
+      "priority_tier": "high",
+      "distinct_program_count": 109,
+      "distinct_cip_count": 109,
+      "certificate_signal_count": 43,
+      "graduate_certificate_signal_count": 42,
+      "graduate_degree_signal_count": 80,
+      "undergraduate_degree_signal_count": 82,
+      "reasons": [
+        "43 certificate-like program signals",
+        "42 graduate-certificate signals",
+        "80 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Texas State University",
+      "score": 714.0,
+      "priority_tier": "high",
+      "distinct_program_count": 97,
+      "distinct_cip_count": 97,
+      "certificate_signal_count": 45,
+      "graduate_certificate_signal_count": 45,
+      "graduate_degree_signal_count": 64,
+      "undergraduate_degree_signal_count": 76,
+      "reasons": [
+        "45 certificate-like program signals",
+        "45 graduate-certificate signals",
+        "64 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Ball State University",
+      "score": 713.0,
+      "priority_tier": "high",
+      "distinct_program_count": 120,
+      "distinct_cip_count": 120,
+      "certificate_signal_count": 45,
+      "graduate_certificate_signal_count": 44,
+      "graduate_degree_signal_count": 59,
+      "undergraduate_degree_signal_count": 91,
+      "reasons": [
+        "45 certificate-like program signals",
+        "44 graduate-certificate signals",
+        "59 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Idaho State University",
+      "score": 713.0,
+      "priority_tier": "high",
+      "distinct_program_count": 129,
+      "distinct_cip_count": 129,
+      "certificate_signal_count": 63,
+      "graduate_certificate_signal_count": 27,
+      "graduate_degree_signal_count": 60,
+      "undergraduate_degree_signal_count": 101,
+      "reasons": [
+        "63 certificate-like program signals",
+        "27 graduate-certificate signals",
+        "60 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Villanova University",
+      "score": 712.0,
+      "priority_tier": "high",
+      "distinct_program_count": 85,
+      "distinct_cip_count": 85,
+      "certificate_signal_count": 51,
+      "graduate_certificate_signal_count": 50,
+      "graduate_degree_signal_count": 45,
+      "undergraduate_degree_signal_count": 52,
+      "reasons": [
+        "51 certificate-like program signals",
+        "50 graduate-certificate signals",
+        "45 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Wichita State University",
+      "score": 694.0,
+      "priority_tier": "high",
+      "distinct_program_count": 106,
+      "distinct_cip_count": 106,
+      "certificate_signal_count": 55,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 63,
+      "undergraduate_degree_signal_count": 74,
+      "reasons": [
+        "55 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "63 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "San Diego State University",
+      "score": 692.0,
+      "priority_tier": "high",
+      "distinct_program_count": 120,
+      "distinct_cip_count": 120,
+      "certificate_signal_count": 39,
+      "graduate_certificate_signal_count": 39,
+      "graduate_degree_signal_count": 85,
+      "undergraduate_degree_signal_count": 78,
+      "reasons": [
+        "39 certificate-like program signals",
+        "39 graduate-certificate signals",
+        "85 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Old Dominion University",
+      "score": 689.0,
+      "priority_tier": "high",
+      "distinct_program_count": 92,
+      "distinct_cip_count": 92,
+      "certificate_signal_count": 50,
+      "graduate_certificate_signal_count": 45,
+      "graduate_degree_signal_count": 51,
+      "undergraduate_degree_signal_count": 52,
+      "reasons": [
+        "50 certificate-like program signals",
+        "45 graduate-certificate signals",
+        "51 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Colorado State University-Fort Collins",
+      "score": 689.0,
+      "priority_tier": "high",
+      "distinct_program_count": 110,
+      "distinct_cip_count": 110,
+      "certificate_signal_count": 40,
+      "graduate_certificate_signal_count": 40,
+      "graduate_degree_signal_count": 82,
+      "undergraduate_degree_signal_count": 70,
+      "reasons": [
+        "40 certificate-like program signals",
+        "40 graduate-certificate signals",
+        "82 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of North Carolina at Charlotte",
+      "score": 687.0,
+      "priority_tier": "high",
+      "distinct_program_count": 108,
+      "distinct_cip_count": 108,
+      "certificate_signal_count": 44,
+      "graduate_certificate_signal_count": 41,
+      "graduate_degree_signal_count": 68,
+      "undergraduate_degree_signal_count": 70,
+      "reasons": [
+        "44 certificate-like program signals",
+        "41 graduate-certificate signals",
+        "68 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Duke University",
+      "score": 682.0,
+      "priority_tier": "high",
+      "distinct_program_count": 106,
+      "distinct_cip_count": 106,
+      "certificate_signal_count": 41,
+      "graduate_certificate_signal_count": 41,
+      "graduate_degree_signal_count": 76,
+      "undergraduate_degree_signal_count": 64,
+      "reasons": [
+        "41 certificate-like program signals",
+        "41 graduate-certificate signals",
+        "76 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Florida International University",
+      "score": 677.0,
+      "priority_tier": "high",
+      "distinct_program_count": 110,
+      "distinct_cip_count": 110,
+      "certificate_signal_count": 37,
+      "graduate_certificate_signal_count": 37,
+      "graduate_degree_signal_count": 87,
+      "undergraduate_degree_signal_count": 81,
+      "reasons": [
+        "37 certificate-like program signals",
+        "37 graduate-certificate signals",
+        "87 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Minnesota State University-Mankato",
+      "score": 672.0,
+      "priority_tier": "high",
+      "distinct_program_count": 109,
+      "distinct_cip_count": 109,
+      "certificate_signal_count": 51,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 59,
+      "undergraduate_degree_signal_count": 80,
+      "reasons": [
+        "51 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "59 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Stony Brook University",
+      "score": 671.0,
+      "priority_tier": "high",
+      "distinct_program_count": 104,
+      "distinct_cip_count": 104,
+      "certificate_signal_count": 40,
+      "graduate_certificate_signal_count": 40,
+      "graduate_degree_signal_count": 78,
+      "undergraduate_degree_signal_count": 60,
+      "reasons": [
+        "40 certificate-like program signals",
+        "40 graduate-certificate signals",
+        "78 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Loyola University Chicago",
+      "score": 670.0,
+      "priority_tier": "high",
+      "distinct_program_count": 119,
+      "distinct_cip_count": 119,
+      "certificate_signal_count": 42,
+      "graduate_certificate_signal_count": 35,
+      "graduate_degree_signal_count": 76,
+      "undergraduate_degree_signal_count": 83,
+      "reasons": [
+        "42 certificate-like program signals",
+        "35 graduate-certificate signals",
+        "76 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Massachusetts-Lowell",
+      "score": 668.0,
+      "priority_tier": "high",
+      "distinct_program_count": 89,
+      "distinct_cip_count": 89,
+      "certificate_signal_count": 50,
+      "graduate_certificate_signal_count": 43,
+      "graduate_degree_signal_count": 48,
+      "undergraduate_degree_signal_count": 49,
+      "reasons": [
+        "50 certificate-like program signals",
+        "43 graduate-certificate signals",
+        "48 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of Oklahoma-Norman Campus",
+      "score": 666.0,
+      "priority_tier": "high",
+      "distinct_program_count": 123,
+      "distinct_cip_count": 123,
+      "certificate_signal_count": 37,
+      "graduate_certificate_signal_count": 31,
+      "graduate_degree_signal_count": 96,
+      "undergraduate_degree_signal_count": 88,
+      "reasons": [
+        "37 certificate-like program signals",
+        "31 graduate-certificate signals",
+        "96 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Clemson University",
+      "score": 665.0,
+      "priority_tier": "high",
+      "distinct_program_count": 116,
+      "distinct_cip_count": 116,
+      "certificate_signal_count": 44,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 78,
+      "undergraduate_degree_signal_count": 70,
+      "reasons": [
+        "44 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "78 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Nova Southeastern University",
+      "score": 656.0,
+      "priority_tier": "high",
+      "distinct_program_count": 93,
+      "distinct_cip_count": 93,
+      "certificate_signal_count": 42,
+      "graduate_certificate_signal_count": 41,
+      "graduate_degree_signal_count": 68,
+      "undergraduate_degree_signal_count": 49,
+      "reasons": [
+        "42 certificate-like program signals",
+        "41 graduate-certificate signals",
+        "68 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Pennsylvania State University-World Campus",
+      "score": 656.0,
+      "priority_tier": "high",
+      "distinct_program_count": 92,
+      "distinct_cip_count": 92,
+      "certificate_signal_count": 56,
+      "graduate_certificate_signal_count": 38,
+      "graduate_degree_signal_count": 43,
+      "undergraduate_degree_signal_count": 47,
+      "reasons": [
+        "56 certificate-like program signals",
+        "38 graduate-certificate signals",
+        "43 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of Maine",
+      "score": 655.0,
+      "priority_tier": "high",
+      "distinct_program_count": 117,
+      "distinct_cip_count": 117,
+      "certificate_signal_count": 43,
+      "graduate_certificate_signal_count": 35,
+      "graduate_degree_signal_count": 70,
+      "undergraduate_degree_signal_count": 75,
+      "reasons": [
+        "43 certificate-like program signals",
+        "35 graduate-certificate signals",
+        "70 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Toledo",
+      "score": 655.0,
+      "priority_tier": "high",
+      "distinct_program_count": 111,
+      "distinct_cip_count": 111,
+      "certificate_signal_count": 43,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 71,
+      "undergraduate_degree_signal_count": 79,
+      "reasons": [
+        "43 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "71 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Long Island University",
+      "score": 654.0,
+      "priority_tier": "high",
+      "distinct_program_count": 115,
+      "distinct_cip_count": 115,
+      "certificate_signal_count": 37,
+      "graduate_certificate_signal_count": 35,
+      "graduate_degree_signal_count": 78,
+      "undergraduate_degree_signal_count": 88,
+      "reasons": [
+        "37 certificate-like program signals",
+        "35 graduate-certificate signals",
+        "78 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Northeastern University",
+      "score": 650.0,
+      "priority_tier": "high",
+      "distinct_program_count": 122,
+      "distinct_cip_count": 122,
+      "certificate_signal_count": 37,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 85,
+      "undergraduate_degree_signal_count": 76,
+      "reasons": [
+        "37 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "85 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Louisiana State University and Agricultural & Mechanical College",
+      "score": 650.0,
+      "priority_tier": "high",
+      "distinct_program_count": 112,
+      "distinct_cip_count": 112,
+      "certificate_signal_count": 34,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 89,
+      "undergraduate_degree_signal_count": 83,
+      "reasons": [
+        "34 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "89 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Florida Atlantic University",
+      "score": 650.0,
+      "priority_tier": "high",
+      "distinct_program_count": 98,
+      "distinct_cip_count": 98,
+      "certificate_signal_count": 50,
+      "graduate_certificate_signal_count": 32,
+      "graduate_degree_signal_count": 66,
+      "undergraduate_degree_signal_count": 61,
+      "reasons": [
+        "50 certificate-like program signals",
+        "32 graduate-certificate signals",
+        "66 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Georgia State University",
+      "score": 650.0,
+      "priority_tier": "high",
+      "distinct_program_count": 101,
+      "distinct_cip_count": 101,
+      "certificate_signal_count": 47,
+      "graduate_certificate_signal_count": 32,
+      "graduate_degree_signal_count": 76,
+      "undergraduate_degree_signal_count": 56,
+      "reasons": [
+        "47 certificate-like program signals",
+        "32 graduate-certificate signals",
+        "76 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of North Carolina at Greensboro",
+      "score": 647.0,
+      "priority_tier": "high",
+      "distinct_program_count": 87,
+      "distinct_cip_count": 87,
+      "certificate_signal_count": 41,
+      "graduate_certificate_signal_count": 41,
+      "graduate_degree_signal_count": 62,
+      "undergraduate_degree_signal_count": 57,
+      "reasons": [
+        "41 certificate-like program signals",
+        "41 graduate-certificate signals",
+        "62 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Boston University",
+      "score": 644.0,
+      "priority_tier": "high",
+      "distinct_program_count": 145,
+      "distinct_cip_count": 145,
+      "certificate_signal_count": 52,
+      "graduate_certificate_signal_count": 9,
+      "graduate_degree_signal_count": 118,
+      "undergraduate_degree_signal_count": 79,
+      "reasons": [
+        "52 certificate-like program signals",
+        "9 graduate-certificate signals",
+        "118 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Auburn University",
+      "score": 642.0,
+      "priority_tier": "high",
+      "distinct_program_count": 106,
+      "distinct_cip_count": 106,
+      "certificate_signal_count": 38,
+      "graduate_certificate_signal_count": 36,
+      "graduate_degree_signal_count": 68,
+      "undergraduate_degree_signal_count": 85,
+      "reasons": [
+        "38 certificate-like program signals",
+        "36 graduate-certificate signals",
+        "68 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Missouri University of Science and Technology",
+      "score": 627.0,
+      "priority_tier": "high",
+      "distinct_program_count": 64,
+      "distinct_cip_count": 64,
+      "certificate_signal_count": 53,
+      "graduate_certificate_signal_count": 40,
+      "graduate_degree_signal_count": 37,
+      "undergraduate_degree_signal_count": 33,
+      "reasons": [
+        "53 certificate-like program signals",
+        "40 graduate-certificate signals",
+        "37 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "CUNY Graduate School and University Center",
+      "score": 626.0,
+      "priority_tier": "high",
+      "distinct_program_count": 135,
+      "distinct_cip_count": 135,
+      "certificate_signal_count": 41,
+      "graduate_certificate_signal_count": 29,
+      "graduate_degree_signal_count": 61,
+      "undergraduate_degree_signal_count": 110,
+      "reasons": [
+        "41 certificate-like program signals",
+        "29 graduate-certificate signals",
+        "61 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Western Kentucky University",
+      "score": 624.0,
+      "priority_tier": "high",
+      "distinct_program_count": 117,
+      "distinct_cip_count": 117,
+      "certificate_signal_count": 56,
+      "graduate_certificate_signal_count": 28,
+      "graduate_degree_signal_count": 40,
+      "undergraduate_degree_signal_count": 81,
+      "reasons": [
+        "56 certificate-like program signals",
+        "28 graduate-certificate signals",
+        "40 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Pennsylvania Western University",
+      "score": 623.0,
+      "priority_tier": "high",
+      "distinct_program_count": 109,
+      "distinct_cip_count": 109,
+      "certificate_signal_count": 50,
+      "graduate_certificate_signal_count": 35,
+      "graduate_degree_signal_count": 35,
+      "undergraduate_degree_signal_count": 78,
+      "reasons": [
+        "50 certificate-like program signals",
+        "35 graduate-certificate signals",
+        "35 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "The University of Texas at San Antonio",
+      "score": 623.0,
+      "priority_tier": "high",
+      "distinct_program_count": 107,
+      "distinct_cip_count": 107,
+      "certificate_signal_count": 40,
+      "graduate_certificate_signal_count": 30,
+      "graduate_degree_signal_count": 79,
+      "undergraduate_degree_signal_count": 70,
+      "reasons": [
+        "40 certificate-like program signals",
+        "30 graduate-certificate signals",
+        "79 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Webster University",
+      "score": 621.0,
+      "priority_tier": "high",
+      "distinct_program_count": 95,
+      "distinct_cip_count": 95,
+      "certificate_signal_count": 51,
+      "graduate_certificate_signal_count": 33,
+      "graduate_degree_signal_count": 45,
+      "undergraduate_degree_signal_count": 63,
+      "reasons": [
+        "51 certificate-like program signals",
+        "33 graduate-certificate signals",
+        "45 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Liberty University",
+      "score": 606.0,
+      "priority_tier": "high",
+      "distinct_program_count": 110,
+      "distinct_cip_count": 110,
+      "certificate_signal_count": 40,
+      "graduate_certificate_signal_count": 30,
+      "graduate_degree_signal_count": 65,
+      "undergraduate_degree_signal_count": 81,
+      "reasons": [
+        "40 certificate-like program signals",
+        "30 graduate-certificate signals",
+        "65 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Central Florida",
+      "score": 601.0,
+      "priority_tier": "high",
+      "distinct_program_count": 96,
+      "distinct_cip_count": 96,
+      "certificate_signal_count": 33,
+      "graduate_certificate_signal_count": 33,
+      "graduate_degree_signal_count": 76,
+      "undergraduate_degree_signal_count": 71,
+      "reasons": [
+        "33 certificate-like program signals",
+        "33 graduate-certificate signals",
+        "76 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of Missouri-St Louis",
+      "score": 593.0,
+      "priority_tier": "high",
+      "distinct_program_count": 73,
+      "distinct_cip_count": 73,
+      "certificate_signal_count": 48,
+      "graduate_certificate_signal_count": 38,
+      "graduate_degree_signal_count": 34,
+      "undergraduate_degree_signal_count": 42,
+      "reasons": [
+        "48 certificate-like program signals",
+        "38 graduate-certificate signals",
+        "34 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University at Albany",
+      "score": 591.0,
+      "priority_tier": "high",
+      "distinct_program_count": 100,
+      "distinct_cip_count": 100,
+      "certificate_signal_count": 33,
+      "graduate_certificate_signal_count": 32,
+      "graduate_degree_signal_count": 76,
+      "undergraduate_degree_signal_count": 67,
+      "reasons": [
+        "33 certificate-like program signals",
+        "32 graduate-certificate signals",
+        "76 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "American University",
+      "score": 589.0,
+      "priority_tier": "high",
+      "distinct_program_count": 83,
+      "distinct_cip_count": 83,
+      "certificate_signal_count": 40,
+      "graduate_certificate_signal_count": 35,
+      "graduate_degree_signal_count": 60,
+      "undergraduate_degree_signal_count": 44,
+      "reasons": [
+        "40 certificate-like program signals",
+        "35 graduate-certificate signals",
+        "60 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of Southern Maine",
+      "score": 585.0,
+      "priority_tier": "high",
+      "distinct_program_count": 88,
+      "distinct_cip_count": 88,
+      "certificate_signal_count": 49,
+      "graduate_certificate_signal_count": 35,
+      "graduate_degree_signal_count": 31,
+      "undergraduate_degree_signal_count": 53,
+      "reasons": [
+        "49 certificate-like program signals",
+        "35 graduate-certificate signals",
+        "31 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of Rhode Island",
+      "score": 585.0,
+      "priority_tier": "high",
+      "distinct_program_count": 108,
+      "distinct_cip_count": 108,
+      "certificate_signal_count": 36,
+      "graduate_certificate_signal_count": 32,
+      "graduate_degree_signal_count": 60,
+      "undergraduate_degree_signal_count": 78,
+      "reasons": [
+        "36 certificate-like program signals",
+        "32 graduate-certificate signals",
+        "60 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Oregon State University-Cascades Campus",
+      "score": 585.0,
+      "priority_tier": "high",
+      "distinct_program_count": 115,
+      "distinct_cip_count": 115,
+      "certificate_signal_count": 32,
+      "graduate_certificate_signal_count": 32,
+      "graduate_degree_signal_count": 66,
+      "undergraduate_degree_signal_count": 86,
+      "reasons": [
+        "32 certificate-like program signals",
+        "32 graduate-certificate signals",
+        "66 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Fordham University",
+      "score": 583.0,
+      "priority_tier": "high",
+      "distinct_program_count": 95,
+      "distinct_cip_count": 95,
+      "certificate_signal_count": 35,
+      "graduate_certificate_signal_count": 35,
+      "graduate_degree_signal_count": 63,
+      "undergraduate_degree_signal_count": 57,
+      "reasons": [
+        "35 certificate-like program signals",
+        "35 graduate-certificate signals",
+        "63 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of North Dakota",
+      "score": 579.0,
+      "priority_tier": "high",
+      "distinct_program_count": 109,
+      "distinct_cip_count": 109,
+      "certificate_signal_count": 41,
+      "graduate_certificate_signal_count": 23,
+      "graduate_degree_signal_count": 70,
+      "undergraduate_degree_signal_count": 81,
+      "reasons": [
+        "41 certificate-like program signals",
+        "23 graduate-certificate signals",
+        "70 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Marshall University",
+      "score": 578.0,
+      "priority_tier": "high",
+      "distinct_program_count": 91,
+      "distinct_cip_count": 91,
+      "certificate_signal_count": 37,
+      "graduate_certificate_signal_count": 35,
+      "graduate_degree_signal_count": 52,
+      "undergraduate_degree_signal_count": 64,
+      "reasons": [
+        "37 certificate-like program signals",
+        "35 graduate-certificate signals",
+        "52 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "West Chester University of Pennsylvania",
+      "score": 577.0,
+      "priority_tier": "high",
+      "distinct_program_count": 77,
+      "distinct_cip_count": 77,
+      "certificate_signal_count": 42,
+      "graduate_certificate_signal_count": 38,
+      "graduate_degree_signal_count": 37,
+      "undergraduate_degree_signal_count": 50,
+      "reasons": [
+        "42 certificate-like program signals",
+        "38 graduate-certificate signals",
+        "37 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Tufts University",
+      "score": 574.0,
+      "priority_tier": "high",
+      "distinct_program_count": 101,
+      "distinct_cip_count": 101,
+      "certificate_signal_count": 33,
+      "graduate_certificate_signal_count": 33,
+      "graduate_degree_signal_count": 68,
+      "undergraduate_degree_signal_count": 60,
+      "reasons": [
+        "33 certificate-like program signals",
+        "33 graduate-certificate signals",
+        "68 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Western Michigan University",
+      "score": 572.0,
+      "priority_tier": "high",
+      "distinct_program_count": 118,
+      "distinct_cip_count": 118,
+      "certificate_signal_count": 30,
+      "graduate_certificate_signal_count": 27,
+      "graduate_degree_signal_count": 73,
+      "undergraduate_degree_signal_count": 99,
+      "reasons": [
+        "30 certificate-like program signals",
+        "27 graduate-certificate signals",
+        "73 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "South Dakota State University",
+      "score": 569.0,
+      "priority_tier": "high",
+      "distinct_program_count": 105,
+      "distinct_cip_count": 105,
+      "certificate_signal_count": 42,
+      "graduate_certificate_signal_count": 26,
+      "graduate_degree_signal_count": 53,
+      "undergraduate_degree_signal_count": 82,
+      "reasons": [
+        "42 certificate-like program signals",
+        "26 graduate-certificate signals",
+        "53 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Arizona State University Digital Immersion",
+      "score": 565.0,
+      "priority_tier": "high",
+      "distinct_program_count": 108,
+      "distinct_cip_count": 108,
+      "certificate_signal_count": 36,
+      "graduate_certificate_signal_count": 30,
+      "graduate_degree_signal_count": 62,
+      "undergraduate_degree_signal_count": 66,
+      "reasons": [
+        "36 certificate-like program signals",
+        "30 graduate-certificate signals",
+        "62 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Louisville",
+      "score": 564.0,
+      "priority_tier": "high",
+      "distinct_program_count": 96,
+      "distinct_cip_count": 96,
+      "certificate_signal_count": 37,
+      "graduate_certificate_signal_count": 31,
+      "graduate_degree_signal_count": 63,
+      "undergraduate_degree_signal_count": 52,
+      "reasons": [
+        "37 certificate-like program signals",
+        "31 graduate-certificate signals",
+        "63 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of Alaska Fairbanks",
+      "score": 563.0,
+      "priority_tier": "high",
+      "distinct_program_count": 109,
+      "distinct_cip_count": 109,
+      "certificate_signal_count": 53,
+      "graduate_certificate_signal_count": 20,
+      "graduate_degree_signal_count": 47,
+      "undergraduate_degree_signal_count": 69,
+      "reasons": [
+        "53 certificate-like program signals",
+        "20 graduate-certificate signals",
+        "47 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "North Dakota State University-Main Campus",
+      "score": 561.0,
+      "priority_tier": "high",
+      "distinct_program_count": 111,
+      "distinct_cip_count": 111,
+      "certificate_signal_count": 36,
+      "graduate_certificate_signal_count": 25,
+      "graduate_degree_signal_count": 67,
+      "undergraduate_degree_signal_count": 82,
+      "reasons": [
+        "36 certificate-like program signals",
+        "25 graduate-certificate signals",
+        "67 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Alabama at Birmingham",
+      "score": 559.0,
+      "priority_tier": "high",
+      "distinct_program_count": 93,
+      "distinct_cip_count": 93,
+      "certificate_signal_count": 35,
+      "graduate_certificate_signal_count": 30,
+      "graduate_degree_signal_count": 70,
+      "undergraduate_degree_signal_count": 49,
+      "reasons": [
+        "35 certificate-like program signals",
+        "30 graduate-certificate signals",
+        "70 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Montclair State University",
+      "score": 558.0,
+      "priority_tier": "high",
+      "distinct_program_count": 92,
+      "distinct_cip_count": 92,
+      "certificate_signal_count": 36,
+      "graduate_certificate_signal_count": 33,
+      "graduate_degree_signal_count": 49,
+      "undergraduate_degree_signal_count": 67,
+      "reasons": [
+        "36 certificate-like program signals",
+        "33 graduate-certificate signals",
+        "49 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Saint Cloud State University",
+      "score": 557.0,
+      "priority_tier": "high",
+      "distinct_program_count": 99,
+      "distinct_cip_count": 99,
+      "certificate_signal_count": 41,
+      "graduate_certificate_signal_count": 30,
+      "graduate_degree_signal_count": 42,
+      "undergraduate_degree_signal_count": 73,
+      "reasons": [
+        "41 certificate-like program signals",
+        "30 graduate-certificate signals",
+        "42 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Madonna University",
+      "score": 557.0,
+      "priority_tier": "high",
+      "distinct_program_count": 86,
+      "distinct_cip_count": 86,
+      "certificate_signal_count": 55,
+      "graduate_certificate_signal_count": 25,
+      "graduate_degree_signal_count": 25,
+      "undergraduate_degree_signal_count": 67,
+      "reasons": [
+        "55 certificate-like program signals",
+        "25 graduate-certificate signals",
+        "25 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "William Paterson University of New Jersey",
+      "score": 550.0,
+      "priority_tier": "high",
+      "distinct_program_count": 69,
+      "distinct_cip_count": 69,
+      "certificate_signal_count": 34,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 58,
+      "undergraduate_degree_signal_count": 45,
+      "reasons": [
+        "34 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "58 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of California-Los Angeles",
+      "score": 549.0,
+      "priority_tier": "high",
+      "distinct_program_count": 106,
+      "distinct_cip_count": 106,
+      "certificate_signal_count": 28,
+      "graduate_certificate_signal_count": 24,
+      "graduate_degree_signal_count": 87,
+      "undergraduate_degree_signal_count": 76,
+      "reasons": [
+        "28 certificate-like program signals",
+        "24 graduate-certificate signals",
+        "87 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Florida State University",
+      "score": 548.0,
+      "priority_tier": "high",
+      "distinct_program_count": 108,
+      "distinct_cip_count": 108,
+      "certificate_signal_count": 26,
+      "graduate_certificate_signal_count": 23,
+      "graduate_degree_signal_count": 93,
+      "undergraduate_degree_signal_count": 79,
+      "reasons": [
+        "26 certificate-like program signals",
+        "23 graduate-certificate signals",
+        "93 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Michigan Technological University",
+      "score": 541.0,
+      "priority_tier": "high",
+      "distinct_program_count": 89,
+      "distinct_cip_count": 89,
+      "certificate_signal_count": 34,
+      "graduate_certificate_signal_count": 33,
+      "graduate_degree_signal_count": 47,
+      "undergraduate_degree_signal_count": 64,
+      "reasons": [
+        "34 certificate-like program signals",
+        "33 graduate-certificate signals",
+        "47 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Oakland University",
+      "score": 538.0,
+      "priority_tier": "high",
+      "distinct_program_count": 91,
+      "distinct_cip_count": 91,
+      "certificate_signal_count": 33,
+      "graduate_certificate_signal_count": 33,
+      "graduate_degree_signal_count": 43,
+      "undergraduate_degree_signal_count": 74,
+      "reasons": [
+        "33 certificate-like program signals",
+        "33 graduate-certificate signals",
+        "43 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "The University of Texas at Arlington",
+      "score": 537.0,
+      "priority_tier": "high",
+      "distinct_program_count": 90,
+      "distinct_cip_count": 90,
+      "certificate_signal_count": 37,
+      "graduate_certificate_signal_count": 25,
+      "graduate_degree_signal_count": 62,
+      "undergraduate_degree_signal_count": 63,
+      "reasons": [
+        "37 certificate-like program signals",
+        "25 graduate-certificate signals",
+        "62 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Hofstra University",
+      "score": 534.0,
+      "priority_tier": "high",
+      "distinct_program_count": 110,
+      "distinct_cip_count": 110,
+      "certificate_signal_count": 29,
+      "graduate_certificate_signal_count": 28,
+      "graduate_degree_signal_count": 62,
+      "undergraduate_degree_signal_count": 82,
+      "reasons": [
+        "29 certificate-like program signals",
+        "28 graduate-certificate signals",
+        "62 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Saint Joseph's University - Philadelphia",
+      "score": 533.0,
+      "priority_tier": "high",
+      "distinct_program_count": 88,
+      "distinct_cip_count": 88,
+      "certificate_signal_count": 35,
+      "graduate_certificate_signal_count": 31,
+      "graduate_degree_signal_count": 46,
+      "undergraduate_degree_signal_count": 65,
+      "reasons": [
+        "35 certificate-like program signals",
+        "31 graduate-certificate signals",
+        "46 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of Miami",
+      "score": 531.0,
+      "priority_tier": "high",
+      "distinct_program_count": 124,
+      "distinct_cip_count": 124,
+      "certificate_signal_count": 24,
+      "graduate_certificate_signal_count": 21,
+      "graduate_degree_signal_count": 94,
+      "undergraduate_degree_signal_count": 82,
+      "reasons": [
+        "24 certificate-like program signals",
+        "21 graduate-certificate signals",
+        "94 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Sinclair Community College",
+      "score": 529.0,
+      "priority_tier": "high",
+      "distinct_program_count": 111,
+      "distinct_cip_count": 111,
+      "certificate_signal_count": 86,
+      "graduate_certificate_signal_count": 0,
+      "graduate_degree_signal_count": 0,
+      "undergraduate_degree_signal_count": 84,
+      "reasons": [
+        "86 certificate-like program signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Georgia Southern University",
+      "score": 528.0,
+      "priority_tier": "high",
+      "distinct_program_count": 99,
+      "distinct_cip_count": 99,
+      "certificate_signal_count": 33,
+      "graduate_certificate_signal_count": 30,
+      "graduate_degree_signal_count": 47,
+      "undergraduate_degree_signal_count": 74,
+      "reasons": [
+        "33 certificate-like program signals",
+        "30 graduate-certificate signals",
+        "47 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Seattle University",
+      "score": 527.0,
+      "priority_tier": "high",
+      "distinct_program_count": 88,
+      "distinct_cip_count": 88,
+      "certificate_signal_count": 34,
+      "graduate_certificate_signal_count": 34,
+      "graduate_degree_signal_count": 37,
+      "undergraduate_degree_signal_count": 64,
+      "reasons": [
+        "34 certificate-like program signals",
+        "34 graduate-certificate signals",
+        "37 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Stevens Institute of Technology",
+      "score": 525.25,
+      "priority_tier": "high",
+      "distinct_program_count": 57,
+      "distinct_cip_count": 57,
+      "certificate_signal_count": 36,
+      "graduate_certificate_signal_count": 36,
+      "graduate_degree_signal_count": 42,
+      "undergraduate_degree_signal_count": 31,
+      "reasons": [
+        "36 certificate-like program signals",
+        "36 graduate-certificate signals",
+        "42 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "DePaul University",
+      "score": 521.0,
+      "priority_tier": "high",
+      "distinct_program_count": 112,
+      "distinct_cip_count": 112,
+      "certificate_signal_count": 24,
+      "graduate_certificate_signal_count": 23,
+      "graduate_degree_signal_count": 88,
+      "undergraduate_degree_signal_count": 72,
+      "reasons": [
+        "24 certificate-like program signals",
+        "23 graduate-certificate signals",
+        "88 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Central Michigan University",
+      "score": 513.0,
+      "priority_tier": "high",
+      "distinct_program_count": 112,
+      "distinct_cip_count": 112,
+      "certificate_signal_count": 34,
+      "graduate_certificate_signal_count": 20,
+      "graduate_degree_signal_count": 58,
+      "undergraduate_degree_signal_count": 92,
+      "reasons": [
+        "34 certificate-like program signals",
+        "20 graduate-certificate signals",
+        "58 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Appalachian State University",
+      "score": 511.0,
+      "priority_tier": "high",
+      "distinct_program_count": 88,
+      "distinct_cip_count": 88,
+      "certificate_signal_count": 36,
+      "graduate_certificate_signal_count": 29,
+      "graduate_degree_signal_count": 35,
+      "undergraduate_degree_signal_count": 72,
+      "reasons": [
+        "36 certificate-like program signals",
+        "29 graduate-certificate signals",
+        "35 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Kennesaw State University",
+      "score": 511.0,
+      "priority_tier": "high",
+      "distinct_program_count": 100,
+      "distinct_cip_count": 100,
+      "certificate_signal_count": 40,
+      "graduate_certificate_signal_count": 22,
+      "graduate_degree_signal_count": 44,
+      "undergraduate_degree_signal_count": 76,
+      "reasons": [
+        "40 certificate-like program signals",
+        "22 graduate-certificate signals",
+        "44 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of St Thomas (Saint Paul, MN)",
+      "score": 509.0,
+      "priority_tier": "high",
+      "distinct_program_count": 92,
+      "distinct_cip_count": 92,
+      "certificate_signal_count": 35,
+      "graduate_certificate_signal_count": 29,
+      "graduate_degree_signal_count": 40,
+      "undergraduate_degree_signal_count": 65,
+      "reasons": [
+        "35 certificate-like program signals",
+        "29 graduate-certificate signals",
+        "40 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Bowling Green State University-Main Campus",
+      "score": 508.0,
+      "priority_tier": "high",
+      "distinct_program_count": 103,
+      "distinct_cip_count": 103,
+      "certificate_signal_count": 29,
+      "graduate_certificate_signal_count": 27,
+      "graduate_degree_signal_count": 52,
+      "undergraduate_degree_signal_count": 82,
+      "reasons": [
+        "29 certificate-like program signals",
+        "27 graduate-certificate signals",
+        "52 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Virginia-Main Campus",
+      "score": 508.0,
+      "priority_tier": "high",
+      "distinct_program_count": 106,
+      "distinct_cip_count": 106,
+      "certificate_signal_count": 25,
+      "graduate_certificate_signal_count": 23,
+      "graduate_degree_signal_count": 83,
+      "undergraduate_degree_signal_count": 64,
+      "reasons": [
+        "25 certificate-like program signals",
+        "23 graduate-certificate signals",
+        "83 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Alaska Anchorage",
+      "score": 506.0,
+      "priority_tier": "high",
+      "distinct_program_count": 105,
+      "distinct_cip_count": 105,
+      "certificate_signal_count": 55,
+      "graduate_certificate_signal_count": 15,
+      "graduate_degree_signal_count": 26,
+      "undergraduate_degree_signal_count": 74,
+      "reasons": [
+        "55 certificate-like program signals",
+        "15 graduate-certificate signals",
+        "26 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Washington-Seattle Campus",
+      "score": 503.0,
+      "priority_tier": "high",
+      "distinct_program_count": 181,
+      "distinct_cip_count": 181,
+      "certificate_signal_count": 5,
+      "graduate_certificate_signal_count": 5,
+      "graduate_degree_signal_count": 147,
+      "undergraduate_degree_signal_count": 139,
+      "reasons": [
+        "5 certificate-like program signals",
+        "5 graduate-certificate signals",
+        "147 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of New Mexico-Main Campus",
+      "score": 502.0,
+      "priority_tier": "high",
+      "distinct_program_count": 117,
+      "distinct_cip_count": 117,
+      "certificate_signal_count": 35,
+      "graduate_certificate_signal_count": 14,
+      "graduate_degree_signal_count": 74,
+      "undergraduate_degree_signal_count": 80,
+      "reasons": [
+        "35 certificate-like program signals",
+        "14 graduate-certificate signals",
+        "74 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Ivy Tech Community College",
+      "score": 502.0,
+      "priority_tier": "high",
+      "distinct_program_count": 97,
+      "distinct_cip_count": 97,
+      "certificate_signal_count": 84,
+      "graduate_certificate_signal_count": 0,
+      "graduate_degree_signal_count": 0,
+      "undergraduate_degree_signal_count": 67,
+      "reasons": [
+        "84 certificate-like program signals"
+      ]
+    },
+    {
+      "institution_name": "University of New Hampshire-Main Campus",
+      "score": 500.0,
+      "priority_tier": "high",
+      "distinct_program_count": 122,
+      "distinct_cip_count": 122,
+      "certificate_signal_count": 23,
+      "graduate_certificate_signal_count": 23,
+      "graduate_degree_signal_count": 66,
+      "undergraduate_degree_signal_count": 100,
+      "reasons": [
+        "23 certificate-like program signals",
+        "23 graduate-certificate signals",
+        "66 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Montana State University",
+      "score": 497.0,
+      "priority_tier": "high",
+      "distinct_program_count": 99,
+      "distinct_cip_count": 99,
+      "certificate_signal_count": 34,
+      "graduate_certificate_signal_count": 23,
+      "graduate_degree_signal_count": 54,
+      "undergraduate_degree_signal_count": 66,
+      "reasons": [
+        "34 certificate-like program signals",
+        "23 graduate-certificate signals",
+        "54 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Connecticut State Community College",
+      "score": 496.0,
+      "priority_tier": "high",
+      "distinct_program_count": 112,
+      "distinct_cip_count": 112,
+      "certificate_signal_count": 78,
+      "graduate_certificate_signal_count": 0,
+      "graduate_degree_signal_count": 0,
+      "undergraduate_degree_signal_count": 91,
+      "reasons": [
+        "78 certificate-like program signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Youngstown State University",
+      "score": 493.0,
+      "priority_tier": "high",
+      "distinct_program_count": 98,
+      "distinct_cip_count": 98,
+      "certificate_signal_count": 32,
+      "graduate_certificate_signal_count": 25,
+      "graduate_degree_signal_count": 43,
+      "undergraduate_degree_signal_count": 82,
+      "reasons": [
+        "32 certificate-like program signals",
+        "25 graduate-certificate signals",
+        "43 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Eastern Washington University",
+      "score": 490.0,
+      "priority_tier": "high",
+      "distinct_program_count": 84,
+      "distinct_cip_count": 84,
+      "certificate_signal_count": 36,
+      "graduate_certificate_signal_count": 25,
+      "graduate_degree_signal_count": 37,
+      "undergraduate_degree_signal_count": 71,
+      "reasons": [
+        "36 certificate-like program signals",
+        "25 graduate-certificate signals",
+        "37 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Saint Louis University",
+      "score": 487.0,
+      "priority_tier": "high",
+      "distinct_program_count": 112,
+      "distinct_cip_count": 112,
+      "certificate_signal_count": 26,
+      "graduate_certificate_signal_count": 21,
+      "graduate_degree_signal_count": 71,
+      "undergraduate_degree_signal_count": 74,
+      "reasons": [
+        "26 certificate-like program signals",
+        "21 graduate-certificate signals",
+        "71 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Nebraska at Omaha",
+      "score": 486.0,
+      "priority_tier": "high",
+      "distinct_program_count": 80,
+      "distinct_cip_count": 80,
+      "certificate_signal_count": 31,
+      "graduate_certificate_signal_count": 29,
+      "graduate_degree_signal_count": 37,
+      "undergraduate_degree_signal_count": 68,
+      "reasons": [
+        "31 certificate-like program signals",
+        "29 graduate-certificate signals",
+        "37 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of Missouri-Kansas City",
+      "score": 485.0,
+      "priority_tier": "high",
+      "distinct_program_count": 88,
+      "distinct_cip_count": 88,
+      "certificate_signal_count": 29,
+      "graduate_certificate_signal_count": 26,
+      "graduate_degree_signal_count": 61,
+      "undergraduate_degree_signal_count": 47,
+      "reasons": [
+        "29 certificate-like program signals",
+        "26 graduate-certificate signals",
+        "61 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "University of New Haven",
+      "score": 478.0,
+      "priority_tier": "high",
+      "distinct_program_count": 80,
+      "distinct_cip_count": 80,
+      "certificate_signal_count": 31,
+      "graduate_certificate_signal_count": 28,
+      "graduate_degree_signal_count": 40,
+      "undergraduate_degree_signal_count": 60,
+      "reasons": [
+        "31 certificate-like program signals",
+        "28 graduate-certificate signals",
+        "40 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Mesa Community College",
+      "score": 478.0,
+      "priority_tier": "high",
+      "distinct_program_count": 112,
+      "distinct_cip_count": 112,
+      "certificate_signal_count": 75,
+      "graduate_certificate_signal_count": 0,
+      "graduate_degree_signal_count": 0,
+      "undergraduate_degree_signal_count": 88,
+      "reasons": [
+        "75 certificate-like program signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "University of Wisconsin-Oshkosh",
+      "score": 477.0,
+      "priority_tier": "high",
+      "distinct_program_count": 94,
+      "distinct_cip_count": 94,
+      "certificate_signal_count": 50,
+      "graduate_certificate_signal_count": 15,
+      "graduate_degree_signal_count": 25,
+      "undergraduate_degree_signal_count": 72,
+      "reasons": [
+        "50 certificate-like program signals",
+        "15 graduate-certificate signals",
+        "25 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Indiana University of Pennsylvania-Main Campus",
+      "score": 472.0,
+      "priority_tier": "high",
+      "distinct_program_count": 91,
+      "distinct_cip_count": 91,
+      "certificate_signal_count": 47,
+      "graduate_certificate_signal_count": 14,
+      "graduate_degree_signal_count": 39,
+      "undergraduate_degree_signal_count": 60,
+      "reasons": [
+        "47 certificate-like program signals",
+        "14 graduate-certificate signals",
+        "39 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Ferris State University",
+      "score": 472.0,
+      "priority_tier": "high",
+      "distinct_program_count": 97,
+      "distinct_cip_count": 97,
+      "certificate_signal_count": 53,
+      "graduate_certificate_signal_count": 13,
+      "graduate_degree_signal_count": 18,
+      "undergraduate_degree_signal_count": 78,
+      "reasons": [
+        "53 certificate-like program signals",
+        "13 graduate-certificate signals",
+        "18 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "New Mexico State University-Main Campus",
+      "score": 470.0,
+      "priority_tier": "high",
+      "distinct_program_count": 122,
+      "distinct_cip_count": 122,
+      "certificate_signal_count": 22,
+      "graduate_certificate_signal_count": 18,
+      "graduate_degree_signal_count": 66,
+      "undergraduate_degree_signal_count": 105,
+      "reasons": [
+        "22 certificate-like program signals",
+        "18 graduate-certificate signals",
+        "66 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "City College of San Francisco",
+      "score": 469.0,
+      "priority_tier": "high",
+      "distinct_program_count": 100,
+      "distinct_cip_count": 100,
+      "certificate_signal_count": 76,
+      "graduate_certificate_signal_count": 0,
+      "graduate_degree_signal_count": 0,
+      "undergraduate_degree_signal_count": 74,
+      "reasons": [
+        "76 certificate-like program signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "Capella University",
+      "score": 467.25,
+      "priority_tier": "high",
+      "distinct_program_count": 57,
+      "distinct_cip_count": 57,
+      "certificate_signal_count": 31,
+      "graduate_certificate_signal_count": 30,
+      "graduate_degree_signal_count": 48,
+      "undergraduate_degree_signal_count": 22,
+      "reasons": [
+        "31 certificate-like program signals",
+        "30 graduate-certificate signals",
+        "48 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Miami University-Oxford",
+      "score": 467.0,
+      "priority_tier": "high",
+      "distinct_program_count": 117,
+      "distinct_cip_count": 117,
+      "certificate_signal_count": 25,
+      "graduate_certificate_signal_count": 18,
+      "graduate_degree_signal_count": 57,
+      "undergraduate_degree_signal_count": 105,
+      "reasons": [
+        "25 certificate-like program signals",
+        "18 graduate-certificate signals",
+        "57 graduate-degree signals",
+        "broad program catalog"
+      ]
+    },
+    {
+      "institution_name": "American Public University System",
+      "score": 466.0,
+      "priority_tier": "high",
+      "distinct_program_count": 72,
+      "distinct_cip_count": 72,
+      "certificate_signal_count": 41,
+      "graduate_certificate_signal_count": 22,
+      "graduate_degree_signal_count": 31,
+      "undergraduate_degree_signal_count": 52,
+      "reasons": [
+        "41 certificate-like program signals",
+        "22 graduate-certificate signals",
+        "31 graduate-degree signals"
+      ]
+    },
+    {
+      "institution_name": "Towson University",
+      "score": 460.0,
+      "priority_tier": "high",
+      "distinct_program_count": 71,
+      "distinct_cip_count": 71,
+      "certificate_signal_count": 29,
+      "graduate_certificate_signal_count": 28,
+      "graduate_degree_signal_count": 41,
+      "undergraduate_degree_signal_count": 50,
+      "reasons": [
+        "29 certificate-like program signals",
+        "28 graduate-certificate signals",
+        "41 graduate-degree signals"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 [
   {
-    "institution_name": "Texas A & M University-College Station",
+    "institution_name": "Texas A&M University-College Station",
     "path_type": "minor",
     "source": "https://catalog.tamu.edu/undergraduate/arts-and-sciences/",
     "labels": [
@@ -51,7 +51,7 @@
     ]
   },
   {
-    "institution_name": "Texas A & M University-College Station",
+    "institution_name": "Texas A&M University-College Station",
     "path_type": "certificate",
     "source": "https://catalog.tamu.edu/undergraduate/arts-and-sciences/",
     "labels": [

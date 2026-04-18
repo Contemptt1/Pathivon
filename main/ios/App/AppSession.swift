@@ -4,6 +4,16 @@ import Supabase
 
 @MainActor
 final class AppSession: ObservableObject {
+    enum MajorCoverageState {
+        case idle
+        case loading
+        case officialOverride
+        case schoolSpecificPrograms
+        case nationalFallback
+        case generalFallback
+        case unavailable
+    }
+
     private enum StorageKeys {
         static let session = "pathivon.session"
     }
@@ -18,6 +28,7 @@ final class AppSession: ObservableObject {
     private var defaultMajorOptions = OnboardingOptions.majors
     private var schoolSpecificMajorCache: [String: [String]] = [:]
     private var schoolSpecificPathCache: [String: [AcademicPathOption]] = [:]
+    private var schoolSpecificMajorCoverageCache: [String: MajorCoverageState] = [:]
 
     @Published var isAuthenticated = false
     @Published var isOnboarded = false
@@ -27,6 +38,7 @@ final class AppSession: ObservableObject {
     @Published var schoolOptions = OnboardingOptions.schools
     @Published var majorOptions = OnboardingOptions.majors
     @Published var pathOptions = OnboardingOptions.pathOptions
+    @Published var majorCoverageState: MajorCoverageState = .idle
     let snapshot = InsightSnapshot.sample
     let metrics = SnapshotMetric.sample
     let comparison = ComparisonMetric.sample
@@ -77,17 +89,19 @@ final class AppSession: ObservableObject {
         }
     }
 
-    func signUp(fullName: String, email: String, password: String, schoolName: String) async throws {
+    func signUp(email: String, password: String, schoolName: String, dateOfBirth: Date) async throws {
         let user = try await authService.signUp(email: email, password: password)
         authenticatedUserID = user.id
-        profile.fullName = fullName
-        profile.email = user.email
+        profile = StudentProfile.sample
+        profile.schoolEmail = user.email
+        profile.dateOfBirth = dateOfBirth
         profile.school = schoolName
         profile.verifiedSchoolName = schoolName
         profile.isSchoolVerified = SchoolDirectory.isVerifiedSchoolEmail(
             email: user.email,
             schoolName: schoolName
         )
+        isOnboarded = false
         isAuthenticated = user.hasSession
         authErrorMessage = user.hasSession
             ? nil
@@ -107,7 +121,9 @@ final class AppSession: ObservableObject {
     func logIn(email: String, password: String) async throws {
         let user = try await authService.signIn(email: email, password: password)
         authenticatedUserID = user.id
-        profile.email = user.email
+        profile = StudentProfile.sample
+        profile.schoolEmail = user.email
+        isOnboarded = false
         isAuthenticated = user.hasSession
         authErrorMessage = nil
         do {
@@ -132,6 +148,39 @@ final class AppSession: ObservableObject {
         Task {
             await refreshMajors(for: profile.school)
             await persistProfileToSupabase()
+        }
+    }
+
+    func completeAccountSetup(username: String, preferredName: String, avatarImageData: Data?) {
+        profile.username = Self.normalizedUsername(from: username)
+        profile.preferredName = preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.avatarImageData = avatarImageData
+        persist()
+        Task {
+            await persistProfileToSupabase()
+        }
+    }
+
+    func suggestedUsernameForCurrentProfile() async -> String {
+        let base = Self.usernameBase(firstName: profile.firstName, lastName: profile.lastName)
+        guard !base.isEmpty else {
+            return ""
+        }
+
+        do {
+            let taken = try await profileService.fetchTakenUsernames(startingWith: base)
+            if !taken.contains(base) {
+                return base
+            }
+
+            var suffix = 1
+            while taken.contains("\(base)\(suffix)") {
+                suffix += 1
+            }
+
+            return "\(base)\(suffix)"
+        } catch {
+            return base
         }
     }
 
@@ -164,6 +213,25 @@ final class AppSession: ObservableObject {
             ? "Using local-only profile storage."
             : "Local profile reset. Sign in to reload Supabase data."
         defaults.removeObject(forKey: StorageKeys.session)
+    }
+
+    static func normalizedUsername(from value: String) -> String {
+        let filtered = value.lowercased().filter { character in
+            character.isLetter || character.isNumber || character == "_" || character == "."
+        }
+
+        return String(filtered.prefix(24))
+    }
+
+    static func usernameBase(firstName: String, lastName: String) -> String {
+        let parts = [firstName, lastName]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .map { raw in
+                raw.filter { $0.isLetter || $0.isNumber }
+            }
+            .filter { !$0.isEmpty }
+
+        return normalizedUsername(from: parts.joined(separator: "."))
     }
 
     private func persist() {
@@ -238,21 +306,25 @@ final class AppSession: ObservableObject {
         else {
             majorOptions = defaultMajorOptions
             pathOptions = defaultPathOptions(using: defaultMajorOptions)
+            majorCoverageState = .generalFallback
             return
         }
 
         if let cachedMajors = schoolSpecificMajorCache[cacheKey] {
             majorOptions = cachedMajors
             pathOptions = schoolSpecificPathCache[cacheKey] ?? schoolSpecificPathOptions(using: cachedMajors)
+            majorCoverageState = schoolSpecificMajorCoverageCache[cacheKey] ?? .schoolSpecificPrograms
             return
         }
 
         let knownUSInstitution = isKnownUSInstitution(named: normalizedSchoolName)
+        majorCoverageState = .loading
         majorOptions = knownUSInstitution ? [] : defaultMajorOptions
         pathOptions = knownUSInstitution ? [] : defaultPathOptions(using: defaultMajorOptions)
 
         do {
-            let scopedMajors = try await lookupService.fetchMajors(forSchool: normalizedSchoolName)
+            let scopedCatalog = try await lookupService.fetchSchoolMajorCatalog(forSchool: normalizedSchoolName)
+            let scopedMajors = scopedCatalog.majors
             let scopedPaths = try await lookupService.fetchPaths(forSchool: normalizedSchoolName)
 
             if !scopedMajors.isEmpty {
@@ -260,8 +332,10 @@ final class AppSession: ObservableObject {
                 schoolSpecificPathCache[cacheKey] = scopedPaths.isEmpty
                     ? schoolSpecificPathOptions(using: scopedMajors)
                     : scopedPaths
+                schoolSpecificMajorCoverageCache[cacheKey] = majorCoverageState(for: scopedCatalog.source)
                 majorOptions = scopedMajors
                 pathOptions = schoolSpecificPathCache[cacheKey] ?? schoolSpecificPathOptions(using: scopedMajors)
+                majorCoverageState = schoolSpecificMajorCoverageCache[cacheKey] ?? .schoolSpecificPrograms
                 return
             }
         } catch {
@@ -276,15 +350,19 @@ final class AppSession: ObservableObject {
                 schoolSpecificPathCache[cacheKey] = officialPaths.isEmpty
                     ? schoolSpecificPathOptions(using: officialMajors)
                     : officialPaths
+                schoolSpecificMajorCoverageCache[cacheKey] = .nationalFallback
                 majorOptions = officialMajors
                 pathOptions = schoolSpecificPathCache[cacheKey] ?? schoolSpecificPathOptions(using: officialMajors)
+                majorCoverageState = .nationalFallback
             } else {
                 majorOptions = knownUSInstitution ? [] : defaultMajorOptions
                 pathOptions = knownUSInstitution ? [] : defaultPathOptions(using: defaultMajorOptions)
+                majorCoverageState = knownUSInstitution ? .unavailable : .generalFallback
             }
         } catch {
             majorOptions = knownUSInstitution ? [] : defaultMajorOptions
             pathOptions = knownUSInstitution ? [] : defaultPathOptions(using: defaultMajorOptions)
+            majorCoverageState = knownUSInstitution ? .unavailable : .generalFallback
         }
     }
 
@@ -324,6 +402,39 @@ final class AppSession: ObservableObject {
             defaultMajorOptions = OnboardingOptions.majors
             majorOptions = defaultMajorOptions
             pathOptions = defaultPathOptions(using: defaultMajorOptions)
+            majorCoverageState = .generalFallback
+        }
+    }
+
+    var majorCoverageSummary: String? {
+        switch majorCoverageState {
+        case .idle:
+            return nil
+        case .loading:
+            return "Loading school-specific majors..."
+        case .officialOverride:
+            return "Official catalog majors are loaded for this school."
+        case .schoolSpecificPrograms:
+            return "School-specific major data is loaded from Supabase."
+        case .nationalFallback:
+            return "Showing national program data for this school."
+        case .generalFallback:
+            return "Showing general major suggestions."
+        case .unavailable:
+            return "No school-specific major data is available yet for this school."
+        }
+    }
+
+    private func majorCoverageState(for source: SchoolMajorSource) -> MajorCoverageState {
+        switch source {
+        case .officialOverride:
+            return .officialOverride
+        case .schoolSpecificPrograms:
+            return .schoolSpecificPrograms
+        case .nationalFallback:
+            return .nationalFallback
+        case .generalFallback:
+            return .generalFallback
         }
     }
 

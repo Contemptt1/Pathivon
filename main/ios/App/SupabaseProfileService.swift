@@ -10,6 +10,7 @@ struct RemoteStudentProfile {
 protocol ProfileServicing {
     func fetchProfile(for authUserID: UUID) async throws -> RemoteStudentProfile?
     func saveProfile(_ profile: StudentProfile, isOnboarded: Bool, for authUserID: UUID) async throws
+    func fetchTakenUsernames(startingWith prefix: String) async throws -> Set<String>
 }
 
 @MainActor
@@ -41,11 +42,20 @@ final class SupabaseProfileService: ProfileServicing {
 
         let alternativePaths = alternativePathsResponse.value
             .filter { !$0.pathLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let preferredLocation = resolvedPreferredLocation(from: profileRow.preferredRegion)
 
         return RemoteStudentProfile(
             profile: StudentProfile(
-                fullName: profileRow.fullName,
-                email: profileRow.email,
+                username: profileRow.username ?? "",
+                preferredName: profileRow.preferredName ?? "",
+                avatarImageData: decodedAvatarData(from: profileRow.avatarImageBase64),
+                firstName: resolvedFirstName(from: profileRow),
+                lastName: resolvedLastName(from: profileRow),
+                middleInitial: resolvedMiddleInitial(from: profileRow),
+                dateOfBirth: parsedDate(profileRow.dateOfBirth),
+                schoolEmail: resolvedSchoolEmail(from: profileRow),
+                homeCity: profileRow.homeCity ?? "",
+                homeState: profileRow.homeState ?? "",
                 school: profileRow.school,
                 verifiedSchoolName: profileRow.verifiedSchoolName,
                 isSchoolVerified: profileRow.isSchoolVerified,
@@ -56,7 +66,11 @@ final class SupabaseProfileService: ProfileServicing {
                 additionalPaths: alternativePaths.map(\.pathLabel),
                 additionalPathTypes: alternativePaths.map(\.pathType),
                 graduationYear: profileRow.graduationYear,
-                careerInterests: profileRow.careerInterests
+                primaryGoal: resolvedPrimaryGoal(from: profileRow),
+                preferredLocationState: preferredLocation.state,
+                preferredLocationCity: preferredLocation.city,
+                willingToRelocate: profileRow.willingToRelocate,
+                costSensitivity: profileRow.costSensitivity
             ),
             isOnboarded: profileRow.isOnboarded
         )
@@ -65,8 +79,21 @@ final class SupabaseProfileService: ProfileServicing {
     func saveProfile(_ profile: StudentProfile, isOnboarded: Bool, for authUserID: UUID) async throws {
         let profileRow = UserProfileRow(
             authUserID: authUserID,
-            fullName: profile.fullName,
-            email: profile.email,
+            fullName: [profile.firstName, profile.middleInitial, profile.lastName]
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " "),
+            email: profile.schoolEmail,
+            username: profile.username,
+            preferredName: profile.preferredName,
+            avatarImageBase64: encodedAvatarData(from: profile.avatarImageData),
+            firstName: profile.firstName,
+            lastName: profile.lastName,
+            middleInitial: profile.middleInitial,
+            dateOfBirth: serializedDate(profile.dateOfBirth),
+            schoolEmail: profile.schoolEmail,
+            homeCity: profile.homeCity,
+            homeState: profile.homeState,
             school: profile.school,
             verifiedSchoolName: profile.verifiedSchoolName,
             isSchoolVerified: profile.isSchoolVerified,
@@ -75,7 +102,11 @@ final class SupabaseProfileService: ProfileServicing {
             alternateMajor: profile.alternateMajor,
             alternateMajorType: profile.alternatePathType,
             graduationYear: profile.graduationYear,
-            careerInterests: profile.careerInterests,
+            careerInterests: profile.primaryGoal,
+            primaryGoal: profile.primaryGoal,
+            preferredRegion: profile.preferredRegion,
+            willingToRelocate: profile.isOpenToAnywhereInUS ? nil : profile.willingToRelocate,
+            costSensitivity: profile.costSensitivity,
             isOnboarded: isOnboarded
         )
 
@@ -101,6 +132,26 @@ final class SupabaseProfileService: ProfileServicing {
         }
     }
 
+    func fetchTakenUsernames(startingWith prefix: String) async throws -> Set<String> {
+        let normalizedPrefix = prefix.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalizedPrefix.isEmpty else {
+            return []
+        }
+
+        let response: PostgrestResponse<[UsernameRow]> = try await client
+            .from("user_profiles")
+            .select("username")
+            .ilike("username", pattern: "\(normalizedPrefix)%")
+            .execute()
+
+        return Set(
+            response.value
+                .compactMap(\.username)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { !$0.isEmpty }
+        )
+    }
+
     private func allPaths(for profile: StudentProfile, authUserID: UUID) -> [AlternativePathRow] {
         let values = [profile.alternateMajor] + profile.additionalPaths
         let types = [profile.alternatePathType] + profile.additionalPathTypes
@@ -118,6 +169,124 @@ final class SupabaseProfileService: ProfileServicing {
             )
         }
     }
+
+    private func resolvedFirstName(from row: UserProfileRow) -> String {
+        let trimmed = row.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return trimmed
+        }
+        return nameComponents(from: row.fullName).firstName
+    }
+
+    private func resolvedLastName(from row: UserProfileRow) -> String {
+        let trimmed = row.lastName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return trimmed
+        }
+        return nameComponents(from: row.fullName).lastName
+    }
+
+    private func resolvedMiddleInitial(from row: UserProfileRow) -> String {
+        let trimmed = row.middleInitial.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return String(trimmed.prefix(1)).uppercased()
+        }
+        return nameComponents(from: row.fullName).middleInitial
+    }
+
+    private func resolvedSchoolEmail(from row: UserProfileRow) -> String {
+        let trimmed = row.schoolEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return trimmed
+        }
+        return row.email
+    }
+
+    private func resolvedPrimaryGoal(from row: UserProfileRow) -> String {
+        let trimmed = row.primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return trimmed
+        }
+        return row.careerInterests
+    }
+
+    private func resolvedPreferredLocation(from preferredRegion: String) -> (state: String, city: String) {
+        let trimmed = preferredRegion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return ("", "")
+        }
+
+        if trimmed.caseInsensitiveCompare("Open to anywhere in the U.S.") == .orderedSame ||
+            trimmed.caseInsensitiveCompare("Out of country") == .orderedSame {
+            return (trimmed, "")
+        }
+
+        if let commaIndex = trimmed.firstIndex(of: ",") {
+            let city = String(trimmed[..<commaIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let state = String(trimmed[trimmed.index(after: commaIndex)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            return (state, city)
+        }
+
+        return (trimmed, "")
+    }
+
+    private func decodedAvatarData(from value: String?) -> Data? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+
+        return Data(base64Encoded: value)
+    }
+
+    private func encodedAvatarData(from value: Data?) -> String? {
+        guard let value else {
+            return nil
+        }
+
+        return value.base64EncodedString()
+    }
+
+    private func parsedDate(_ value: String?) -> Date? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return Self.profileDateFormatter.date(from: value)
+    }
+
+    private func serializedDate(_ value: Date?) -> String? {
+        guard let value else {
+            return nil
+        }
+        return Self.profileDateFormatter.string(from: value)
+    }
+
+    private func nameComponents(from fullName: String) -> (firstName: String, lastName: String, middleInitial: String) {
+        let parts = fullName
+            .split(separator: " ")
+            .map(String.init)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        guard let firstName = parts.first else {
+            return ("", "", "")
+        }
+
+        if parts.count == 1 {
+            return (firstName, "", "")
+        }
+
+        let lastName = parts.last ?? ""
+        let middleInitial = parts.count > 2 ? String(parts[1].prefix(1)).uppercased() : ""
+        return (firstName, lastName, middleInitial)
+    }
+
+    private static let profileDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
 }
 
 @MainActor
@@ -127,12 +296,26 @@ final class DemoProfileService: ProfileServicing {
     }
 
     func saveProfile(_ profile: StudentProfile, isOnboarded: Bool, for authUserID: UUID) async throws {}
+
+    func fetchTakenUsernames(startingWith prefix: String) async throws -> Set<String> {
+        []
+    }
 }
 
 private struct UserProfileRow: Codable {
     let authUserID: UUID
     let fullName: String
     let email: String
+    let username: String?
+    let preferredName: String?
+    let avatarImageBase64: String?
+    let firstName: String
+    let lastName: String
+    let middleInitial: String
+    let dateOfBirth: String?
+    let schoolEmail: String
+    let homeCity: String?
+    let homeState: String?
     let school: String
     let verifiedSchoolName: String
     let isSchoolVerified: Bool
@@ -142,12 +325,26 @@ private struct UserProfileRow: Codable {
     let alternateMajorType: AcademicPathType
     let graduationYear: String
     let careerInterests: String
+    let primaryGoal: String
+    let preferredRegion: String
+    let willingToRelocate: RelocationPreference?
+    let costSensitivity: CostSensitivity?
     let isOnboarded: Bool
 
     enum CodingKeys: String, CodingKey {
         case authUserID = "auth_user_id"
         case fullName = "full_name"
         case email
+        case username
+        case preferredName = "preferred_name"
+        case avatarImageBase64 = "avatar_image_base64"
+        case firstName = "first_name"
+        case lastName = "last_name"
+        case middleInitial = "middle_initial"
+        case dateOfBirth = "date_of_birth"
+        case schoolEmail = "school_email"
+        case homeCity = "home_city"
+        case homeState = "home_state"
         case school
         case verifiedSchoolName = "verified_school_name"
         case isSchoolVerified = "is_school_verified"
@@ -157,8 +354,16 @@ private struct UserProfileRow: Codable {
         case alternateMajorType = "alternate_major_type"
         case graduationYear = "graduation_year"
         case careerInterests = "career_interests"
+        case primaryGoal = "primary_goal"
+        case preferredRegion = "preferred_region"
+        case willingToRelocate = "willing_to_relocate"
+        case costSensitivity = "cost_sensitivity"
         case isOnboarded = "is_onboarded"
     }
+}
+
+private struct UsernameRow: Decodable {
+    let username: String?
 }
 
 private struct AlternativePathRow: Codable {

@@ -39,6 +39,20 @@ enum AppPalette {
     )
 }
 
+enum AppTypography {
+    static let screenTitle = Font.system(size: 30, weight: .semibold)
+    static let sectionTitle = Font.title3.weight(.semibold)
+    static let label = Font.caption.weight(.semibold)
+    static let bodyStrong = Font.subheadline.weight(.semibold)
+
+    static func onboardingTitle(compact: Bool, isEditing: Bool) -> Font {
+        .system(
+            size: isEditing ? 20 : (compact ? 24 : 28),
+            weight: .semibold
+        )
+    }
+}
+
 struct AppSurface<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     private let content: Content
@@ -125,7 +139,7 @@ struct SectionEyebrow: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.caption.weight(.semibold))
+            .font(AppTypography.label)
             .tracking(1.5)
             .foregroundStyle(.secondary)
     }
@@ -138,10 +152,10 @@ struct MetricPill: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(AppTypography.label)
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.subheadline.weight(.semibold))
+                .font(AppTypography.bodyStrong)
                 .foregroundStyle(AppPalette.ink)
         }
         .padding(.horizontal, 12)

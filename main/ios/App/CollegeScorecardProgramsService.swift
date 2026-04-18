@@ -7,6 +7,11 @@ protocol OfficialProgramsServicing {
 }
 
 @MainActor
+protocol HomeLocationServicing {
+    func fetchCities(forState stateName: String) async throws -> [String]
+}
+
+@MainActor
 final class CollegeScorecardProgramsService: OfficialProgramsServicing {
     private enum Constants {
         static let baseURL = "https://api.data.gov/ed/collegescorecard/v1/schools"
@@ -158,6 +163,65 @@ final class CollegeScorecardProgramsService: OfficialProgramsServicing {
     }
 }
 
+@MainActor
+final class CollegeScorecardLocationService: HomeLocationServicing {
+    private enum Constants {
+        static let baseURL = "https://countriesnow.space/api/v0.1/countries/state/cities"
+        static let country = "United States"
+    }
+
+    private let session: URLSession
+    private var cityCache: [String: [String]] = [:]
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    func fetchCities(forState stateName: String) async throws -> [String] {
+        let trimmedState = stateName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedState.isEmpty,
+              trimmedState.caseInsensitiveCompare("Out of country") != .orderedSame
+        else {
+            return []
+        }
+
+        if let cached = cityCache[trimmedState] {
+            return cached
+        }
+
+        let ordered = try await fetchCitiesFromCountriesNow(for: trimmedState)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+
+        cityCache[trimmedState] = ordered
+        return ordered
+    }
+
+    private func fetchCitiesFromCountriesNow(for stateName: String) async throws -> [String] {
+        guard let url = URL(string: Constants.baseURL) else {
+            return []
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let payload = CountriesNowCityRequest(country: Constants.country, state: stateName)
+        request.httpBody = try JSONEncoder().encode(payload)
+
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode)
+        else {
+            return []
+        }
+
+        let payloadResponse = try JSONDecoder().decode(CountriesNowCityResponse.self, from: data)
+        return payloadResponse.data
+    }
+}
+
 private struct SchoolSearchTarget {
     let originalDisplayName: String
     let baseName: String
@@ -225,6 +289,17 @@ private struct CollegeScorecardSchool: Decodable {
     let state: String
 }
 
+private struct CountriesNowCityRequest: Encodable {
+    let country: String
+    let state: String
+}
+
+private struct CountriesNowCityResponse: Decodable {
+    let error: Bool
+    let msg: String
+    let data: [String]
+}
+
 private struct CollegeScorecardLatest: Decodable {
     let programs: CollegeScorecardPrograms
 }
@@ -255,6 +330,13 @@ final class DemoOfficialProgramsService: OfficialProgramsServicing {
     }
 
     func fetchPaths(forSchool schoolName: String) async throws -> [AcademicPathOption] {
+        []
+    }
+}
+
+@MainActor
+final class DemoHomeLocationService: HomeLocationServicing {
+    func fetchCities(forState stateName: String) async throws -> [String] {
         []
     }
 }

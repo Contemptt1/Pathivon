@@ -65,9 +65,12 @@ struct AcademicPathOption: Codable, Equatable, Hashable {
 }
 
 struct VerifiedSchool: Codable, Equatable, Identifiable {
-    let id = UUID()
     let name: String
     let domains: [String]
+
+    var id: String {
+        name
+    }
 
     init(name: String, domains: [String]) {
         self.name = name
@@ -87,9 +90,44 @@ struct VerifiedSchool: Codable, Equatable, Identifiable {
     }
 }
 
+enum RelocationPreference: String, Codable, CaseIterable, Equatable {
+    case yes
+    case no
+    case maybe
+
+    var title: String {
+        switch self {
+        case .yes:
+            return "Yes"
+        case .no:
+            return "No"
+        case .maybe:
+            return "Maybe"
+        }
+    }
+}
+
+enum CostSensitivity: String, Codable, CaseIterable, Equatable {
+    case low
+    case medium
+    case high
+
+    var title: String {
+        rawValue.capitalized
+    }
+}
+
 struct StudentProfile: Codable, Equatable {
-    var fullName: String
-    var email: String
+    var username: String
+    var preferredName: String
+    var avatarImageData: Data?
+    var firstName: String
+    var lastName: String
+    var middleInitial: String
+    var dateOfBirth: Date?
+    var schoolEmail: String
+    var homeCity: String
+    var homeState: String
     var school: String
     var verifiedSchoolName: String
     var isSchoolVerified: Bool
@@ -100,30 +138,129 @@ struct StudentProfile: Codable, Equatable {
     var additionalPaths: [String]
     var additionalPathTypes: [AcademicPathType]
     var graduationYear: String
-    var careerInterests: String
+    var primaryGoal: String
+    var preferredLocationState: String
+    var preferredLocationCity: String
+    var willingToRelocate: RelocationPreference?
+    var costSensitivity: CostSensitivity?
+
+    var isOpenToAnywhereInUS: Bool {
+        preferredLocationState.caseInsensitiveCompare("Open to anywhere in the U.S.") == .orderedSame
+    }
+
+    var hasCompletedAccountSetup: Bool {
+        !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !preferredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var isPreferredLocationOutOfCountry: Bool {
+        preferredLocationState.caseInsensitiveCompare("Out of country") == .orderedSame
+    }
+
+    var preferredLocationSummary: String {
+        if isOpenToAnywhereInUS || isPreferredLocationOutOfCountry {
+            return preferredLocationState
+        }
+
+        let location = [preferredLocationCity, preferredLocationState]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+
+        return location
+    }
+
+    var preferredRegion: String {
+        preferredLocationSummary
+    }
 
     var hasCompletedOnboarding: Bool {
-        !school.isEmpty &&
-        !standing.isEmpty &&
-        !currentMajor.isEmpty &&
-        !graduationYear.isEmpty &&
-        !careerInterests.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasPreferredDestination = isOpenToAnywhereInUS ||
+            isPreferredLocationOutOfCountry ||
+            (
+                !preferredLocationState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                !preferredLocationCity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            )
+
+        return !firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !lastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            dateOfBirth != nil &&
+            !schoolEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !homeCity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !homeState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !school.isEmpty &&
+            !standing.isEmpty &&
+            !currentMajor.isEmpty &&
+            !graduationYear.isEmpty &&
+            !primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            hasPreferredDestination
+    }
+
+    var displayName: String {
+        let preferred = preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !preferred.isEmpty {
+            return preferred
+        }
+
+        return [firstName, middleInitial, lastName]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 
     var summaryLine: String {
         "\(standing) • \(currentMajor) • Graduation \(graduationYear)"
     }
 
-    var interestTags: [String] {
-        careerInterests
-            .split(separator: ",")
+    var identityLine: String {
+        let dob = formattedDateOfBirth ?? "DOB not set"
+        let location = [homeCity, homeState]
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+
+        if location.isEmpty {
+            return "\(dob) • \(schoolEmail)"
+        }
+
+        return "\(dob) • \(schoolEmail) • \(location)"
+    }
+
+    var formattedDateOfBirth: String? {
+        guard let dateOfBirth else {
+            return nil
+        }
+
+        return Self.dateFormatter.string(from: dateOfBirth)
+    }
+
+    var decisionSummary: [String] {
+        var values = [[homeCity, homeState]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", "),
+            primaryGoal,
+            preferredLocationSummary]
+        if !isOpenToAnywhereInUS, let willingToRelocate {
+            values.append("Relocate: \(willingToRelocate.title)")
+        }
+        if let costSensitivity {
+            values.append("Cost: \(costSensitivity.title)")
+        }
+        return values.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     static let sample = StudentProfile(
-        fullName: "",
-        email: "",
+        username: "",
+        preferredName: "",
+        avatarImageData: nil,
+        firstName: "",
+        lastName: "",
+        middleInitial: "",
+        dateOfBirth: nil,
+        schoolEmail: "",
+        homeCity: "",
+        homeState: "",
         school: "",
         verifiedSchoolName: "",
         isSchoolVerified: false,
@@ -134,12 +271,24 @@ struct StudentProfile: Codable, Equatable {
         additionalPaths: [],
         additionalPathTypes: [],
         graduationYear: "",
-        careerInterests: ""
+        primaryGoal: "",
+        preferredLocationState: "",
+        preferredLocationCity: "",
+        willingToRelocate: nil,
+        costSensitivity: nil
     )
 
     private enum CodingKeys: String, CodingKey {
-        case fullName
-        case email
+        case username
+        case preferredName
+        case avatarImageData
+        case firstName
+        case lastName
+        case middleInitial
+        case dateOfBirth
+        case schoolEmail
+        case homeCity
+        case homeState
         case school
         case verifiedSchoolName
         case isSchoolVerified
@@ -150,12 +299,28 @@ struct StudentProfile: Codable, Equatable {
         case additionalPaths
         case additionalPathTypes
         case graduationYear
+        case primaryGoal
+        case preferredLocationState
+        case preferredLocationCity
+        case preferredRegion
+        case willingToRelocate
+        case costSensitivity
+        case fullName
+        case email
         case careerInterests
     }
 
     init(
-        fullName: String,
-        email: String,
+        username: String,
+        preferredName: String,
+        avatarImageData: Data?,
+        firstName: String,
+        lastName: String,
+        middleInitial: String,
+        dateOfBirth: Date?,
+        schoolEmail: String,
+        homeCity: String,
+        homeState: String,
         school: String,
         verifiedSchoolName: String,
         isSchoolVerified: Bool,
@@ -166,10 +331,28 @@ struct StudentProfile: Codable, Equatable {
         additionalPaths: [String] = [],
         additionalPathTypes: [AcademicPathType] = [],
         graduationYear: String,
-        careerInterests: String
+        primaryGoal: String,
+        preferredLocationState: String,
+        preferredLocationCity: String,
+        willingToRelocate: RelocationPreference? = nil,
+        costSensitivity: CostSensitivity? = nil
     ) {
-        self.fullName = fullName
-        self.email = email
+        self.username = username
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        self.preferredName = preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.avatarImageData = avatarImageData
+        self.firstName = firstName
+        self.lastName = lastName
+        self.middleInitial = middleInitial
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+            .prefix(1)
+            .description
+        self.dateOfBirth = dateOfBirth
+        self.schoolEmail = schoolEmail
+        self.homeCity = homeCity
+        self.homeState = homeState
         self.school = school
         self.verifiedSchoolName = verifiedSchoolName
         self.isSchoolVerified = isSchoolVerified
@@ -183,13 +366,36 @@ struct StudentProfile: Codable, Equatable {
             matching: additionalPaths
         )
         self.graduationYear = graduationYear
-        self.careerInterests = careerInterests
+        self.primaryGoal = primaryGoal
+        self.preferredLocationState = preferredLocationState
+        self.preferredLocationCity = preferredLocationCity
+        self.willingToRelocate = preferredLocationState.caseInsensitiveCompare("Open to anywhere in the U.S.") == .orderedSame
+            ? nil
+            : willingToRelocate
+        self.costSensitivity = costSensitivity
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        fullName = try container.decode(String.self, forKey: .fullName)
-        email = try container.decode(String.self, forKey: .email)
+        let fallbackFullName = try container.decodeIfPresent(String.self, forKey: .fullName) ?? ""
+        let fallbackName = Self.nameComponents(from: fallbackFullName)
+        username = try container.decodeIfPresent(String.self, forKey: .username) ?? ""
+        preferredName = try container.decodeIfPresent(String.self, forKey: .preferredName) ?? ""
+        avatarImageData = try container.decodeIfPresent(Data.self, forKey: .avatarImageData)
+        firstName = try container.decodeIfPresent(String.self, forKey: .firstName) ?? fallbackName.firstName
+        lastName = try container.decodeIfPresent(String.self, forKey: .lastName) ?? fallbackName.lastName
+        middleInitial = (
+            try container.decodeIfPresent(String.self, forKey: .middleInitial) ?? fallbackName.middleInitial
+        )
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+            .prefix(1)
+            .description
+        dateOfBirth = try container.decodeIfPresent(Date.self, forKey: .dateOfBirth)
+        schoolEmail = try container.decodeIfPresent(String.self, forKey: .schoolEmail)
+            ?? (try container.decodeIfPresent(String.self, forKey: .email) ?? "")
+        homeCity = try container.decodeIfPresent(String.self, forKey: .homeCity) ?? ""
+        homeState = try container.decodeIfPresent(String.self, forKey: .homeState) ?? ""
         school = try container.decode(String.self, forKey: .school)
         verifiedSchoolName = try container.decode(String.self, forKey: .verifiedSchoolName)
         isSchoolVerified = try container.decode(Bool.self, forKey: .isSchoolVerified)
@@ -204,8 +410,65 @@ struct StudentProfile: Codable, Equatable {
             matching: additionalPaths
         )
         graduationYear = try container.decode(String.self, forKey: .graduationYear)
-        careerInterests = try container.decode(String.self, forKey: .careerInterests)
+        primaryGoal = try container.decodeIfPresent(String.self, forKey: .primaryGoal)
+            ?? (try container.decodeIfPresent(String.self, forKey: .careerInterests) ?? "")
+        let storedPreferredRegion = try container.decodeIfPresent(String.self, forKey: .preferredRegion) ?? ""
+        let storedPreferredLocationState = try container.decodeIfPresent(String.self, forKey: .preferredLocationState) ?? ""
+        let storedPreferredLocationCity = try container.decodeIfPresent(String.self, forKey: .preferredLocationCity) ?? ""
+        let preferredLocation = Self.parsePreferredLocation(
+            state: storedPreferredLocationState,
+            city: storedPreferredLocationCity,
+            legacyRegion: storedPreferredRegion
+        )
+        preferredLocationState = preferredLocation.state
+        preferredLocationCity = preferredLocation.city
+        willingToRelocate = try container.decodeIfPresent(RelocationPreference.self, forKey: .willingToRelocate)
+        if preferredLocationState.caseInsensitiveCompare("Open to anywhere in the U.S.") == .orderedSame {
+            willingToRelocate = nil
+        }
+        costSensitivity = try container.decodeIfPresent(CostSensitivity.self, forKey: .costSensitivity)
     }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(username, forKey: .username)
+        try container.encode(preferredName, forKey: .preferredName)
+        try container.encodeIfPresent(avatarImageData, forKey: .avatarImageData)
+        try container.encode(firstName, forKey: .firstName)
+        try container.encode(lastName, forKey: .lastName)
+        try container.encode(middleInitial, forKey: .middleInitial)
+        try container.encodeIfPresent(dateOfBirth, forKey: .dateOfBirth)
+        try container.encode(schoolEmail, forKey: .schoolEmail)
+        try container.encode(homeCity, forKey: .homeCity)
+        try container.encode(homeState, forKey: .homeState)
+        try container.encode(school, forKey: .school)
+        try container.encode(verifiedSchoolName, forKey: .verifiedSchoolName)
+        try container.encode(isSchoolVerified, forKey: .isSchoolVerified)
+        try container.encode(standing, forKey: .standing)
+        try container.encode(currentMajor, forKey: .currentMajor)
+        try container.encode(alternateMajor, forKey: .alternateMajor)
+        try container.encode(alternatePathType, forKey: .alternatePathType)
+        try container.encode(additionalPaths, forKey: .additionalPaths)
+        try container.encode(additionalPathTypes, forKey: .additionalPathTypes)
+        try container.encode(graduationYear, forKey: .graduationYear)
+        try container.encode(primaryGoal, forKey: .primaryGoal)
+        try container.encode(preferredLocationState, forKey: .preferredLocationState)
+        try container.encode(preferredLocationCity, forKey: .preferredLocationCity)
+        try container.encode(preferredRegion, forKey: .preferredRegion)
+        if isOpenToAnywhereInUS {
+            try container.encodeNil(forKey: .willingToRelocate)
+        } else {
+            try container.encodeIfPresent(willingToRelocate, forKey: .willingToRelocate)
+        }
+        try container.encodeIfPresent(costSensitivity, forKey: .costSensitivity)
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }()
 
     private static func normalizedPathTypes(
         _ pathTypes: [AcademicPathType],
@@ -218,6 +481,56 @@ struct StudentProfile: Codable, Equatable {
 
             return AcademicPathType.inferred(from: path)
         }
+    }
+
+    private static func nameComponents(from fullName: String) -> (firstName: String, lastName: String, middleInitial: String) {
+        let parts = fullName
+            .split(separator: " ")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        guard let first = parts.first else {
+            return ("", "", "")
+        }
+
+        if parts.count == 1 {
+            return (first, "", "")
+        }
+
+        let last = parts.last ?? ""
+        let middle = parts.count > 2 ? String(parts[1].prefix(1)).uppercased() : ""
+        return (first, last, middle)
+    }
+
+    private static func parsePreferredLocation(
+        state: String,
+        city: String,
+        legacyRegion: String
+    ) -> (state: String, city: String) {
+        let trimmedState = state.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCity = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedState.isEmpty || !trimmedCity.isEmpty {
+            return (trimmedState, trimmedCity)
+        }
+
+        let trimmedLegacy = legacyRegion.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedLegacy.isEmpty {
+            return ("", "")
+        }
+
+        if trimmedLegacy.caseInsensitiveCompare("Open to anywhere in the U.S.") == .orderedSame ||
+            trimmedLegacy.caseInsensitiveCompare("Out of country") == .orderedSame {
+            return (trimmedLegacy, "")
+        }
+
+        if let commaIndex = trimmedLegacy.firstIndex(of: ",") {
+            let cityPart = String(trimmedLegacy[..<commaIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let statePart = String(trimmedLegacy[trimmedLegacy.index(after: commaIndex)...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return (statePart, cityPart)
+        }
+
+        return (trimmedLegacy, "")
     }
 }
 
@@ -307,7 +620,10 @@ enum OnboardingOptions {
         "Transfer student"
     ]
 
-    static let graduationYears = (2026...2040).map(String.init)
+    static let graduationYears: [String] = {
+        let currentYear = Calendar.current.component(.year, from: .now)
+        return Array(currentYear...(currentYear + 12)).map(String.init)
+    }()
 
     static let majors = Array(Set([
         "Accounting",
@@ -468,14 +784,161 @@ enum OnboardingOptions {
         AcademicPathOption(label: "Pre-med track", type: .preProfessional)
     ]
 
-    static let goalFocuses = [
-        "Break into product management",
-        "Build a path into software engineering",
-        "Find the strongest analytics career path",
-        "Keep graduation on time",
-        "Maximize early-career earnings",
+    static let primaryGoals = [
+        "Maximize salary",
+        "Improve job stability",
+        "Graduate on time",
+        "Reduce debt",
+        "Find the best-fit path",
         "Prepare for graduate school",
-        "Stay flexible across multiple career options"
+        "Keep options flexible",
+        "Enter the workforce quickly"
+    ]
+
+    static let states = [
+        "Alabama",
+        "Alaska",
+        "Arizona",
+        "Arkansas",
+        "California",
+        "Colorado",
+        "Connecticut",
+        "Delaware",
+        "District of Columbia",
+        "Florida",
+        "Georgia",
+        "Hawaii",
+        "Idaho",
+        "Illinois",
+        "Indiana",
+        "Iowa",
+        "Kansas",
+        "Kentucky",
+        "Louisiana",
+        "Maine",
+        "Maryland",
+        "Massachusetts",
+        "Michigan",
+        "Minnesota",
+        "Mississippi",
+        "Missouri",
+        "Montana",
+        "Nebraska",
+        "Nevada",
+        "New Hampshire",
+        "New Jersey",
+        "New Mexico",
+        "New York",
+        "North Carolina",
+        "North Dakota",
+        "Ohio",
+        "Oklahoma",
+        "Oregon",
+        "Pennsylvania",
+        "Rhode Island",
+        "South Carolina",
+        "South Dakota",
+        "Tennessee",
+        "Texas",
+        "Utah",
+        "Vermont",
+        "Virginia",
+        "Washington",
+        "West Virginia",
+        "Wisconsin",
+        "Wyoming",
+        "Puerto Rico",
+        "U.S. Virgin Islands",
+        "Guam",
+        "Northern Mariana Islands",
+        "American Samoa",
+        "Federated States of Micronesia",
+        "Marshall Islands",
+        "Palau",
+        "Out of country"
+    ]
+
+    static let destinationStates = states.filter { $0.caseInsensitiveCompare("Out of country") != .orderedSame } + [
+        "Open to anywhere in the U.S.",
+        "Out of country"
+    ]
+
+    static let stateCodes: [String: String] = [
+        "Alabama": "AL",
+        "Alaska": "AK",
+        "Arizona": "AZ",
+        "Arkansas": "AR",
+        "California": "CA",
+        "Colorado": "CO",
+        "Connecticut": "CT",
+        "Delaware": "DE",
+        "District of Columbia": "DC",
+        "Florida": "FL",
+        "Georgia": "GA",
+        "Hawaii": "HI",
+        "Idaho": "ID",
+        "Illinois": "IL",
+        "Indiana": "IN",
+        "Iowa": "IA",
+        "Kansas": "KS",
+        "Kentucky": "KY",
+        "Louisiana": "LA",
+        "Maine": "ME",
+        "Maryland": "MD",
+        "Massachusetts": "MA",
+        "Michigan": "MI",
+        "Minnesota": "MN",
+        "Mississippi": "MS",
+        "Missouri": "MO",
+        "Montana": "MT",
+        "Nebraska": "NE",
+        "Nevada": "NV",
+        "New Hampshire": "NH",
+        "New Jersey": "NJ",
+        "New Mexico": "NM",
+        "New York": "NY",
+        "North Carolina": "NC",
+        "North Dakota": "ND",
+        "Ohio": "OH",
+        "Oklahoma": "OK",
+        "Oregon": "OR",
+        "Pennsylvania": "PA",
+        "Rhode Island": "RI",
+        "South Carolina": "SC",
+        "South Dakota": "SD",
+        "Tennessee": "TN",
+        "Texas": "TX",
+        "Utah": "UT",
+        "Vermont": "VT",
+        "Virginia": "VA",
+        "Washington": "WA",
+        "West Virginia": "WV",
+        "Wisconsin": "WI",
+        "Wyoming": "WY",
+        "Puerto Rico": "PR",
+        "U.S. Virgin Islands": "VI",
+        "Guam": "GU",
+        "Northern Mariana Islands": "MP",
+        "American Samoa": "AS",
+        "Federated States of Micronesia": "FM",
+        "Marshall Islands": "MH",
+        "Palau": "PW",
+    ]
+
+    static func stateCode(for stateName: String) -> String? {
+        stateCodes[stateName]
+    }
+
+    static let preferredRegions = [
+        "Stay near my current school",
+        "Stay in my current state",
+        "Southeast",
+        "Northeast",
+        "Midwest",
+        "Southwest",
+        "West",
+        "Open to anywhere in the U.S.",
+        "Out of country"
     ]
 }
 

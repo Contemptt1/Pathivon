@@ -25,12 +25,24 @@ The web app is still mostly a shell and is now partially stale relative to the
 iOS app and product decisions.
 
 The largest active implementation theme is the school/program/path lookup
-pipeline:
+pipeline.
 
-- institution directory generation
-- institution program seed generation
-- curated official secondary path ingestion
+Current priority:
+
+- national major coverage
+- official major override pipeline
 - Supabase-backed lookup and profile sync
+
+Deferred for now:
+
+- large-scale secondary credential expansion
+
+Repository-state note:
+
+- the repo is now published to GitHub as `Contemptt1/Pathivon`
+- `main` is pushed to `origin/main`
+- GitHub access is configured, but code-search indexing may lag behind the most
+  recent push
 
 ## 2. Repository Map
 
@@ -60,6 +72,8 @@ Notable files:
   current Git/worktree workflow for school research
 - [tools/validate_secondary_paths.py](../tools/validate_secondary_paths.py):
   new validator for future school JSON handoff quality
+- [tools/generate_supabase_lookup_seed.py](../tools/generate_supabase_lookup_seed.py):
+  lookup-seed generator, now updated to use repo-relative root resolution
 
 ## 3. Product State
 
@@ -92,6 +106,9 @@ However, only some parts are live:
 - School/major/path lookups are live via Supabase, with fallbacks, in
   [SupabaseLookupService.swift](../main/ios/App/SupabaseLookupService.swift)
   and [CollegeScorecardProgramsService.swift](../main/ios/App/CollegeScorecardProgramsService.swift)
+- Official major overrides are now being introduced through
+  `public.official_institution_majors`, with UT Knoxville as the first migrated
+  school under the new pipeline
 - Core dashboard analytics content is still mock/sample data in
   [StudentModels.swift](../main/ios/App/StudentModels.swift) and consumed by
   [HomeView.swift](../main/ios/Features/Home/HomeView.swift),
@@ -101,6 +118,7 @@ However, only some parts are live:
 So the product is best described as:
 
 - live auth + profile + onboarding + lookup-backed path selection
+- majors-first national coverage with an emerging official-major override layer
 - mock recommendation engine and mock downstream comparison/plan insights
 
 ## 4. iOS App: How It Works
@@ -452,6 +470,24 @@ The resulting data populates:
 These files are large and are intended as import artifacts, not hand-edited
 source files.
 
+### 7.2.1 Lookup seed portability fix
+
+[generate_supabase_lookup_seed.py](../tools/generate_supabase_lookup_seed.py)
+was fixed in commit `f331147` (`Make lookup seed script use repo-relative root`)
+to replace a brittle absolute repo path with:
+
+```python
+ROOT = Path(__file__).resolve().parents[1]
+```
+
+This was a tooling portability and worktree-safety fix only. It does not change
+product behavior, but it does allow the script to run correctly from moved
+checkouts, sibling worktrees, and other machines.
+
+The script was re-run successfully after the fix, so
+[supabase-reference-seed.sql](./supabase-reference-seed.sql) may legitimately
+show a regenerated diff after that commit.
+
 ### 7.3 Curated official secondary paths
 
 This is the most manual and most strategically important data layer right now.
@@ -672,15 +708,9 @@ Risk:
 [generate_secondary_paths_seed.py](../tools/generate_secondary_paths_seed.py)
 was fixed to use relative root resolution.
 
-But [generate_supabase_lookup_seed.py](../tools/generate_supabase_lookup_seed.py)
-still hardcodes:
-
-- `ROOT = Path("/Users/lukelemay/Documents/ProjectGrad")`
-
-Risk:
-
-- worktree-unfriendly behavior
-- brittle portability
+[generate_supabase_lookup_seed.py](../tools/generate_supabase_lookup_seed.py)
+has also now been fixed on `main` in commit `f331147`, so this particular
+worktree-portability problem is no longer outstanding.
 
 ### 11.6 Working tree noise
 

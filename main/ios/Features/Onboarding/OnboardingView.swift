@@ -2,128 +2,241 @@ import SwiftUI
 
 struct OnboardingView: View {
     private enum Field: Hashable {
-        case fullName
-        case email
+        case firstName
+        case lastName
+        case middleInitial
+        case homeCity
         case school
+        case homeState
+        case preferredCity
         case currentMajor
         case alternateMajor
-        case additionalPath(Int)
-        case careerFocus
+        case secondAlternateMajor
     }
 
     @ObservedObject var session: AppSession
     @State private var stepIndex = 0
     @State private var draftProfile: StudentProfile
-    @State private var showsPrimaryAlternativePath: Bool
+    @State private var heroMessageIndex = 0
+    @State private var showsPrimaryAlternatePath: Bool
+    @State private var showsSeparatePreferredLocation: Bool
+    @State private var homeCityOptions: [String] = []
+    @State private var isLoadingHomeCities = false
+    @State private var preferredCityOptions: [String] = []
+    @State private var isLoadingPreferredCities = false
     @FocusState private var focusedField: Field?
 
+    private let homeLocationService = CollegeScorecardLocationService()
+
     private let steps = [
-        "Account",
-        "School",
-        "Path",
-        "Goals"
+        "Identity",
+        "Academic",
+        "Decision"
+    ]
+
+    private let heroMessages = [
+        "Clear the path before you compare it.",
+        "Better decisions start with the right academic context.",
+        "Good planning beats guesswork every time.",
+        "Map the options now, not after the deadline.",
+        "Build for the next move, not just the next semester.",
+        "Career readiness starts with honest inputs."
     ]
 
     init(session: AppSession) {
         self.session = session
-        _draftProfile = State(initialValue: session.profile)
-        _showsPrimaryAlternativePath = State(initialValue: !session.profile.alternateMajor.isEmpty)
+        var initialProfile = session.profile
+        if initialProfile.additionalPaths.count > 1 {
+            initialProfile.additionalPaths = Array(initialProfile.additionalPaths.prefix(1))
+        }
+        if initialProfile.additionalPathTypes.count > initialProfile.additionalPaths.count {
+            initialProfile.additionalPathTypes = Array(
+                initialProfile.additionalPathTypes.prefix(initialProfile.additionalPaths.count)
+            )
+        }
+        _draftProfile = State(initialValue: initialProfile)
+        _showsPrimaryAlternatePath = State(
+            initialValue: !initialProfile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        )
+        _showsSeparatePreferredLocation = State(
+            initialValue: (
+                !initialProfile.preferredLocationState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                !initialProfile.preferredLocationCity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ) && (
+                initialProfile.preferredLocationState != initialProfile.homeState ||
+                initialProfile.preferredLocationCity != initialProfile.homeCity
+            )
+        )
+        _homeCityOptions = State(initialValue: [])
+    }
+
+    private var isEditingForm: Bool {
+        focusedField != nil
+    }
+
+    private var canContinueFromCurrentStep: Bool {
+        switch stepIndex {
+        case 0:
+            return !draftProfile.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                !draftProfile.lastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                draftProfile.dateOfBirth != nil
+        case 1:
+            return !draftProfile.school.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                !draftProfile.standing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                !draftProfile.graduationYear.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                !draftProfile.currentMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        default:
+            let hasValidLocation = draftProfile.homeState.caseInsensitiveCompare("Out of country") == .orderedSame
+                || !draftProfile.homeCity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hasValidPreferredLocation = !showsSeparatePreferredLocation ||
+                draftProfile.isOpenToAnywhereInUS ||
+                draftProfile.isPreferredLocationOutOfCountry ||
+                (
+                    !draftProfile.preferredLocationState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                    !draftProfile.preferredLocationCity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
+
+            return hasValidLocation &&
+                !draftProfile.homeState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                !draftProfile.primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                hasValidPreferredLocation
+        }
     }
 
     var body: some View {
         GeometryReader { geometry in
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionEyebrow(text: "Onboarding")
-                    ProgressDots(total: steps.count, current: stepIndex)
-                    Text("Build a profile that can support real comparisons.")
-                        .font(.system(size: 28, weight: .semibold, design: .serif))
-                    Text("Keep setup short. Collect only what will improve recommendations.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+            let compactLayout = geometry.size.height < 760
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: compactLayout ? 12 : 16) {
+                    VStack(alignment: .leading, spacing: isEditingForm ? 6 : (compactLayout ? 8 : 10)) {
+                        SectionEyebrow(text: "Onboarding")
+                        ProgressDots(total: steps.count, current: stepIndex)
+                    Text("Getting Things Set Up")
+                        .font(AppTypography.onboardingTitle(compact: compactLayout, isEditing: isEditingForm))
+                    ZStack(alignment: .leading) {
+                        ForEach(Array(heroMessages.enumerated()), id: \.offset) { index, message in
+                            Text(message)
+                                .font(compactLayout ? .footnote : .subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2, reservesSpace: true)
+                                .opacity(index == heroMessageIndex ? 1 : 0)
+                                .animation(.easeInOut(duration: 0.7), value: heroMessageIndex)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                HStack(spacing: 8) {
-                    ForEach(Array(steps.enumerated()), id: \.offset) { index, label in
-                        Text(label)
-                            .font(.caption.weight(index == stepIndex ? .semibold : .medium))
-                            .foregroundStyle(index == stepIndex ? .white : AppPalette.ink)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(index == stepIndex ? AppPalette.navy : AppPalette.surfaceRaised)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    HStack(spacing: compactLayout ? 6 : 8) {
+                        ForEach(Array(steps.enumerated()), id: \.offset) { index, label in
+                            Text(label)
+                                .font(.caption.weight(index == stepIndex ? .semibold : .medium))
+                                .foregroundStyle(index == stepIndex ? .white : AppPalette.ink)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, compactLayout ? 8 : 10)
+                                .background(index == stepIndex ? AppPalette.navy : AppPalette.surfaceRaised)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
                     }
-                }
 
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 16) {
-                        SectionEyebrow(text: "Step \(stepIndex + 1) of \(steps.count)")
-                        Text(stepDescription)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        stepContent
+                    AppSurface {
+                        VStack(alignment: .leading, spacing: compactLayout ? 12 : 16) {
+                            SectionEyebrow(text: "Step \(stepIndex + 1) of \(steps.count)")
+                            Text(stepDescription)
+                                .font(compactLayout ? .footnote : .subheadline)
+                                .foregroundStyle(.secondary)
+                            stepContent
+                        }
                     }
-                }
-                .frame(maxHeight: stepIndex == 2 ? geometry.size.height * 0.56 : geometry.size.height * 0.38)
 
-                Spacer(minLength: 0)
+                    HStack {
+                        Button("Back") {
+                            stepIndex = max(0, stepIndex - 1)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(AppPalette.navy)
+                        .disabled(stepIndex == 0)
 
-                HStack {
-                    Button("Back") {
-                        stepIndex = max(0, stepIndex - 1)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(AppPalette.navy)
-                    .disabled(stepIndex == 0)
+                        Spacer()
 
-                    Spacer()
-
-                    if stepIndex < steps.count - 1 {
-                        Button("Continue") {
-                            let nextStepIndex = min(steps.count - 1, stepIndex + 1)
-                            if nextStepIndex == 2 {
-                                focusedField = nil
-                                Task {
-                                    await session.refreshMajors(for: draftProfile.school)
+                        if stepIndex < steps.count - 1 {
+                            Button("Continue") {
+                                let nextStepIndex = min(steps.count - 1, stepIndex + 1)
+                                if nextStepIndex == 1 {
+                                    focusedField = nil
+                                    Task {
+                                        await session.refreshMajors(for: draftProfile.school)
+                                    }
                                 }
+                                stepIndex = nextStepIndex
                             }
-                            stepIndex = min(steps.count - 1, stepIndex + 1)
+                            .buttonStyle(.borderedProminent)
+                            .tint(AppPalette.navy)
+                            .disabled(!canContinueFromCurrentStep)
+                        } else {
+                            Button("Open dashboard") {
+                                session.finishOnboarding(with: draftProfile)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(AppPalette.navy)
+                            .disabled(!canContinueFromCurrentStep)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(AppPalette.navy)
-                    } else {
-                        Button("Open dashboard") {
-                            session.finishOnboarding(with: draftProfile)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(AppPalette.navy)
                     }
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .padding(.bottom, 20)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
-            .padding(.bottom, 20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .scrollDismissesKeyboard(.interactively)
             .contentShape(Rectangle())
             .onTapGesture {
                 focusedField = nil
             }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        focusedField = nil
+                    }
+                }
+            }
         }
         .background(AppPalette.paper.ignoresSafeArea())
+        .task {
+            guard heroMessages.count > 1 else {
+                return
+            }
+
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(4.5))
+                guard !Task.isCancelled else {
+                    break
+                }
+
+                await MainActor.run {
+                    withAnimation(.easeInOut(duration: 0.7)) {
+                        heroMessageIndex = (heroMessageIndex + 1) % heroMessages.count
+                    }
+                }
+            }
+        }
+        .task(id: draftProfile.homeState) {
+            await loadHomeCitiesIfNeeded(for: draftProfile.homeState)
+        }
+        .task(id: draftProfile.preferredLocationState) {
+            await loadPreferredCitiesIfNeeded(for: draftProfile.preferredLocationState)
+        }
     }
 
     private var stepDescription: String {
         switch stepIndex {
         case 0:
-            return "Keep the identity layer simple so the profile can carry the product context."
+            return "Set up the account details tied to your student identity."
         case 1:
-            return draftProfile.isSchoolVerified
-                ? "Verified school context is locked in from account setup. Add the academic details that shape graduation timing."
-                : "School and graduation timing give the comparison engine the right baseline."
-        case 2:
-            return "Let students model more than one credible next move, including majors, minors, certificates, and pre-professional routes."
+            return "Tell Pathivon where you are academically so recommendations match your real options."
         default:
-            return "Capture the direction the student wants so the recommendation layer can stay useful."
+            return "Tell Pathivon what matters most so it can rank paths the right way."
         }
     }
 
@@ -131,185 +244,379 @@ struct OnboardingView: View {
     private var stepContent: some View {
         switch stepIndex {
         case 0:
-            Group {
-                TextField("Full name", text: $draftProfile.fullName)
-                    .textInputAutocapitalization(.words)
-                    .appFieldStyle()
-                    .focused($focusedField, equals: .fullName)
-                TextField("Email", text: $draftProfile.email)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.emailAddress)
-                    .appFieldStyle()
-                    .focused($focusedField, equals: .email)
-            }
+            identityStep
         case 1:
-            Group {
-                suggestionField(
-                    title: "Verified school",
-                    text: $draftProfile.school,
-                    suggestions: filteredSuggestions(
-                        query: draftProfile.school,
-                        in: session.schoolOptions
-                    ),
-                    focusedFieldCase: .school,
-                    onSelect: { value in
-                        handleSchoolSelection(value)
-                    }
-                )
-
-                selectionField(
-                    title: "Current year in school",
-                    text: $draftProfile.standing,
-                    suggestions: OnboardingOptions.schoolYears,
-                    onSelect: { value in
-                        draftProfile.standing = value
-                    }
-                )
-
-                selectionField(
-                    title: "Expected graduating year",
-                    text: $draftProfile.graduationYear,
-                    suggestions: OnboardingOptions.graduationYears,
-                    onSelect: { value in
-                        draftProfile.graduationYear = value
-                    }
-                )
-            }
-        case 2:
-            VStack(alignment: .leading, spacing: 12) {
-                suggestionField(
-                    title: "Current major",
-                    text: $draftProfile.currentMajor,
-                    suggestions: filteredSuggestions(
-                        query: draftProfile.currentMajor,
-                        in: session.majorOptions
-                    ),
-                    focusedFieldCase: .currentMajor
-                )
-
-                if session.majorOptions.isEmpty && !draftProfile.school.isEmpty {
-                    Text("Only official school-specific programs are shown here. If this stays empty, load the `institution_programs` seed into Supabase and tap `Resync from Supabase` in Profile.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if !session.majorOptions.isEmpty && session.pathOptions.isEmpty && !draftProfile.school.isEmpty {
-                    Text("No school-specific alternative paths are available yet for the selected school.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if showsPrimaryAlternativePath {
-                    HStack(alignment: .top, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            pathTypeField(
-                                title: "Path type",
-                                selection: $draftProfile.alternatePathType
-                            )
-
-                            suggestionField(
-                                title: "Alternative path",
-                                text: $draftProfile.alternateMajor,
-                                suggestions: filteredSuggestions(
-                                    query: draftProfile.alternateMajor,
-                                    in: availablePathSuggestions(
-                                        for: draftProfile.alternatePathType,
-                                        excluding: [draftProfile.currentMajor] + draftProfile.additionalPaths
-                                    )
-                                ),
-                                focusedFieldCase: .alternateMajor
-                            )
-                        }
-
-                        Button {
-                            draftProfile.alternateMajor = ""
-                            draftProfile.alternatePathType = .major
-                            showsPrimaryAlternativePath = false
-                            focusedField = nil
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 14)
-                    }
-                }
-
-                ForEach(Array(draftProfile.additionalPaths.enumerated()), id: \.offset) { index, _ in
-                    HStack(alignment: .top, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            pathTypeField(
-                                title: "Path type",
-                                selection: Binding(
-                                    get: { pathType(at: index) },
-                                    set: { setPathType($0, at: index) }
-                                )
-                            )
-
-                            suggestionField(
-                                title: "Additional path",
-                                text: Binding(
-                                    get: { draftProfile.additionalPaths[index] },
-                                    set: { draftProfile.additionalPaths[index] = $0 }
-                                ),
-                                suggestions: filteredSuggestions(
-                                    query: draftProfile.additionalPaths[index],
-                                    in: availablePathSuggestions(
-                                        for: pathType(at: index),
-                                        excluding: [draftProfile.currentMajor, draftProfile.alternateMajor] +
-                                            draftProfile.additionalPaths.enumerated().compactMap { offset, value in
-                                                offset == index ? nil : value
-                                            }
-                                    )
-                                ),
-                                focusedFieldCase: .additionalPath(index)
-                            )
-                        }
-
-                        Button {
-                            draftProfile.additionalPaths.remove(at: index)
-                            if index < draftProfile.additionalPathTypes.count {
-                                draftProfile.additionalPathTypes.remove(at: index)
-                            }
-                            focusedField = nil
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 14)
-                    }
-                }
-
-                if !showsPrimaryAlternativePath || draftProfile.additionalPaths.count < 3 {
-                    Button {
-                        if !showsPrimaryAlternativePath {
-                            showsPrimaryAlternativePath = true
-                        } else {
-                            draftProfile.additionalPaths.append("")
-                            draftProfile.additionalPathTypes.append(.major)
-                        }
-                    } label: {
-                        Label("Add another path", systemImage: "plus.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppPalette.navy)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            academicStep
         default:
-            suggestionField(
-                title: "Primary goal",
-                text: $draftProfile.careerInterests,
-                suggestions: filteredSuggestions(
-                    query: draftProfile.careerInterests,
-                    in: OnboardingOptions.goalFocuses
-                ),
-                focusedFieldCase: .careerFocus
+            decisionStep
+        }
+    }
+
+    private var identityStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("First name", text: $draftProfile.firstName)
+                .textInputAutocapitalization(.words)
+                .appFieldStyle()
+                .focused($focusedField, equals: .firstName)
+
+            TextField("Last name", text: $draftProfile.lastName)
+                .textInputAutocapitalization(.words)
+                .appFieldStyle()
+                .focused($focusedField, equals: .lastName)
+
+            TextField(
+                "Middle initial (optional)",
+                text: Binding(
+                    get: { draftProfile.middleInitial },
+                    set: { draftProfile.middleInitial = String($0.prefix(1)).uppercased() }
+                )
             )
+            .textInputAutocapitalization(.characters)
+            .appFieldStyle()
+            .focused($focusedField, equals: .middleInitial)
+        }
+    }
+
+    private var academicStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            suggestionField(
+                title: "Verified school",
+                text: $draftProfile.school,
+                suggestions: filteredSuggestions(
+                    query: draftProfile.school,
+                    in: session.schoolOptions
+                ),
+                focusedFieldCase: .school,
+                onSelect: { value in
+                    handleSchoolSelection(value)
+                }
+            )
+
+            selectionField(
+                title: "Current year in school",
+                text: $draftProfile.standing,
+                suggestions: OnboardingOptions.schoolYears,
+                onSelect: { value in
+                    draftProfile.standing = value
+                }
+            )
+
+            selectionField(
+                title: "Expected graduation year",
+                text: $draftProfile.graduationYear,
+                suggestions: OnboardingOptions.graduationYears,
+                onSelect: { value in
+                    draftProfile.graduationYear = value
+                }
+            )
+
+            if session.majorCoverageState == .loading {
+                HStack(spacing: 10) {
+                    ProgressView()
+                        .tint(AppPalette.navy)
+                    Text("Loading majors for \(draftProfile.school)...")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            suggestionField(
+                title: "Current major",
+                text: $draftProfile.currentMajor,
+                suggestions: filteredSuggestions(
+                    query: draftProfile.currentMajor,
+                    in: session.majorOptions
+                ),
+                focusedFieldCase: .currentMajor
+            )
+
+            if let majorCoverageSummary = session.majorCoverageSummary,
+               !draftProfile.school.isEmpty {
+                Text(majorCoverageSummary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if session.majorCoverageState == .unavailable && !draftProfile.school.isEmpty {
+                Text("You can still type a major manually and continue.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if showsPrimaryAlternatePath {
+                pathTypeField(
+                    title: "Path type",
+                    selection: $draftProfile.alternatePathType
+                )
+
+                suggestionField(
+                    title: "Alternate path (optional)",
+                    text: $draftProfile.alternateMajor,
+                    suggestions: filteredSuggestions(
+                        query: draftProfile.alternateMajor,
+                        in: availablePathSuggestions(
+                            for: draftProfile.alternatePathType,
+                            excluding: [draftProfile.currentMajor]
+                        )
+                    ),
+                    focusedFieldCase: .alternateMajor
+                )
+
+                Button {
+                    draftProfile.alternateMajor = ""
+                    draftProfile.alternatePathType = .major
+                    draftProfile.additionalPaths = []
+                    draftProfile.additionalPathTypes = []
+                    showsPrimaryAlternatePath = false
+                    focusedField = nil
+                } label: {
+                    Label("Remove alternate path", systemImage: "minus.circle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
+
+            if hasSecondAlternatePath {
+                pathTypeField(
+                    title: "Second path type",
+                    selection: Binding(
+                        get: { secondAlternatePathType },
+                        set: { updateSecondAlternatePathType($0) }
+                    )
+                )
+
+                suggestionField(
+                    title: "Second alternate path (optional)",
+                    text: Binding(
+                        get: { secondAlternatePath },
+                        set: { updateSecondAlternatePath($0) }
+                    ),
+                    suggestions: filteredSuggestions(
+                        query: secondAlternatePath,
+                        in: availablePathSuggestions(
+                            for: secondAlternatePathType,
+                            excluding: [draftProfile.currentMajor, draftProfile.alternateMajor]
+                        )
+                    ),
+                    focusedFieldCase: .secondAlternateMajor
+                )
+
+                Button {
+                    draftProfile.additionalPaths = []
+                    draftProfile.additionalPathTypes = []
+                    focusedField = nil
+                } label: {
+                    Label("Remove second path", systemImage: "minus.circle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            } else if showsPrimaryAlternatePath {
+                Button {
+                    draftProfile.additionalPaths = [""]
+                    if draftProfile.additionalPathTypes.isEmpty {
+                        draftProfile.additionalPathTypes = [.major]
+                    }
+                    focusedField = nil
+                } label: {
+                    Label("Add second alternate path", systemImage: "plus.circle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(AppPalette.navy)
+            } else {
+                Button {
+                    showsPrimaryAlternatePath = true
+                    focusedField = nil
+                } label: {
+                    Label("Add alternate path", systemImage: "plus.circle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(AppPalette.navy)
+            }
+        }
+    }
+
+    private var decisionStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            selectionField(
+                title: "Home state",
+                text: $draftProfile.homeState,
+                suggestions: OnboardingOptions.states,
+                onSelect: { value in
+                    if draftProfile.homeState != value {
+                        draftProfile.homeCity = ""
+                    }
+                    draftProfile.homeState = value
+                    if !showsSeparatePreferredLocation {
+                        draftProfile.preferredLocationState = value
+                    }
+                    focusedField = nil
+                    Task {
+                        await loadHomeCities(for: value)
+                    }
+                }
+            )
+
+            let isOutOfCountry = draftProfile.homeState.caseInsensitiveCompare("Out of country") == .orderedSame
+
+            if !isOutOfCountry {
+                suggestionField(
+                    title: "Home city",
+                    text: Binding(
+                        get: { draftProfile.homeCity },
+                        set: { value in
+                            draftProfile.homeCity = value
+                            if !showsSeparatePreferredLocation {
+                                draftProfile.preferredLocationCity = value
+                            }
+                        }
+                    ),
+                    suggestions: filteredSuggestions(
+                        query: draftProfile.homeCity,
+                        in: homeCityOptions
+                    ),
+                    focusedFieldCase: .homeCity,
+                    isDisabled: draftProfile.homeState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
+
+                if draftProfile.homeState.isEmpty {
+                    Text("Select a state first so Pathivon can narrow city matches.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if isLoadingHomeCities {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .tint(AppPalette.navy)
+                        Text("Loading city matches for \(draftProfile.homeState)...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            if isOutOfCountry {
+                Text("Location will be treated as outside the U.S. for matching.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            selectionField(
+                title: "Primary goal",
+                text: $draftProfile.primaryGoal,
+                suggestions: OnboardingOptions.primaryGoals,
+                onSelect: { value in
+                    draftProfile.primaryGoal = value
+                }
+            )
+
+            Button {
+                showsSeparatePreferredLocation.toggle()
+                focusedField = nil
+
+                if showsSeparatePreferredLocation {
+                    if draftProfile.preferredLocationState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        draftProfile.preferredLocationState = draftProfile.homeState
+                        draftProfile.preferredLocationCity = draftProfile.homeCity
+                    }
+                } else {
+                    syncPreferredLocationToHome()
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: showsSeparatePreferredLocation ? "checkmark.square.fill" : "square")
+                        .foregroundStyle(showsSeparatePreferredLocation ? AppPalette.navy : .secondary)
+                    Text("Set a preferred location different from home")
+                        .foregroundStyle(AppPalette.ink)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if showsSeparatePreferredLocation {
+                selectionField(
+                    title: "Preferred state",
+                    text: $draftProfile.preferredLocationState,
+                    suggestions: OnboardingOptions.destinationStates,
+                    onSelect: { value in
+                        if draftProfile.preferredLocationState != value {
+                            draftProfile.preferredLocationCity = ""
+                        }
+                        draftProfile.preferredLocationState = value
+                        if draftProfile.isOpenToAnywhereInUS {
+                            draftProfile.willingToRelocate = nil
+                        }
+                        focusedField = nil
+                        Task {
+                            await loadPreferredCities(for: value)
+                        }
+                    }
+                )
+
+                if !draftProfile.isOpenToAnywhereInUS && !draftProfile.isPreferredLocationOutOfCountry {
+                    suggestionField(
+                        title: "Preferred city",
+                        text: $draftProfile.preferredLocationCity,
+                        suggestions: filteredSuggestions(
+                            query: draftProfile.preferredLocationCity,
+                            in: preferredCityOptions
+                        ),
+                        focusedFieldCase: .preferredCity,
+                        isDisabled: draftProfile.preferredLocationState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    )
+
+                    if draftProfile.preferredLocationState.isEmpty {
+                        Text("Select a preferred state first.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if isLoadingPreferredCities {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                                .tint(AppPalette.navy)
+                            Text("Loading city matches for \(draftProfile.preferredLocationState)...")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                if draftProfile.isOpenToAnywhereInUS {
+                    Text("Pathivon will treat your target location as flexible across the U.S.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if draftProfile.isPreferredLocationOutOfCountry {
+                    Text("Pathivon will treat your target location as outside the U.S.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    menuField(
+                        title: "Willing to relocate",
+                        currentValue: draftProfile.willingToRelocate?.title ?? ""
+                    ) {
+                        ForEach(RelocationPreference.allCases, id: \.self) { option in
+                            Button(option.title) {
+                                draftProfile.willingToRelocate = option
+                                focusedField = nil
+                            }
+                        }
+                    }
+                }
+            }
+
+            menuField(
+                title: "Cost sensitivity",
+                currentValue: draftProfile.costSensitivity?.title ?? ""
+            ) {
+                ForEach(CostSensitivity.allCases, id: \.self) { option in
+                    Button(option.title) {
+                        draftProfile.costSensitivity = option
+                        focusedField = nil
+                    }
+                }
+            }
         }
     }
 
@@ -355,11 +662,130 @@ struct OnboardingView: View {
         draftProfile.alternatePathType = .major
         draftProfile.additionalPaths = []
         draftProfile.additionalPathTypes = []
+        showsPrimaryAlternatePath = false
         focusedField = nil
 
         Task {
             await session.refreshMajors(for: normalizedSchoolName)
         }
+    }
+
+    private var hasSecondAlternatePath: Bool {
+        !draftProfile.additionalPaths.isEmpty
+    }
+
+    private var secondAlternatePath: String {
+        draftProfile.additionalPaths.first ?? ""
+    }
+
+    private var secondAlternatePathType: AcademicPathType {
+        draftProfile.additionalPathTypes.first ?? .major
+    }
+
+    private func updateSecondAlternatePath(_ value: String) {
+        if draftProfile.additionalPaths.isEmpty {
+            draftProfile.additionalPaths = [value]
+        } else {
+            draftProfile.additionalPaths[0] = value
+        }
+    }
+
+    private func updateSecondAlternatePathType(_ value: AcademicPathType) {
+        if draftProfile.additionalPathTypes.isEmpty {
+            draftProfile.additionalPathTypes = [value]
+        } else {
+            draftProfile.additionalPathTypes[0] = value
+        }
+    }
+
+    private func loadHomeCitiesIfNeeded(for stateName: String) async {
+        let trimmedState = stateName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedState.isEmpty else {
+            homeCityOptions = []
+            return
+        }
+
+        if trimmedState.caseInsensitiveCompare("Out of country") == .orderedSame {
+            homeCityOptions = []
+            return
+        }
+
+        if !homeCityOptions.isEmpty {
+            return
+        }
+
+        await loadHomeCities(for: trimmedState)
+    }
+
+    private func loadHomeCities(for stateName: String) async {
+        let trimmedState = stateName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedState.isEmpty else {
+            homeCityOptions = []
+            return
+        }
+
+        if trimmedState.caseInsensitiveCompare("Out of country") == .orderedSame {
+            homeCityOptions = []
+            return
+        }
+
+        isLoadingHomeCities = true
+        defer { isLoadingHomeCities = false }
+
+        do {
+            homeCityOptions = try await homeLocationService.fetchCities(forState: trimmedState)
+        } catch {
+            homeCityOptions = []
+        }
+    }
+
+    private func loadPreferredCitiesIfNeeded(for stateName: String) async {
+        let trimmedState = stateName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedState.isEmpty else {
+            preferredCityOptions = []
+            return
+        }
+
+        if trimmedState.caseInsensitiveCompare("Open to anywhere in the U.S.") == .orderedSame ||
+            trimmedState.caseInsensitiveCompare("Out of country") == .orderedSame {
+            preferredCityOptions = []
+            return
+        }
+
+        if !preferredCityOptions.isEmpty {
+            return
+        }
+
+        await loadPreferredCities(for: trimmedState)
+    }
+
+    private func loadPreferredCities(for stateName: String) async {
+        let trimmedState = stateName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedState.isEmpty else {
+            preferredCityOptions = []
+            return
+        }
+
+        if trimmedState.caseInsensitiveCompare("Open to anywhere in the U.S.") == .orderedSame ||
+            trimmedState.caseInsensitiveCompare("Out of country") == .orderedSame {
+            preferredCityOptions = []
+            return
+        }
+
+        isLoadingPreferredCities = true
+        defer { isLoadingPreferredCities = false }
+
+        do {
+            preferredCityOptions = try await homeLocationService.fetchCities(forState: trimmedState)
+        } catch {
+            preferredCityOptions = []
+        }
+    }
+
+    private func syncPreferredLocationToHome() {
+        draftProfile.preferredLocationState = draftProfile.homeState
+        draftProfile.preferredLocationCity = draftProfile.homeCity
+        preferredCityOptions = []
     }
 
     @ViewBuilder
@@ -368,6 +794,7 @@ struct OnboardingView: View {
         text: Binding<String>,
         suggestions: [String],
         focusedFieldCase: Field,
+        isDisabled: Bool = false,
         keyboardType: UIKeyboardType = .default,
         onSelect: ((String) -> Void)? = nil
     ) -> some View {
@@ -376,31 +803,39 @@ struct OnboardingView: View {
                 .keyboardType(keyboardType)
                 .textInputAutocapitalization(.words)
                 .appFieldStyle()
+                .disabled(isDisabled)
                 .focused($focusedField, equals: focusedFieldCase)
+                .opacity(isDisabled ? 0.55 : 1)
 
-            if focusedField == focusedFieldCase && !suggestions.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(suggestions, id: \.self) { suggestion in
-                        Button {
-                            text.wrappedValue = suggestion
-                            onSelect?(suggestion)
-                            focusedField = nil
-                        } label: {
-                            HStack {
-                                Text(suggestion)
-                                    .foregroundStyle(AppPalette.ink)
-                                Spacer()
+            if !isDisabled && focusedField == focusedFieldCase && !suggestions.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(suggestions, id: \.self) { suggestion in
+                            Button {
+                                onSelect?(suggestion)
+                                if onSelect == nil {
+                                    text.wrappedValue = suggestion
+                                }
+                                focusedField = nil
+                            } label: {
+                                HStack {
+                                    Text(suggestion)
+                                        .foregroundStyle(AppPalette.ink)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                        }
-                        .buttonStyle(.plain)
+                            .buttonStyle(.plain)
 
-                        if suggestion != suggestions.last {
-                            Divider()
+                            if suggestion != suggestions.last {
+                                Divider()
+                            }
                         }
                     }
                 }
+                .frame(maxHeight: 220)
                 .background(AppPalette.surfaceRaised)
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -432,24 +867,10 @@ struct OnboardingView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .appFieldStyle()
+            .contentShape(Rectangle())
         }
-    }
-
-    private func pathType(at index: Int) -> AcademicPathType {
-        if index < draftProfile.additionalPathTypes.count {
-            return draftProfile.additionalPathTypes[index]
-        }
-
-        return .major
-    }
-
-    private func setPathType(_ type: AcademicPathType, at index: Int) {
-        while draftProfile.additionalPathTypes.count <= index {
-            draftProfile.additionalPathTypes.append(.major)
-        }
-
-        draftProfile.additionalPathTypes[index] = type
     }
 
     @ViewBuilder
@@ -476,7 +897,32 @@ struct OnboardingView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .appFieldStyle()
+            .contentShape(Rectangle())
+        }
+    }
+
+    @ViewBuilder
+    private func menuField<MenuContent: View>(
+        title: String,
+        currentValue: String,
+        @ViewBuilder content: () -> MenuContent
+    ) -> some View {
+        Menu {
+            content()
+        } label: {
+            HStack {
+                Text(currentValue.isEmpty ? title : currentValue)
+                    .foregroundStyle(currentValue.isEmpty ? .secondary : AppPalette.ink)
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .appFieldStyle()
+            .contentShape(Rectangle())
         }
     }
 }

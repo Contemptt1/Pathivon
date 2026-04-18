@@ -5,7 +5,8 @@ from pathlib import Path
 
 
 SOURCE_URL = "https://bigfuture.collegeboard.org/colleges"
-OUTPUT_PATH = Path("/Users/lukelemay/Documents/ProjectGrad/main/ios/App/InstitutionDirectory.swift")
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT_PATH = ROOT / "main/ios/App/InstitutionDirectory.swift"
 
 
 def fetch_html() -> str:

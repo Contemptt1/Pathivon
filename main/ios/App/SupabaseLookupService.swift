@@ -1,6 +1,18 @@
 import Foundation
 import Supabase
 
+enum SchoolMajorSource {
+    case officialOverride
+    case schoolSpecificPrograms
+    case nationalFallback
+    case generalFallback
+}
+
+struct SchoolMajorLookupResult {
+    let majors: [String]
+    let source: SchoolMajorSource
+}
+
 struct LookupCatalog {
     let schools: [String]
     let defaultMajors: [String]
@@ -9,6 +21,7 @@ struct LookupCatalog {
 @MainActor
 protocol LookupServicing {
     func fetchCatalog() async throws -> LookupCatalog
+    func fetchSchoolMajorCatalog(forSchool schoolName: String) async throws -> SchoolMajorLookupResult
     func fetchMajors(forSchool schoolName: String) async throws -> [String]
     func fetchPaths(forSchool schoolName: String) async throws -> [AcademicPathOption]
 }
@@ -44,7 +57,22 @@ final class SupabaseLookupService: LookupServicing {
     }
 
     func fetchMajors(forSchool schoolName: String) async throws -> [String] {
-        formattedProgramNames(from: try await fetchInstitutionPrograms(forSchool: schoolName))
+        try await fetchSchoolMajorCatalog(forSchool: schoolName).majors
+    }
+
+    func fetchSchoolMajorCatalog(forSchool schoolName: String) async throws -> SchoolMajorLookupResult {
+        let officialMajors = try await fetchOfficialMajors(forSchool: schoolName)
+        if !officialMajors.isEmpty {
+            return SchoolMajorLookupResult(
+                majors: officialMajors,
+                source: .officialOverride
+            )
+        }
+
+        return SchoolMajorLookupResult(
+            majors: formattedProgramNames(from: try await fetchInstitutionPrograms(forSchool: schoolName)),
+            source: .schoolSpecificPrograms
+        )
     }
 
     func fetchPaths(forSchool schoolName: String) async throws -> [AcademicPathOption] {
@@ -89,6 +117,22 @@ final class SupabaseLookupService: LookupServicing {
             .execute()
 
         return response.value
+    }
+
+    private func fetchOfficialMajors(forSchool schoolName: String) async throws -> [String] {
+        let normalizedSchoolName = schoolName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedSchoolName.isEmpty else {
+            return []
+        }
+
+        let response: PostgrestResponse<[OfficialMajorRow]> = try await client
+            .from("official_institution_majors")
+            .select("major_name")
+            .eq("institution_name", value: normalizedSchoolName)
+            .order("major_name", ascending: true)
+            .execute()
+
+        return response.value.map(\.majorName)
     }
 
     private func formattedProgramNames(from rows: [InstitutionProgramRow]) -> [String] {
@@ -184,6 +228,13 @@ final class DemoLookupService: LookupServicing {
         )
     }
 
+    func fetchSchoolMajorCatalog(forSchool schoolName: String) async throws -> SchoolMajorLookupResult {
+        SchoolMajorLookupResult(
+            majors: OnboardingOptions.majors,
+            source: .generalFallback
+        )
+    }
+
     func fetchMajors(forSchool schoolName: String) async throws -> [String] {
         OnboardingOptions.majors
     }
@@ -222,5 +273,13 @@ private struct InstitutionSecondaryPathRow: Decodable {
         case pathLabel = "path_label"
         case pathType = "path_type"
         case source
+    }
+}
+
+private struct OfficialMajorRow: Decodable {
+    let majorName: String
+
+    enum CodingKeys: String, CodingKey {
+        case majorName = "major_name"
     }
 }

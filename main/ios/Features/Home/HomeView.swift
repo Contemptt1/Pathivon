@@ -2,15 +2,70 @@ import SwiftUI
 
 struct HomeView: View {
     @ObservedObject var session: AppSession
+    let onOpenCompare: () -> Void
+    let onOpenPlan: () -> Void
+    let onOpenProfile: () -> Void
+
+    private var primaryActionTitle: String {
+        session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Review your profile"
+            : "Compare your paths"
+    }
+
+    private var primaryAction: () -> Void {
+        session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? onOpenProfile
+            : onOpenCompare
+    }
+
+    private var firstActionSummary: String {
+        if session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Start by checking your account and academic details before Pathivon compares anything."
+        }
+
+        return "You already have enough profile context to start a first comparison."
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 AppSurface {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionEyebrow(text: "Start here")
+                        Text("Welcome, \(session.profile.displayName.isEmpty ? "student" : session.profile.displayName).")
+                            .font(AppTypography.screenTitle)
+                        Text(firstActionSummary)
+                            .foregroundStyle(.secondary)
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            Button(primaryActionTitle) {
+                                primaryAction()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(AppPalette.navy)
+
+                            HStack(spacing: 10) {
+                                Button("Open plan") {
+                                    onOpenPlan()
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(AppPalette.navy)
+
+                                Button("View profile") {
+                                    onOpenProfile()
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(AppPalette.navy)
+                            }
+                        }
+                    }
+                }
+
+                AppSurface {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionEyebrow(text: "Current profile")
-                        Text("\(session.profile.fullName) is on a controlled decision path between \(session.profile.currentMajor) and \(session.profile.alternateMajor).")
-                            .font(.system(size: 30, weight: .semibold, design: .serif))
+                        Text("\(session.profile.displayName.isEmpty ? "This student" : session.profile.displayName) is on a controlled decision path between \(session.profile.currentMajor) and \(session.profile.alternateMajor.isEmpty ? "an alternate option" : session.profile.alternateMajor).")
+                            .font(AppTypography.screenTitle)
                         Text(session.snapshot.detail)
                             .foregroundStyle(.secondary)
 
@@ -20,7 +75,7 @@ struct HomeView: View {
                         }
 
                         Text(session.snapshot.confidence)
-                            .font(.subheadline.weight(.semibold))
+                            .font(AppTypography.bodyStrong)
                             .foregroundStyle(AppPalette.navy)
                     }
                 }
@@ -50,7 +105,7 @@ struct HomeView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             SectionEyebrow(text: metric.label)
                             Text(metric.value)
-                                .font(.title3.weight(.semibold))
+                                .font(AppTypography.sectionTitle)
                             Text(metric.note)
                                 .foregroundStyle(.secondary)
                         }
@@ -61,7 +116,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionEyebrow(text: "Best next move")
                         Text(session.snapshot.headline)
-                            .font(.title3.weight(.semibold))
+                            .font(AppTypography.sectionTitle)
 
                         ForEach(session.nextMoves, id: \.self) { move in
                             Text("• \(move)")
