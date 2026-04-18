@@ -84,16 +84,6 @@ struct ProfileView: View {
 
                 AppSurface {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionEyebrow(text: "Data sources")
-                        ForEach(session.dataSources, id: \.self) { source in
-                            Text("• \(source)")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 10) {
                         SectionEyebrow(text: "Storage")
                         Text("This app keeps a local cache on device and now syncs the profile to Supabase when you are signed in.")
                             .font(.subheadline)

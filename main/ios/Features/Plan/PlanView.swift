@@ -9,24 +9,36 @@ struct PlanView: View {
                 AppSurface {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionEyebrow(text: "Plan")
-                        Text("Turn the comparison into one manageable semester.")
+                        Text("Turn a real recommendation into next steps.")
                             .font(AppTypography.screenTitle)
-                        Text("The product should leave the student with actions, sequencing, and timing clarity.")
+                        Text("This page should eventually convert the chosen direction into concrete actions, sequencing, deadlines, and follow-through. That workflow has not been built yet.")
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                ForEach(session.semesterPlan) { milestone in
-                    AppSurface {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(milestone.phase.uppercased())
-                                .font(AppTypography.label)
-                                .foregroundStyle(AppPalette.navy)
-                            Text(milestone.title)
-                                .font(AppTypography.sectionTitle)
-                            Text(milestone.detail)
-                                .foregroundStyle(.secondary)
-                        }
+                AppSurface {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SectionEyebrow(text: "What planning depends on")
+                        Text("Planning should happen after Pathivon can actually compare options.")
+                            .font(AppTypography.sectionTitle)
+                        Text("• choose a direction")
+                            .foregroundStyle(.secondary)
+                        Text("• identify missing coursework, applications, or credentials")
+                            .foregroundStyle(.secondary)
+                        Text("• sequence actions by timing and effort")
+                            .foregroundStyle(.secondary)
+                        Text("• track progress over time")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                AppSurface {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SectionEyebrow(text: "Current status")
+                        Text("Plan is intentionally blank until Compare becomes real.")
+                            .font(AppTypography.sectionTitle)
+                        Text("That keeps the product honest and avoids giving users fake guidance.")
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

@@ -26,6 +26,20 @@ struct HomeView: View {
         return "You already have enough profile context to start a first comparison."
     }
 
+    private var profileReadinessItems: [String] {
+        [
+            session.profile.school.isEmpty ? nil : "School: \(session.profile.school)",
+            session.profile.currentMajor.isEmpty ? nil : "Current path: \(session.profile.currentMajor)",
+            session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "Alternate path still needs to be added."
+                : "Alternate path: \(session.profile.alternateMajor)",
+            session.profile.primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "Primary goal still needs to be added."
+                : "Goal: \(session.profile.primaryGoal)"
+        ]
+        .compactMap { $0 }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -64,49 +78,33 @@ struct HomeView: View {
                 AppSurface {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionEyebrow(text: "Current profile")
-                        Text("\(session.profile.displayName.isEmpty ? "This student" : session.profile.displayName) is on a controlled decision path between \(session.profile.currentMajor) and \(session.profile.alternateMajor.isEmpty ? "an alternate option" : session.profile.alternateMajor).")
+                        Text("Your saved profile is ready. The decision engine is not.")
                             .font(AppTypography.screenTitle)
-                        Text(session.snapshot.detail)
+                        Text("Pathivon is now collecting the real user inputs it needs. The product logic for comparisons, ranking, and recommendations still needs to be designed and built.")
                             .foregroundStyle(.secondary)
 
-                        HStack(spacing: 10) {
-                            MetricPill(title: "Tradeoff", value: session.snapshot.tradeoff)
-                            MetricPill(title: "Upside", value: session.snapshot.upside)
-                        }
-
-                        Text(session.snapshot.confidence)
-                            .font(AppTypography.bodyStrong)
-                            .foregroundStyle(AppPalette.navy)
-                    }
-                }
-
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionEyebrow(text: "Saved scenarios")
-                        Text("Return to the strongest what-if paths without rebuilding them.")
-                            .foregroundStyle(.secondary)
-
-                        ForEach(session.savedScenarios, id: \.self) { scenario in
-                            HStack(alignment: .top) {
-                                Circle()
-                                    .fill(AppPalette.navy)
-                                    .frame(width: 7, height: 7)
-                                    .padding(.top, 7)
-
-                                Text(scenario)
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(profileReadinessItems, id: \.self) { item in
+                                Text("• \(item)")
                                     .foregroundStyle(.secondary)
                             }
                         }
                     }
                 }
 
-                ForEach(session.metrics) { metric in
-                    AppSurface {
+                AppSurface {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SectionEyebrow(text: "What comes next")
+                        Text("The next real product milestone is defining how Pathivon should evaluate tradeoffs for one student at a time.")
+                            .font(AppTypography.sectionTitle)
+                            .foregroundStyle(.secondary)
+
                         VStack(alignment: .leading, spacing: 8) {
-                            SectionEyebrow(text: metric.label)
-                            Text(metric.value)
-                                .font(AppTypography.sectionTitle)
-                            Text(metric.note)
+                            Text("• Define the inputs that should actually drive recommendations.")
+                                .foregroundStyle(.secondary)
+                            Text("• Decide how outcomes should be compared across majors, schools, and locations.")
+                                .foregroundStyle(.secondary)
+                            Text("• Build real scoring logic before any insight cards are shown to users.")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -114,14 +112,11 @@ struct HomeView: View {
 
                 AppSurface {
                     VStack(alignment: .leading, spacing: 12) {
-                        SectionEyebrow(text: "Best next move")
-                        Text(session.snapshot.headline)
+                        SectionEyebrow(text: "Product status")
+                        Text("Home is now a truthful shell instead of a fake dashboard.")
                             .font(AppTypography.sectionTitle)
-
-                        ForEach(session.nextMoves, id: \.self) { move in
-                            Text("• \(move)")
-                                .foregroundStyle(.secondary)
-                        }
+                        Text("Keep using onboarding and account setup for real profile capture. Treat comparison and planning as the next build phase, not as finished product surfaces.")
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

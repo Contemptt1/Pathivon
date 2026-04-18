@@ -39,13 +39,6 @@ final class AppSession: ObservableObject {
     @Published var majorOptions = OnboardingOptions.majors
     @Published var pathOptions = OnboardingOptions.pathOptions
     @Published var majorCoverageState: MajorCoverageState = .idle
-    let snapshot = InsightSnapshot.sample
-    let metrics = SnapshotMetric.sample
-    let comparison = ComparisonMetric.sample
-    let semesterPlan = SemesterMilestone.sample
-    let nextMoves = PreviewLibrary.nextMoves
-    let savedScenarios = PreviewLibrary.savedScenarios
-    let dataSources = PreviewLibrary.dataSources
 
     init(
         defaults: UserDefaults = .standard,
