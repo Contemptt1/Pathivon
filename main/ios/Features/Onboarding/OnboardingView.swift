@@ -70,6 +70,40 @@ struct OnboardingView: View {
         _homeCityOptions = State(initialValue: [])
     }
 
+    private var currentMajorBinding: Binding<String> {
+        Binding(
+            get: { draftProfile.currentMajor ?? "" },
+            set: { value in
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                draftProfile.currentMajor = trimmed.isEmpty ? nil : value
+            }
+        )
+    }
+
+    private var shouldShowCurrentMajor: Bool {
+        draftProfile.requiresCurrentMajor
+    }
+
+    private var shouldShowAlternatePathControls: Bool {
+        switch draftProfile.academicStartingPoint {
+        case .switchingMajor, .addingSecondaryPath:
+            return true
+        case .declaredMajor, .undecided, .none:
+            return false
+        }
+    }
+
+    private var alternatePathButtonLabel: String {
+        switch draftProfile.academicStartingPoint {
+        case .switchingMajor:
+            return "Add possible new path"
+        case .addingSecondaryPath:
+            return "Add secondary path"
+        default:
+            return "Add alternate path"
+        }
+    }
+
     private var isEditingForm: Bool {
         focusedField != nil
     }
@@ -84,7 +118,8 @@ struct OnboardingView: View {
             return !draftProfile.school.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                 !draftProfile.standing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                 !draftProfile.graduationYear.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                !draftProfile.currentMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                draftProfile.academicStartingPoint != nil &&
+                (!draftProfile.requiresCurrentMajor || !draftProfile.currentMajorValue.isEmpty)
         default:
             let hasValidLocation = draftProfile.homeState.caseInsensitiveCompare("Out of country") == .orderedSame
                 || !draftProfile.homeCity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -310,53 +345,70 @@ struct OnboardingView: View {
                 }
             )
 
-            if session.majorCoverageState == .loading {
-                HStack(spacing: 10) {
-                    ProgressView()
-                        .tint(AppPalette.navy)
-                    Text("Loading majors for \(draftProfile.school)...")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            menuField(
+                title: "Where are you starting from academically?",
+                currentValue: draftProfile.academicStartingPoint?.title ?? ""
+            ) {
+                ForEach(AcademicStartingPoint.allCases, id: \.self) { option in
+                    Button(option.title) {
+                        applyAcademicStartingPoint(option)
+                    }
                 }
             }
 
-            suggestionField(
-                title: "Current major",
-                text: $draftProfile.currentMajor,
-                suggestions: filteredSuggestions(
-                    query: draftProfile.currentMajor,
-                    in: session.majorOptions
-                ),
-                focusedFieldCase: .currentMajor
-            )
+            if shouldShowCurrentMajor {
+                if session.majorCoverageState == .loading {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .tint(AppPalette.navy)
+                        Text("Loading majors for \(draftProfile.school)...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
-            if let majorCoverageSummary = session.majorCoverageSummary,
-               !draftProfile.school.isEmpty {
-                Text(majorCoverageSummary)
+                suggestionField(
+                    title: currentMajorTitle,
+                    text: currentMajorBinding,
+                    suggestions: filteredSuggestions(
+                        query: draftProfile.currentMajorValue,
+                        in: session.majorOptions
+                    ),
+                    focusedFieldCase: .currentMajor
+                )
+
+                if let majorCoverageSummary = session.majorCoverageSummary,
+                   !draftProfile.school.isEmpty {
+                    Text(majorCoverageSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if session.majorCoverageState == .unavailable && !draftProfile.school.isEmpty {
+                    Text("You can still type a major manually and continue.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else if draftProfile.academicStartingPoint == .undecided {
+                Text("Current major is not required for undecided students. Pathivon will use the rest of your profile to guide discovery.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            if session.majorCoverageState == .unavailable && !draftProfile.school.isEmpty {
-                Text("You can still type a major manually and continue.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if showsPrimaryAlternatePath {
+            if shouldShowAlternatePathControls, showsPrimaryAlternatePath {
                 pathTypeField(
-                    title: "Path type",
+                    title: primaryAlternatePathTypeTitle,
                     selection: $draftProfile.alternatePathType
                 )
 
                 suggestionField(
-                    title: "Alternate path (optional)",
+                    title: primaryAlternatePathTitle,
                     text: $draftProfile.alternateMajor,
                     suggestions: filteredSuggestions(
                         query: draftProfile.alternateMajor,
                         in: availablePathSuggestions(
                             for: draftProfile.alternatePathType,
-                            excluding: [draftProfile.currentMajor]
+                            excluding: [draftProfile.currentMajorValue]
                         )
                     ),
                     focusedFieldCase: .alternateMajor
@@ -377,7 +429,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
             }
 
-            if hasSecondAlternatePath {
+            if shouldShowAlternatePathControls, hasSecondAlternatePath {
                 pathTypeField(
                     title: "Second path type",
                     selection: Binding(
@@ -396,7 +448,7 @@ struct OnboardingView: View {
                         query: secondAlternatePath,
                         in: availablePathSuggestions(
                             for: secondAlternatePathType,
-                            excluding: [draftProfile.currentMajor, draftProfile.alternateMajor]
+                            excluding: [draftProfile.currentMajorValue, draftProfile.alternateMajor]
                         )
                     ),
                     focusedFieldCase: .secondAlternateMajor
@@ -412,7 +464,7 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-            } else if showsPrimaryAlternatePath {
+            } else if shouldShowAlternatePathControls, showsPrimaryAlternatePath {
                 Button {
                     draftProfile.additionalPaths = [""]
                     if draftProfile.additionalPathTypes.isEmpty {
@@ -425,12 +477,12 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(AppPalette.navy)
-            } else {
+            } else if shouldShowAlternatePathControls {
                 Button {
                     showsPrimaryAlternatePath = true
                     focusedField = nil
                 } label: {
-                    Label("Add alternate path", systemImage: "plus.circle")
+                    Label(alternatePathButtonLabel, systemImage: "plus.circle")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
@@ -657,7 +709,7 @@ struct OnboardingView: View {
 
         draftProfile.school = normalizedSchoolName
         draftProfile.verifiedSchoolName = normalizedSchoolName
-        draftProfile.currentMajor = ""
+        draftProfile.currentMajor = nil
         draftProfile.alternateMajor = ""
         draftProfile.alternatePathType = .major
         draftProfile.additionalPaths = []
@@ -668,6 +720,54 @@ struct OnboardingView: View {
         Task {
             await session.refreshMajors(for: normalizedSchoolName)
         }
+    }
+
+    private var currentMajorTitle: String {
+        switch draftProfile.academicStartingPoint {
+        case .switchingMajor:
+            return "Current major"
+        case .addingSecondaryPath:
+            return "Current major"
+        default:
+            return "Current major"
+        }
+    }
+
+    private var primaryAlternatePathTypeTitle: String {
+        switch draftProfile.academicStartingPoint {
+        case .addingSecondaryPath:
+            return "Secondary path type"
+        default:
+            return "Path type"
+        }
+    }
+
+    private var primaryAlternatePathTitle: String {
+        switch draftProfile.academicStartingPoint {
+        case .switchingMajor:
+            return "Possible new major or path (optional)"
+        case .addingSecondaryPath:
+            return "Secondary path (optional)"
+        default:
+            return "Alternate path (optional)"
+        }
+    }
+
+    private func applyAcademicStartingPoint(_ value: AcademicStartingPoint) {
+        draftProfile.academicStartingPoint = value
+        if !draftProfile.requiresCurrentMajor {
+            draftProfile.currentMajor = nil
+        }
+        if !shouldShowAlternatePathControls {
+            draftProfile.alternateMajor = ""
+            draftProfile.alternatePathType = .major
+            draftProfile.additionalPaths = []
+            draftProfile.additionalPathTypes = []
+            showsPrimaryAlternatePath = false
+        } else if value == .addingSecondaryPath && draftProfile.alternateMajor.isEmpty {
+            draftProfile.alternatePathType = .minor
+        }
+        focusedField = nil
     }
 
     private var hasSecondAlternatePath: Bool {

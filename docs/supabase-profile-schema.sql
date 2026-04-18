@@ -28,7 +28,8 @@ create table if not exists public.user_profiles (
   verified_school_name text not null default '',
   is_school_verified boolean not null default false,
   standing text not null default '',
-  current_major text not null default '',
+  academic_starting_point text,
+  current_major text,
   alternate_major text not null default '',
   alternate_major_type text not null default 'major',
   graduation_year text not null default '',
@@ -147,6 +148,18 @@ alter table public.user_profiles
 
 alter table public.user_profiles
   add column if not exists primary_goal text not null default '';
+
+alter table public.user_profiles
+  add column if not exists academic_starting_point text;
+
+alter table public.user_profiles
+  add column if not exists current_major text;
+
+alter table public.user_profiles
+  alter column current_major drop not null;
+
+alter table public.user_profiles
+  alter column current_major drop default;
 
 alter table public.user_profiles
   add column if not exists preferred_region text not null default '';

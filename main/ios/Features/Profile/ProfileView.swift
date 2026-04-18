@@ -147,7 +147,10 @@ private struct ProfileEditorView: View {
                     TextField("Current year in school", text: $draft.standing)
                     TextField("Expected graduation year", text: $draft.graduationYear)
                         .keyboardType(.numberPad)
-                    TextField("Current major", text: $draft.currentMajor)
+                    TextField("Current major", text: Binding(
+                        get: { draft.currentMajor ?? "" },
+                        set: { draft.currentMajor = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                    ))
                     TextField("Alternate path", text: $draft.alternateMajor)
                 }
 

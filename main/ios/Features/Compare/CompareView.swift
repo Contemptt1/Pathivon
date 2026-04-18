@@ -4,7 +4,7 @@ struct CompareView: View {
     @ObservedObject var session: AppSession
 
     private var hasRequiredPaths: Bool {
-        !session.profile.currentMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !session.profile.currentMajorValue.isEmpty &&
         !session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -15,7 +15,7 @@ struct CompareView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionEyebrow(text: "Compare")
                         Text(hasRequiredPaths
-                             ? "\(session.profile.currentMajor) versus \(session.profile.alternateMajor)"
+                             ? "\(session.profile.currentMajorValue) versus \(session.profile.alternateMajor)"
                              : "Comparison setup is not ready yet.")
                             .font(AppTypography.screenTitle)
                         Text("This screen should eventually show real side-by-side tradeoffs. The scoring model, outcome weights, and recommendation logic have not been implemented yet.")

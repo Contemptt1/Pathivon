@@ -29,7 +29,8 @@ struct HomeView: View {
     private var profileReadinessItems: [String] {
         [
             session.profile.school.isEmpty ? nil : "School: \(session.profile.school)",
-            session.profile.currentMajor.isEmpty ? nil : "Current path: \(session.profile.currentMajor)",
+            session.profile.currentMajorValue.isEmpty ? nil : "Current path: \(session.profile.currentMajorValue)",
+            session.profile.academicStartingPoint == nil ? nil : "Starting point: \(session.profile.academicStartingPoint?.title ?? "")",
             session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? "Alternate path still needs to be added."
                 : "Alternate path: \(session.profile.alternateMajor)",

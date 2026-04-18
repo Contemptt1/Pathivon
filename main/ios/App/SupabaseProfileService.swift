@@ -60,6 +60,7 @@ final class SupabaseProfileService: ProfileServicing {
                 verifiedSchoolName: profileRow.verifiedSchoolName,
                 isSchoolVerified: profileRow.isSchoolVerified,
                 standing: profileRow.standing,
+                academicStartingPoint: profileRow.academicStartingPoint,
                 currentMajor: profileRow.currentMajor,
                 alternateMajor: profileRow.alternateMajor,
                 alternatePathType: profileRow.alternateMajorType,
@@ -98,6 +99,7 @@ final class SupabaseProfileService: ProfileServicing {
             verifiedSchoolName: profile.verifiedSchoolName,
             isSchoolVerified: profile.isSchoolVerified,
             standing: profile.standing,
+            academicStartingPoint: profile.academicStartingPoint,
             currentMajor: profile.currentMajor,
             alternateMajor: profile.alternateMajor,
             alternateMajorType: profile.alternatePathType,
@@ -320,7 +322,8 @@ private struct UserProfileRow: Codable {
     let verifiedSchoolName: String
     let isSchoolVerified: Bool
     let standing: String
-    let currentMajor: String
+    let academicStartingPoint: AcademicStartingPoint?
+    let currentMajor: String?
     let alternateMajor: String
     let alternateMajorType: AcademicPathType
     let graduationYear: String
@@ -349,6 +352,7 @@ private struct UserProfileRow: Codable {
         case verifiedSchoolName = "verified_school_name"
         case isSchoolVerified = "is_school_verified"
         case standing
+        case academicStartingPoint = "academic_starting_point"
         case currentMajor = "current_major"
         case alternateMajor = "alternate_major"
         case alternateMajorType = "alternate_major_type"

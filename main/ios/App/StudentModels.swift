@@ -117,6 +117,26 @@ enum CostSensitivity: String, Codable, CaseIterable, Equatable {
     }
 }
 
+enum AcademicStartingPoint: String, Codable, CaseIterable, Equatable {
+    case declaredMajor = "declared_major"
+    case undecided = "undecided"
+    case switchingMajor = "switching_major"
+    case addingSecondaryPath = "adding_secondary_path"
+
+    var title: String {
+        switch self {
+        case .declaredMajor:
+            return "I have a declared major"
+        case .undecided:
+            return "I'm undecided"
+        case .switchingMajor:
+            return "I'm thinking about changing majors"
+        case .addingSecondaryPath:
+            return "I want to add a minor, certificate, or second path"
+        }
+    }
+}
+
 struct StudentProfile: Codable, Equatable {
     var username: String
     var preferredName: String
@@ -132,7 +152,8 @@ struct StudentProfile: Codable, Equatable {
     var verifiedSchoolName: String
     var isSchoolVerified: Bool
     var standing: String
-    var currentMajor: String
+    var academicStartingPoint: AcademicStartingPoint?
+    var currentMajor: String?
     var alternateMajor: String
     var alternatePathType: AcademicPathType
     var additionalPaths: [String]
@@ -174,6 +195,19 @@ struct StudentProfile: Codable, Equatable {
         preferredLocationSummary
     }
 
+    var requiresCurrentMajor: Bool {
+        switch academicStartingPoint {
+        case .declaredMajor, .switchingMajor, .addingSecondaryPath:
+            return true
+        case .undecided, .none:
+            return false
+        }
+    }
+
+    var currentMajorValue: String {
+        currentMajor?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
     var hasCompletedOnboarding: Bool {
         let hasPreferredDestination = isOpenToAnywhereInUS ||
             isPreferredLocationOutOfCountry ||
@@ -190,7 +224,8 @@ struct StudentProfile: Codable, Equatable {
             !homeState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             !school.isEmpty &&
             !standing.isEmpty &&
-            !currentMajor.isEmpty &&
+            academicStartingPoint != nil &&
+            (!requiresCurrentMajor || !currentMajorValue.isEmpty) &&
             !graduationYear.isEmpty &&
             !primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             hasPreferredDestination
@@ -209,7 +244,10 @@ struct StudentProfile: Codable, Equatable {
     }
 
     var summaryLine: String {
-        "\(standing) • \(currentMajor) • Graduation \(graduationYear)"
+        let academicContext = currentMajorValue.isEmpty
+            ? (academicStartingPoint?.title ?? "Academic path not set")
+            : currentMajorValue
+        return "\(standing) • \(academicContext) • Graduation \(graduationYear)"
     }
 
     var identityLine: String {
@@ -239,6 +277,7 @@ struct StudentProfile: Codable, Equatable {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: ", "),
+            academicStartingPoint?.title ?? "",
             primaryGoal,
             preferredLocationSummary]
         if !isOpenToAnywhereInUS, let willingToRelocate {
@@ -265,7 +304,8 @@ struct StudentProfile: Codable, Equatable {
         verifiedSchoolName: "",
         isSchoolVerified: false,
         standing: "",
-        currentMajor: "",
+        academicStartingPoint: nil,
+        currentMajor: nil,
         alternateMajor: "",
         alternatePathType: .major,
         additionalPaths: [],
@@ -293,6 +333,7 @@ struct StudentProfile: Codable, Equatable {
         case verifiedSchoolName
         case isSchoolVerified
         case standing
+        case academicStartingPoint
         case currentMajor
         case alternateMajor
         case alternatePathType
@@ -325,7 +366,8 @@ struct StudentProfile: Codable, Equatable {
         verifiedSchoolName: String,
         isSchoolVerified: Bool,
         standing: String,
-        currentMajor: String,
+        academicStartingPoint: AcademicStartingPoint? = nil,
+        currentMajor: String?,
         alternateMajor: String,
         alternatePathType: AcademicPathType = .major,
         additionalPaths: [String] = [],
@@ -357,7 +399,8 @@ struct StudentProfile: Codable, Equatable {
         self.verifiedSchoolName = verifiedSchoolName
         self.isSchoolVerified = isSchoolVerified
         self.standing = standing
-        self.currentMajor = currentMajor
+        self.academicStartingPoint = academicStartingPoint
+        self.currentMajor = currentMajor?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.alternateMajor = alternateMajor
         self.additionalPaths = additionalPaths
         self.alternatePathType = alternatePathType
@@ -400,7 +443,10 @@ struct StudentProfile: Codable, Equatable {
         verifiedSchoolName = try container.decode(String.self, forKey: .verifiedSchoolName)
         isSchoolVerified = try container.decode(Bool.self, forKey: .isSchoolVerified)
         standing = try container.decode(String.self, forKey: .standing)
-        currentMajor = try container.decode(String.self, forKey: .currentMajor)
+        academicStartingPoint = try container.decodeIfPresent(AcademicStartingPoint.self, forKey: .academicStartingPoint)
+        let decodedCurrentMajor = try container.decodeIfPresent(String.self, forKey: .currentMajor)
+        let normalizedCurrentMajor = decodedCurrentMajor?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        currentMajor = normalizedCurrentMajor.isEmpty ? nil : decodedCurrentMajor
         alternateMajor = try container.decode(String.self, forKey: .alternateMajor)
         alternatePathType = try container.decodeIfPresent(AcademicPathType.self, forKey: .alternatePathType)
             ?? AcademicPathType.inferred(from: alternateMajor)
@@ -445,7 +491,8 @@ struct StudentProfile: Codable, Equatable {
         try container.encode(verifiedSchoolName, forKey: .verifiedSchoolName)
         try container.encode(isSchoolVerified, forKey: .isSchoolVerified)
         try container.encode(standing, forKey: .standing)
-        try container.encode(currentMajor, forKey: .currentMajor)
+        try container.encodeIfPresent(academicStartingPoint, forKey: .academicStartingPoint)
+        try container.encodeIfPresent(currentMajor, forKey: .currentMajor)
         try container.encode(alternateMajor, forKey: .alternateMajor)
         try container.encode(alternatePathType, forKey: .alternatePathType)
         try container.encode(additionalPaths, forKey: .additionalPaths)
