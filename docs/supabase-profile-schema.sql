@@ -57,6 +57,20 @@ create table if not exists public.user_alternative_paths (
 create index if not exists user_alternative_paths_auth_user_id_idx
   on public.user_alternative_paths (auth_user_id, position);
 
+create table if not exists public.user_saved_scenarios (
+  id uuid primary key default gen_random_uuid(),
+  auth_user_id uuid not null references auth.users (id) on delete cascade,
+  title text not null default '',
+  primary_path_label text not null default '',
+  backup_path_label text,
+  scenario_payload text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists user_saved_scenarios_auth_user_id_idx
+  on public.user_saved_scenarios (auth_user_id, created_at desc);
+
 create table if not exists public.institutions (
   id uuid primary key default gen_random_uuid(),
   unitid bigint,
@@ -173,6 +187,18 @@ alter table public.user_profiles
 alter table public.user_alternative_paths
   add column if not exists path_type text not null default 'other';
 
+alter table public.user_saved_scenarios
+  add column if not exists title text not null default '';
+
+alter table public.user_saved_scenarios
+  add column if not exists primary_path_label text not null default '';
+
+alter table public.user_saved_scenarios
+  add column if not exists backup_path_label text;
+
+alter table public.user_saved_scenarios
+  add column if not exists scenario_payload text not null default '';
+
 create index if not exists institutions_name_idx
   on public.institutions (name);
 
@@ -215,6 +241,11 @@ create trigger user_alternative_paths_set_updated_at
 before update on public.user_alternative_paths
 for each row execute function public.set_updated_at();
 
+drop trigger if exists user_saved_scenarios_set_updated_at on public.user_saved_scenarios;
+create trigger user_saved_scenarios_set_updated_at
+before update on public.user_saved_scenarios
+for each row execute function public.set_updated_at();
+
 drop trigger if exists institutions_set_updated_at on public.institutions;
 create trigger institutions_set_updated_at
 before update on public.institutions
@@ -242,6 +273,7 @@ for each row execute function public.set_updated_at();
 
 alter table public.user_profiles enable row level security;
 alter table public.user_alternative_paths enable row level security;
+alter table public.user_saved_scenarios enable row level security;
 alter table public.institutions enable row level security;
 alter table public.program_taxonomy enable row level security;
 alter table public.institution_programs enable row level security;
@@ -295,6 +327,35 @@ with check (auth.uid() = auth_user_id);
 drop policy if exists "alternative_paths_delete_own" on public.user_alternative_paths;
 create policy "alternative_paths_delete_own"
 on public.user_alternative_paths
+for delete
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "saved_scenarios_select_own" on public.user_saved_scenarios;
+create policy "saved_scenarios_select_own"
+on public.user_saved_scenarios
+for select
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "saved_scenarios_insert_own" on public.user_saved_scenarios;
+create policy "saved_scenarios_insert_own"
+on public.user_saved_scenarios
+for insert
+to authenticated
+with check (auth.uid() = auth_user_id);
+
+drop policy if exists "saved_scenarios_update_own" on public.user_saved_scenarios;
+create policy "saved_scenarios_update_own"
+on public.user_saved_scenarios
+for update
+to authenticated
+using (auth.uid() = auth_user_id)
+with check (auth.uid() = auth_user_id);
+
+drop policy if exists "saved_scenarios_delete_own" on public.user_saved_scenarios;
+create policy "saved_scenarios_delete_own"
+on public.user_saved_scenarios
 for delete
 to authenticated
 using (auth.uid() = auth_user_id);

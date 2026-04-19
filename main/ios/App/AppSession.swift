@@ -23,6 +23,7 @@ final class AppSession: ObservableObject {
     private let profileService: ProfileServicing
     private let lookupService: LookupServicing
     private let officialProgramsService: OfficialProgramsServicing
+    private let scenarioEngine = PathScenarioEngine()
     private let supabaseProjectHost: String?
     private var authenticatedUserID: UUID?
     private var defaultMajorOptions = OnboardingOptions.majors
@@ -39,6 +40,8 @@ final class AppSession: ObservableObject {
     @Published var majorOptions = OnboardingOptions.majors
     @Published var pathOptions = OnboardingOptions.pathOptions
     @Published var majorCoverageState: MajorCoverageState = .idle
+    @Published var currentScenario: PathScenario?
+    @Published var savedScenarios: [SavedPathScenario] = []
 
     init(
         defaults: UserDefaults = .standard,
@@ -77,6 +80,7 @@ final class AppSession: ObservableObject {
             }
         }
         restore()
+        refreshScenario()
         Task {
             await refreshLookups()
         }
@@ -108,6 +112,8 @@ final class AppSession: ObservableObject {
             }
         }
         await refreshMajors(for: schoolName)
+        refreshScenario()
+        await refreshSavedScenarios()
         persist()
     }
 
@@ -131,12 +137,15 @@ final class AppSession: ObservableObject {
             syncStatusMessage = "Signed in. Run the Supabase profile schema SQL to enable cloud profile sync."
         }
         await refreshLookups()
+        refreshScenario()
+        await refreshSavedScenarios()
         persist()
     }
 
     func finishOnboarding(with profile: StudentProfile) {
         self.profile = profile
         isOnboarded = profile.hasCompletedOnboarding
+        refreshScenario()
         persist()
         Task {
             await refreshMajors(for: profile.school)
@@ -148,6 +157,7 @@ final class AppSession: ObservableObject {
         profile.username = Self.normalizedUsername(from: username)
         profile.preferredName = preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
         profile.avatarImageData = avatarImageData
+        refreshScenario()
         persist()
         Task {
             await persistProfileToSupabase()
@@ -180,6 +190,7 @@ final class AppSession: ObservableObject {
     func updateProfile(_ profile: StudentProfile) {
         self.profile = profile
         isOnboarded = profile.hasCompletedOnboarding
+        refreshScenario()
         persist()
         Task {
             await refreshMajors(for: profile.school)
@@ -191,6 +202,7 @@ final class AppSession: ObservableObject {
         try? await authService.signOut()
         authenticatedUserID = nil
         isAuthenticated = false
+        savedScenarios = []
         syncStatusMessage = supabaseProjectHost == nil
             ? "Using local-only profile storage."
             : "Signed out. Cloud profile sync paused."
@@ -202,6 +214,8 @@ final class AppSession: ObservableObject {
         isAuthenticated = false
         isOnboarded = false
         profile = .sample
+        currentScenario = nil
+        savedScenarios = []
         syncStatusMessage = supabaseProjectHost == nil
             ? "Using local-only profile storage."
             : "Local profile reset. Sign in to reload Supabase data."
@@ -253,6 +267,7 @@ final class AppSession: ObservableObject {
         isAuthenticated = false
         isOnboarded = snapshot.isOnboarded
         profile = snapshot.profile
+        refreshScenario()
     }
 
     func setAuthError(_ message: String?) {
@@ -279,6 +294,8 @@ final class AppSession: ObservableObject {
             if let remoteProfile = try await profileService.fetchProfile(for: authenticatedUserID) {
                 profile = remoteProfile.profile
                 isOnboarded = remoteProfile.isOnboarded
+                refreshScenario()
+                await refreshSavedScenarios()
                 persist()
                 syncStatusMessage = "Profile and lookup data refreshed from Supabase."
             } else {
@@ -329,6 +346,7 @@ final class AppSession: ObservableObject {
                 majorOptions = scopedMajors
                 pathOptions = schoolSpecificPathCache[cacheKey] ?? schoolSpecificPathOptions(using: scopedMajors)
                 majorCoverageState = schoolSpecificMajorCoverageCache[cacheKey] ?? .schoolSpecificPrograms
+                refreshScenario()
                 return
             }
         } catch {
@@ -357,6 +375,7 @@ final class AppSession: ObservableObject {
             pathOptions = knownUSInstitution ? [] : defaultPathOptions(using: defaultMajorOptions)
             majorCoverageState = knownUSInstitution ? .unavailable : .generalFallback
         }
+        refreshScenario()
     }
 
     private func persistProfileToSupabase() async {
@@ -396,7 +415,48 @@ final class AppSession: ObservableObject {
             majorOptions = defaultMajorOptions
             pathOptions = defaultPathOptions(using: defaultMajorOptions)
             majorCoverageState = .generalFallback
+            refreshScenario()
         }
+    }
+
+    func saveCurrentScenario() async {
+        guard
+            let authenticatedUserID,
+            let currentScenario
+        else {
+            syncStatusMessage = "Sign in and finish onboarding before saving a scenario."
+            return
+        }
+
+        do {
+            let savedScenario = scenarioEngine.makeSavedScenario(from: currentScenario, profile: profile)
+            try await profileService.saveScenario(savedScenario, for: authenticatedUserID)
+            await refreshSavedScenarios()
+            syncStatusMessage = "Scenario saved to Supabase."
+        } catch {
+            syncStatusMessage = "The scenario could not be saved."
+        }
+    }
+
+    private func refreshSavedScenarios() async {
+        guard let authenticatedUserID else {
+            savedScenarios = []
+            return
+        }
+
+        do {
+            savedScenarios = try await profileService.fetchSavedScenarios(for: authenticatedUserID)
+        } catch {
+            savedScenarios = []
+        }
+    }
+
+    private func refreshScenario() {
+        currentScenario = scenarioEngine.generateScenario(
+            for: profile,
+            availableMajors: majorOptions,
+            availablePaths: pathOptions
+        )
     }
 
     var majorCoverageSummary: String? {

@@ -11,6 +11,8 @@ protocol ProfileServicing {
     func fetchProfile(for authUserID: UUID) async throws -> RemoteStudentProfile?
     func saveProfile(_ profile: StudentProfile, isOnboarded: Bool, for authUserID: UUID) async throws
     func fetchTakenUsernames(startingWith prefix: String) async throws -> Set<String>
+    func fetchSavedScenarios(for authUserID: UUID) async throws -> [SavedPathScenario]
+    func saveScenario(_ scenario: SavedPathScenario, for authUserID: UUID) async throws
 }
 
 @MainActor
@@ -152,6 +154,55 @@ final class SupabaseProfileService: ProfileServicing {
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .filter { !$0.isEmpty }
         )
+    }
+
+    func fetchSavedScenarios(for authUserID: UUID) async throws -> [SavedPathScenario] {
+        let response: PostgrestResponse<[SavedScenarioRow]> = try await client
+            .from("user_saved_scenarios")
+            .select()
+            .eq("auth_user_id", value: authUserID.uuidString)
+            .order("created_at", ascending: false)
+            .execute()
+
+        return response.value.compactMap { row in
+            guard let payloadData = row.scenarioPayload.data(using: .utf8),
+                  let scenario = try? JSONDecoder().decode(PathScenario.self, from: payloadData)
+            else {
+                return nil
+            }
+
+            return SavedPathScenario(
+                id: row.id,
+                title: row.title,
+                primaryPathLabel: row.primaryPathLabel,
+                backupPathLabel: row.backupPathLabel,
+                createdAt: row.createdAt,
+                scenario: scenario
+            )
+        }
+    }
+
+    func saveScenario(_ scenario: SavedPathScenario, for authUserID: UUID) async throws {
+        let payloadData = try JSONEncoder().encode(scenario.scenario)
+        guard let payload = String(data: payloadData, encoding: .utf8) else {
+            throw NSError(domain: "Pathivon", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not encode scenario payload."])
+        }
+
+        let row = SavedScenarioRow(
+            id: scenario.id,
+            authUserID: authUserID,
+            title: scenario.title,
+            primaryPathLabel: scenario.primaryPathLabel,
+            backupPathLabel: scenario.backupPathLabel,
+            scenarioPayload: payload,
+            createdAt: scenario.createdAt
+        )
+
+        let _: PostgrestResponse<[SavedScenarioRow]> = try await client
+            .from("user_saved_scenarios")
+            .upsert(row, onConflict: "id")
+            .select()
+            .execute()
     }
 
     private func allPaths(for profile: StudentProfile, authUserID: UUID) -> [AlternativePathRow] {
@@ -302,6 +353,12 @@ final class DemoProfileService: ProfileServicing {
     func fetchTakenUsernames(startingWith prefix: String) async throws -> Set<String> {
         []
     }
+
+    func fetchSavedScenarios(for authUserID: UUID) async throws -> [SavedPathScenario] {
+        []
+    }
+
+    func saveScenario(_ scenario: SavedPathScenario, for authUserID: UUID) async throws {}
 }
 
 private struct UserProfileRow: Codable {
@@ -368,6 +425,26 @@ private struct UserProfileRow: Codable {
 
 private struct UsernameRow: Decodable {
     let username: String?
+}
+
+private struct SavedScenarioRow: Codable {
+    let id: UUID
+    let authUserID: UUID
+    let title: String
+    let primaryPathLabel: String
+    let backupPathLabel: String?
+    let scenarioPayload: String
+    let createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case authUserID = "auth_user_id"
+        case title
+        case primaryPathLabel = "primary_path_label"
+        case backupPathLabel = "backup_path_label"
+        case scenarioPayload = "scenario_payload"
+        case createdAt = "created_at"
+    }
 }
 
 private struct AlternativePathRow: Codable {

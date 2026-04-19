@@ -18,6 +18,7 @@
 		6A55B521307B66A9C4CC8F56 /* SupabaseAuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39228253BA7C431D8B70E55F /* SupabaseAuthService.swift */; };
 		6FBFF513F2C2B9085C861014 /* CollegeScorecardProgramsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDBCA7D3D53E8AE2540499EF /* CollegeScorecardProgramsService.swift */; };
 		7E5425CD4BEF04E9C6ADC66F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 345AC490C0305DABB6A41774 /* Assets.xcassets */; };
+		865BCE7A4629A5FE91C3FDA4 /* PathScenarioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D532E501CD6205934E87511 /* PathScenarioEngine.swift */; };
 		904DA47446FF5F66A45B3776 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 90EEFCA8D19840D9FC209813 /* Supabase */; };
 		9221E3BE4852E73C9282E790 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3EA014E064E754F562A31CC /* HomeView.swift */; };
 		9CF2708B962E94131FB1C833 /* SuggestionMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21E4154C8ADE272A5119D670 /* SuggestionMatcher.swift */; };
@@ -38,7 +39,8 @@
 		345AC490C0305DABB6A41774 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		39228253BA7C431D8B70E55F /* SupabaseAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAuthService.swift; sourceTree = "<group>"; };
 		3B1B509037E79DFB3C6C068C /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
-		5650EF09BAFF1EE5C2B0AD18 /* Pathivon.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pathivon.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3D532E501CD6205934E87511 /* PathScenarioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathScenarioEngine.swift; sourceTree = "<group>"; };
+		5650EF09BAFF1EE5C2B0AD18 /* Pathivon.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Pathivon.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		742E5D413A8E010EFF7072AE /* AppSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSession.swift; sourceTree = "<group>"; };
 		9E35DED6EC36439079B0ABE9 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		A7A55EF9B58EBFE5CAFF36EF /* StudentModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudentModels.swift; sourceTree = "<group>"; };
@@ -119,6 +121,7 @@
 				B0A10DA3545988A97F3EEE90 /* InstitutionDirectory.swift */,
 				C56CB822722F2D27551ED56C /* mainApp.swift */,
 				9E35DED6EC36439079B0ABE9 /* MainTabView.swift */,
+				3D532E501CD6205934E87511 /* PathScenarioEngine.swift */,
 				F64EBFB33B82345FE9FB14E5 /* RootView.swift */,
 				A7A55EF9B58EBFE5CAFF36EF /* StudentModels.swift */,
 				21E4154C8ADE272A5119D670 /* SuggestionMatcher.swift */,
@@ -281,6 +284,7 @@
 				1EFE4BC7D0709A8DD33C0EEC /* LoginView.swift in Sources */,
 				0D4628C1859127173E868147 /* MainTabView.swift in Sources */,
 				EA245E5C443C98C96C620369 /* OnboardingView.swift in Sources */,
+				865BCE7A4629A5FE91C3FDA4 /* PathScenarioEngine.swift in Sources */,
 				F7103CC8F4F59C5542449D19 /* PlanView.swift in Sources */,
 				B7261D52F5653BC503B8DDCC /* ProfileView.swift in Sources */,
 				17B9ED8EFB3E39812314878D /* RootView.swift in Sources */,
@@ -439,7 +443,6 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 5ML27M6HB4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -461,7 +464,6 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 5ML27M6HB4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

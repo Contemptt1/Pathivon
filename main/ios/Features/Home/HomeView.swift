@@ -6,118 +6,119 @@ struct HomeView: View {
     let onOpenPlan: () -> Void
     let onOpenProfile: () -> Void
 
-    private var primaryActionTitle: String {
-        session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "Review your profile"
-            : "Compare your paths"
-    }
-
-    private var primaryAction: () -> Void {
-        session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? onOpenProfile
-            : onOpenCompare
-    }
-
-    private var firstActionSummary: String {
-        if session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Start by checking your account and academic details before Pathivon compares anything."
-        }
-
-        return "You already have enough profile context to start a first comparison."
-    }
-
-    private var profileReadinessItems: [String] {
-        [
-            session.profile.school.isEmpty ? nil : "School: \(session.profile.school)",
-            session.profile.currentMajorValue.isEmpty ? nil : "Current path: \(session.profile.currentMajorValue)",
-            session.profile.academicStartingPoint == nil ? nil : "Starting point: \(session.profile.academicStartingPoint?.title ?? "")",
-            session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "Alternate path still needs to be added."
-                : "Alternate path: \(session.profile.alternateMajor)",
-            session.profile.primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "Primary goal still needs to be added."
-                : "Goal: \(session.profile.primaryGoal)"
-        ]
-        .compactMap { $0 }
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 14) {
-                        SectionEyebrow(text: "Start here")
-                        Text("Welcome, \(session.profile.displayName.isEmpty ? "student" : session.profile.displayName).")
-                            .font(AppTypography.screenTitle)
-                        Text(firstActionSummary)
-                            .foregroundStyle(.secondary)
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Button(primaryActionTitle) {
-                                primaryAction()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(AppPalette.navy)
+                if let scenario = session.currentScenario {
+                    AppSurface {
+                        VStack(alignment: .leading, spacing: 14) {
+                            SectionEyebrow(text: "Top recommendation")
+                            Text(scenario.primaryRecommendation.label)
+                                .font(AppTypography.screenTitle)
+                            Text(scenario.primaryRecommendation.summary)
+                                .foregroundStyle(.secondary)
 
                             HStack(spacing: 10) {
+                                MetricPill(title: "Total score", value: "\(scenario.primaryRecommendation.scores.total)")
+                                MetricPill(title: "Confidence", value: scenario.confidenceLabel)
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(scenario.rationale, id: \.self) { item in
+                                    Text("• \(item)")
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+
+                            HStack(spacing: 10) {
+                                Button("Compare paths") {
+                                    onOpenCompare()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(AppPalette.navy)
+
                                 Button("Open plan") {
                                     onOpenPlan()
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(AppPalette.navy)
 
-                                Button("View profile") {
-                                    onOpenProfile()
+                                Button("Save scenario") {
+                                    Task {
+                                        await session.saveCurrentScenario()
+                                    }
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(AppPalette.navy)
                             }
                         }
                     }
-                }
 
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionEyebrow(text: "Current profile")
-                        Text("Your saved profile is ready. The decision engine is not.")
-                            .font(AppTypography.screenTitle)
-                        Text("Pathivon is now collecting the real user inputs it needs. The product logic for comparisons, ranking, and recommendations still needs to be designed and built.")
-                            .foregroundStyle(.secondary)
+                    if let backup = scenario.backupRecommendation {
+                        AppSurface {
+                            VStack(alignment: .leading, spacing: 12) {
+                                SectionEyebrow(text: "Backup path")
+                                Text(backup.label)
+                                    .font(AppTypography.sectionTitle)
+                                Text(backup.summary)
+                                    .foregroundStyle(.secondary)
+                                Text("Backup score: \(backup.scores.total)")
+                                    .font(AppTypography.bodyStrong)
+                                    .foregroundStyle(AppPalette.navy)
+                            }
+                        }
+                    }
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(profileReadinessItems, id: \.self) { item in
-                                Text("• \(item)")
+                    AppSurface {
+                        VStack(alignment: .leading, spacing: 12) {
+                            SectionEyebrow(text: "Key tradeoffs")
+                            ForEach(scenario.tradeoffs, id: \.self) { tradeoff in
+                                Text("• \(tradeoff)")
                                     .foregroundStyle(.secondary)
                             }
                         }
                     }
-                }
+                } else {
+                    AppSurface {
+                        VStack(alignment: .leading, spacing: 12) {
+                            SectionEyebrow(text: "Recommendation engine")
+                            Text("Finish onboarding to generate your first ranked path recommendation.")
+                                .font(AppTypography.screenTitle)
+                            Text("Home, Compare, and Plan only become useful once the profile is complete enough to score paths.")
+                                .foregroundStyle(.secondary)
 
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionEyebrow(text: "What comes next")
-                        Text("The next real product milestone is defining how Pathivon should evaluate tradeoffs for one student at a time.")
-                            .font(AppTypography.sectionTitle)
-                            .foregroundStyle(.secondary)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("• Define the inputs that should actually drive recommendations.")
-                                .foregroundStyle(.secondary)
-                            Text("• Decide how outcomes should be compared across majors, schools, and locations.")
-                                .foregroundStyle(.secondary)
-                            Text("• Build real scoring logic before any insight cards are shown to users.")
-                                .foregroundStyle(.secondary)
+                            Button("Review profile") {
+                                onOpenProfile()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(AppPalette.navy)
                         }
                     }
                 }
 
                 AppSurface {
                     VStack(alignment: .leading, spacing: 12) {
-                        SectionEyebrow(text: "Product status")
-                        Text("Home is now a truthful shell instead of a fake dashboard.")
-                            .font(AppTypography.sectionTitle)
-                        Text("Keep using onboarding and account setup for real profile capture. Treat comparison and planning as the next build phase, not as finished product surfaces.")
-                            .foregroundStyle(.secondary)
+                        SectionEyebrow(text: "Saved scenarios")
+                        if session.savedScenarios.isEmpty {
+                            Text("No saved scenarios yet.")
+                                .font(AppTypography.sectionTitle)
+                            Text("Once you save a recommendation, it will appear here so the comparison can be revisited later.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(session.savedScenarios.prefix(5)) { scenario in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(scenario.title)
+                                        .font(AppTypography.bodyStrong)
+                                    Text("Primary: \(scenario.primaryPathLabel)")
+                                        .foregroundStyle(.secondary)
+                                    if let backup = scenario.backupPathLabel, !backup.isEmpty {
+                                        Text("Backup: \(backup)")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                            }
+                        }
                     }
                 }
             }

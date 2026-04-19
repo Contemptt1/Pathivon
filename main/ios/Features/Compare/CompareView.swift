@@ -3,51 +3,74 @@ import SwiftUI
 struct CompareView: View {
     @ObservedObject var session: AppSession
 
-    private var hasRequiredPaths: Bool {
-        !session.profile.currentMajorValue.isEmpty &&
-        !session.profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionEyebrow(text: "Compare")
-                        Text(hasRequiredPaths
-                             ? "\(session.profile.currentMajorValue) versus \(session.profile.alternateMajor)"
-                             : "Comparison setup is not ready yet.")
-                            .font(AppTypography.screenTitle)
-                        Text("This screen should eventually show real side-by-side tradeoffs. The scoring model, outcome weights, and recommendation logic have not been implemented yet.")
-                            .foregroundStyle(.secondary)
+                if let comparison = session.currentScenario?.comparison {
+                    AppSurface {
+                        VStack(alignment: .leading, spacing: 12) {
+                            SectionEyebrow(text: "Compare")
+                            Text("\(comparison.currentLabel) versus \(comparison.alternateLabel)")
+                                .font(AppTypography.screenTitle)
+                            Text(comparison.summary)
+                                .foregroundStyle(.secondary)
+                            Text("Winner: \(comparison.winnerLabel)")
+                                .font(AppTypography.bodyStrong)
+                                .foregroundStyle(AppPalette.navy)
+                        }
                     }
-                }
 
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionEyebrow(text: "What this page needs")
-                        Text("Before Compare can be real, Pathivon needs:")
-                            .font(AppTypography.sectionTitle)
-                        Text("• an explicit decision framework")
-                            .foregroundStyle(.secondary)
-                        Text("• weighted factors for each student")
-                            .foregroundStyle(.secondary)
-                        Text("• source-backed data for each path being evaluated")
-                            .foregroundStyle(.secondary)
-                        Text("• a transparent reason for why one option outranks another")
-                            .foregroundStyle(.secondary)
+                    ForEach(comparison.rows) { row in
+                        AppSurface {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(row.title)
+                                    .font(.headline)
+
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(comparison.currentLabel)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.secondary)
+                                        Text("\(row.currentValue)")
+                                            .font(AppTypography.sectionTitle)
+                                    }
+
+                                    Spacer()
+
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(comparison.alternateLabel)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.secondary)
+                                        Text("\(row.alternateValue)")
+                                            .font(AppTypography.sectionTitle)
+                                            .foregroundStyle(AppPalette.navy)
+                                    }
+                                }
+
+                                Text(row.lowerIsBetter ? "Lower is better here. \(row.winner) currently has the cleaner path." : "\(row.winner) currently leads on this dimension.")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
-                }
 
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionEyebrow(text: "Current status")
-                        Text("Use this screen as a placeholder while the real comparison system is being designed.")
-                            .font(AppTypography.sectionTitle)
-                        Text(hasRequiredPaths
-                             ? "The profile already contains two paths, so the data entry side is ready. What is missing is the actual evaluation logic."
-                             : "The profile still needs both a current path and an alternate path before comparison can start.")
-                            .foregroundStyle(.secondary)
+                    AppSurface {
+                        VStack(alignment: .leading, spacing: 12) {
+                            SectionEyebrow(text: "Why the engine decided this")
+                            ForEach(comparison.rationale, id: \.self) { item in
+                                Text("• \(item)")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } else {
+                    AppSurface {
+                        VStack(alignment: .leading, spacing: 12) {
+                            SectionEyebrow(text: "Compare")
+                            Text("Complete onboarding to generate a real comparison.")
+                                .font(AppTypography.screenTitle)
+                            Text("This screen compares your current path against one alternate path or backup recommendation from the engine.")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
