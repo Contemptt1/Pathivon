@@ -14,17 +14,28 @@ struct CompareView: View {
                                 .font(AppTypography.screenTitle)
                             Text(comparison.summary)
                                 .foregroundStyle(.secondary)
-                            Text("Winner: \(comparison.winnerLabel)")
-                                .font(AppTypography.bodyStrong)
-                                .foregroundStyle(AppPalette.navy)
+                            HStack(spacing: 10) {
+                                MetricPill(title: "Current winner", value: comparison.winnerLabel)
+                                MetricPill(title: "Decision frame", value: "Path vs path")
+                            }
                         }
                     }
 
                     ForEach(comparison.rows) { row in
                         AppSurface {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(row.title)
-                                    .font(.headline)
+                                HStack {
+                                    Text(row.title)
+                                        .font(.headline)
+                                    Spacer()
+                                    Text(row.winner)
+                                        .font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(AppPalette.navy.opacity(0.12))
+                                        .foregroundStyle(AppPalette.navy)
+                                        .clipShape(Capsule())
+                                }
 
                                 HStack {
                                     VStack(alignment: .leading, spacing: 4) {

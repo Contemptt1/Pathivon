@@ -13,20 +13,28 @@ struct HomeView: View {
                     AppSurface {
                         VStack(alignment: .leading, spacing: 14) {
                             SectionEyebrow(text: "Top recommendation")
+                            Text("Best next path")
+                                .font(AppTypography.label)
+                                .foregroundStyle(AppPalette.navy)
                             Text(scenario.primaryRecommendation.label)
-                                .font(AppTypography.screenTitle)
+                                .font(AppTypography.heroTitle)
                             Text(scenario.primaryRecommendation.summary)
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
 
-                            HStack(spacing: 10) {
+                            HStack(alignment: .top, spacing: 10) {
                                 MetricPill(title: "Total score", value: "\(scenario.primaryRecommendation.scores.total)")
                                 MetricPill(title: "Confidence", value: scenario.confidenceLabel)
+                                if let backup = scenario.backupRecommendation {
+                                    MetricPill(title: "Backup", value: backup.label)
+                                }
                             }
 
                             VStack(alignment: .leading, spacing: 8) {
-                                ForEach(scenario.rationale, id: \.self) { item in
-                                    Text("• \(item)")
-                                        .foregroundStyle(.secondary)
+                                Text("Why this path")
+                                    .font(AppTypography.sectionTitle)
+                                ForEach(scenario.rationale.prefix(2), id: \.self) { item in
+                                    BulletLine(text: item)
                                 }
                             }
 
@@ -62,9 +70,10 @@ struct HomeView: View {
                                     .font(AppTypography.sectionTitle)
                                 Text(backup.summary)
                                     .foregroundStyle(.secondary)
-                                Text("Backup score: \(backup.scores.total)")
-                                    .font(AppTypography.bodyStrong)
-                                    .foregroundStyle(AppPalette.navy)
+                                HStack(spacing: 10) {
+                                    MetricPill(title: "Backup score", value: "\(backup.scores.total)")
+                                    MetricPill(title: "Path type", value: backup.type.title)
+                                }
                             }
                         }
                     }
@@ -72,9 +81,10 @@ struct HomeView: View {
                     AppSurface {
                         VStack(alignment: .leading, spacing: 12) {
                             SectionEyebrow(text: "Key tradeoffs")
+                            Text("What to watch")
+                                .font(AppTypography.sectionTitle)
                             ForEach(scenario.tradeoffs, id: \.self) { tradeoff in
-                                Text("• \(tradeoff)")
-                                    .foregroundStyle(.secondary)
+                                BulletLine(text: tradeoff)
                             }
                         }
                     }
@@ -106,17 +116,7 @@ struct HomeView: View {
                                 .foregroundStyle(.secondary)
                         } else {
                             ForEach(session.savedScenarios.prefix(5)) { scenario in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(scenario.title)
-                                        .font(AppTypography.bodyStrong)
-                                    Text("Primary: \(scenario.primaryPathLabel)")
-                                        .foregroundStyle(.secondary)
-                                    if let backup = scenario.backupPathLabel, !backup.isEmpty {
-                                        Text("Backup: \(backup)")
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .padding(.vertical, 4)
+                                SavedScenarioSummaryCard(scenario: scenario)
                             }
                         }
                     }
@@ -126,5 +126,57 @@ struct HomeView: View {
         }
         .navigationTitle("Home")
         .screenBackground()
+    }
+}
+
+private struct SavedScenarioSummaryCard: View {
+    let scenario: SavedPathScenario
+
+    private var savedDate: String {
+        Self.formatter.string(from: scenario.createdAt)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(scenario.title)
+                .font(AppTypography.bodyStrong)
+            Text("Primary: \(scenario.primaryPathLabel)")
+                .foregroundStyle(.secondary)
+            if let backup = scenario.backupPathLabel, !backup.isEmpty {
+                Text("Backup: \(backup)")
+                    .foregroundStyle(.secondary)
+            }
+            Text("Saved \(savedDate)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(AppPalette.surfaceRaised)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
+}
+
+private struct BulletLine: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Circle()
+                .fill(AppPalette.navy)
+                .frame(width: 6, height: 6)
+                .padding(.top, 7)
+
+            Text(text)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

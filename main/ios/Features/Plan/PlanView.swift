@@ -14,20 +14,16 @@ struct PlanView: View {
                                 .font(AppTypography.screenTitle)
                             Text(plan.summary)
                                 .foregroundStyle(.secondary)
+                            MetricPill(title: "Action count", value: "\(plan.actions.count)")
                         }
                     }
 
-                    ForEach(plan.actions) { action in
-                        AppSurface {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(action.timing.uppercased())
-                                    .font(AppTypography.label)
-                                    .foregroundStyle(AppPalette.navy)
-                                Text(action.title)
-                                    .font(AppTypography.sectionTitle)
-                                Text(action.detail)
-                                    .foregroundStyle(.secondary)
-                            }
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(Array(plan.actions.enumerated()), id: \.element.id) { index, action in
+                            TimelineActionCard(
+                                index: index + 1,
+                                action: action
+                            )
                         }
                     }
                 } else {
@@ -46,5 +42,41 @@ struct PlanView: View {
         }
         .navigationTitle("Plan")
         .screenBackground()
+    }
+}
+
+private struct TimelineActionCard: View {
+    let index: Int
+    let action: PlanAction
+
+    var body: some View {
+        AppSurface {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(spacing: 0) {
+                    Text("\(index)")
+                        .font(AppTypography.bodyStrong)
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(AppPalette.navy)
+                        .clipShape(Circle())
+
+                    Rectangle()
+                        .fill(AppPalette.line)
+                        .frame(width: 2)
+                        .frame(maxHeight: .infinity)
+                        .padding(.top, 6)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(action.timing.uppercased())
+                        .font(AppTypography.label)
+                        .foregroundStyle(AppPalette.navy)
+                    Text(action.title)
+                        .font(AppTypography.sectionTitle)
+                    Text(action.detail)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }

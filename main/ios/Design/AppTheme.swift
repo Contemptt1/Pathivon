@@ -40,6 +40,7 @@ enum AppPalette {
 }
 
 enum AppTypography {
+    static let heroTitle = Font.system(size: 34, weight: .bold)
     static let screenTitle = Font.system(size: 30, weight: .semibold)
     static let sectionTitle = Font.title3.weight(.semibold)
     static let label = Font.caption.weight(.semibold)
