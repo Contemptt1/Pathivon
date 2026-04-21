@@ -7,6 +7,8 @@ struct RootView: View {
     var body: some View {
         if !session.isAuthenticated {
             LoginView(session: session)
+        } else if session.isResolvingRoute {
+            RouteLoadingView()
         } else {
             ZStack {
                 AppBackdrop()
@@ -19,6 +21,35 @@ struct RootView: View {
                     MainTabView(session: session)
                 }
             }
+        }
+    }
+}
+
+private struct RouteLoadingView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            (colorScheme == .dark ? AppPalette.navy : Color.white)
+                .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                Spacer()
+                    .frame(height: 72)
+
+                AppLogoMark()
+                    .frame(width: 120, height: 120)
+                    .frame(maxWidth: .infinity, alignment: .center)
+
+                Spacer()
+
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(colorScheme == .dark ? .white : AppPalette.navy)
+                    .scaleEffect(1.2)
+                    .padding(.bottom, 72)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -41,6 +72,7 @@ private struct AccountSetupView: View {
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var avatarImageData: Data?
     @State private var isGeneratingUsername = false
+    @State private var isSubmitting = false
     @FocusState private var focusedField: Field?
 
     init(session: AppSession) {
@@ -150,17 +182,28 @@ private struct AccountSetupView: View {
                                 .foregroundStyle(.secondary)
                         }
 
-                        Button("Continue to dashboard") {
+                        Button(isSubmitting ? "Saving..." : "Continue to dashboard") {
                             focusedField = nil
-                            session.completeAccountSetup(
-                                username: username,
-                                preferredName: preferredName,
-                                avatarImageData: avatarImageData
-                            )
+                            isSubmitting = true
+                            Task {
+                                await session.completeAccountSetup(
+                                    username: username,
+                                    preferredName: preferredName,
+                                    avatarImageData: avatarImageData
+                                )
+                                isSubmitting = false
+                            }
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(AppPalette.navy)
-                        .disabled(!canContinue)
+                        .disabled(!canContinue || isSubmitting || session.isPersistingProfile)
+
+                        if let syncStatusMessage = session.syncStatusMessage,
+                           syncStatusMessage.localizedCaseInsensitiveContains("failed") {
+                            Text(syncStatusMessage)
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
                     }
                 }
 

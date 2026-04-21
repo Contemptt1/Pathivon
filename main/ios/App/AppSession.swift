@@ -42,6 +42,8 @@ final class AppSession: ObservableObject {
     @Published var majorCoverageState: MajorCoverageState = .idle
     @Published var currentScenario: PathScenario?
     @Published var savedScenarios: [SavedPathScenario] = []
+    @Published var isPersistingProfile = false
+    @Published var isResolvingRoute = false
 
     init(
         defaults: UserDefaults = .standard,
@@ -87,6 +89,8 @@ final class AppSession: ObservableObject {
     }
 
     func signUp(email: String, password: String, schoolName: String, dateOfBirth: Date) async throws {
+        isResolvingRoute = true
+        defer { isResolvingRoute = false }
         let user = try await authService.signUp(email: email, password: password)
         authenticatedUserID = user.id
         profile = StudentProfile.sample
@@ -118,6 +122,8 @@ final class AppSession: ObservableObject {
     }
 
     func logIn(email: String, password: String) async throws {
+        isResolvingRoute = true
+        defer { isResolvingRoute = false }
         let user = try await authService.signIn(email: email, password: password)
         authenticatedUserID = user.id
         profile = StudentProfile.sample
@@ -142,26 +148,33 @@ final class AppSession: ObservableObject {
         persist()
     }
 
-    func finishOnboarding(with profile: StudentProfile) {
+    func finishOnboarding(with profile: StudentProfile) async {
         self.profile = profile
-        isOnboarded = profile.hasCompletedOnboarding
         refreshScenario()
         persist()
-        Task {
-            await refreshMajors(for: profile.school)
-            await persistProfileToSupabase()
+        isPersistingProfile = true
+        defer { isPersistingProfile = false }
+
+        await refreshMajors(for: profile.school)
+        let didPersist = await persistProfileToSupabase()
+
+        guard didPersist else {
+            return
         }
+
+        isOnboarded = profile.hasCompletedOnboarding
+        persist()
     }
 
-    func completeAccountSetup(username: String, preferredName: String, avatarImageData: Data?) {
+    func completeAccountSetup(username: String, preferredName: String, avatarImageData: Data?) async {
         profile.username = Self.normalizedUsername(from: username)
         profile.preferredName = preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
         profile.avatarImageData = avatarImageData
         refreshScenario()
         persist()
-        Task {
-            await persistProfileToSupabase()
-        }
+        isPersistingProfile = true
+        defer { isPersistingProfile = false }
+        _ = await persistProfileToSupabase()
     }
 
     func suggestedUsernameForCurrentProfile() async -> String {
@@ -194,7 +207,7 @@ final class AppSession: ObservableObject {
         persist()
         Task {
             await refreshMajors(for: profile.school)
-            await persistProfileToSupabase()
+            _ = await persistProfileToSupabase()
         }
     }
 
@@ -378,9 +391,9 @@ final class AppSession: ObservableObject {
         refreshScenario()
     }
 
-    private func persistProfileToSupabase() async {
+    private func persistProfileToSupabase() async -> Bool {
         guard let authenticatedUserID else {
-            return
+            return false
         }
 
         do {
@@ -390,8 +403,10 @@ final class AppSession: ObservableObject {
                 for: authenticatedUserID
             )
             syncStatusMessage = "Profile synced to Supabase."
+            return true
         } catch {
-            syncStatusMessage = "Supabase connected, but profile sync failed."
+            syncStatusMessage = "Supabase profile sync failed: \(error.localizedDescription)"
+            return false
         }
     }
 

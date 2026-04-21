@@ -24,6 +24,7 @@ struct OnboardingView: View {
     @State private var isLoadingHomeCities = false
     @State private var preferredCityOptions: [String] = []
     @State private var isLoadingPreferredCities = false
+    @State private var isSubmitting = false
     @FocusState private var focusedField: Field?
 
     private let homeLocationService = CollegeScorecardLocationService()
@@ -181,6 +182,12 @@ struct OnboardingView: View {
                                 .font(compactLayout ? .footnote : .subheadline)
                                 .foregroundStyle(.secondary)
                             stepContent
+                            if let syncStatusMessage = session.syncStatusMessage,
+                               syncStatusMessage.localizedCaseInsensitiveContains("failed") {
+                                Text(syncStatusMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
                         }
                     }
 
@@ -209,12 +216,17 @@ struct OnboardingView: View {
                             .tint(AppPalette.navy)
                             .disabled(!canContinueFromCurrentStep)
                         } else {
-                            Button("Open dashboard") {
-                                session.finishOnboarding(with: draftProfile)
+                            Button(isSubmitting ? "Saving..." : "Open dashboard") {
+                                focusedField = nil
+                                isSubmitting = true
+                                Task {
+                                    await session.finishOnboarding(with: draftProfile)
+                                    isSubmitting = false
+                                }
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(AppPalette.navy)
-                            .disabled(!canContinueFromCurrentStep)
+                            .disabled(!canContinueFromCurrentStep || isSubmitting || session.isPersistingProfile)
                         }
                     }
                 }
