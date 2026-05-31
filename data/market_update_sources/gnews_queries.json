@@ -1,0 +1,159 @@
+[
+  {
+    "slug_prefix": "student-job-market",
+    "query": "\"college students\" AND (internships OR hiring OR recruiting OR careers)",
+    "lang": "en",
+    "country": "us",
+    "max": 5,
+    "allowed_domains": [
+      "apnews.com",
+      "reuters.com",
+      "cnbc.com",
+      "marketwatch.com",
+      "fortune.com",
+      "wsj.com",
+      "nytimes.com",
+      "washingtonpost.com",
+      "educationweek.org",
+      "ajc.com",
+      "insidehighered.com",
+      "highereddive.com",
+      "chronicle.com"
+    ],
+    "required_terms_any_in_text": [
+      "student",
+      "students",
+      "college",
+      "internship",
+      "internships",
+      "hiring",
+      "recruiting",
+      "career",
+      "careers",
+      "job market",
+      "major",
+      "majors"
+    ],
+    "tags": [
+      { "tag_type": "topic", "tag_value": "job-market" },
+      { "tag_type": "topic", "tag_value": "internships" },
+      { "tag_type": "topic", "tag_value": "planning" }
+    ]
+  },
+  {
+    "slug_prefix": "graduate-school",
+    "query": "\"graduate school\" AND (admissions OR applications OR students)",
+    "lang": "en",
+    "country": "us",
+    "max": 5,
+    "allowed_domains": [
+      "apnews.com",
+      "reuters.com",
+      "cnbc.com",
+      "marketwatch.com",
+      "fortune.com",
+      "educationweek.org",
+      "ajc.com",
+      "insidehighered.com",
+      "highereddive.com",
+      "chronicle.com",
+      "nytimes.com",
+      "washingtonpost.com"
+    ],
+    "required_terms_any_in_text": [
+      "graduate school",
+      "admissions",
+      "applications",
+      "student",
+      "students",
+      "school"
+    ],
+    "tags": [
+      { "tag_type": "topic", "tag_value": "graduate-school" },
+      { "tag_type": "topic", "tag_value": "planning" },
+      { "tag_type": "topic", "tag_value": "exploration" }
+    ]
+  },
+  {
+    "slug_prefix": "engineering-tech",
+    "query": "(engineering OR technology OR computer science) AND (internships OR hiring OR students)",
+    "lang": "en",
+    "country": "us",
+    "max": 5,
+    "allowed_domains": [
+      "apnews.com",
+      "reuters.com",
+      "cnbc.com",
+      "marketwatch.com",
+      "fortune.com",
+      "wsj.com",
+      "nytimes.com",
+      "washingtonpost.com",
+      "educationweek.org",
+      "ajc.com",
+      "insidehighered.com",
+      "highereddive.com",
+      "techcrunch.com",
+      "theverge.com",
+      "wired.com"
+    ],
+    "required_terms_any_in_text": [
+      "student",
+      "students",
+      "college",
+      "major",
+      "majors",
+      "internship",
+      "internships",
+      "hiring",
+      "job market",
+      "career",
+      "careers",
+      "computer science",
+      "engineering"
+    ],
+    "tags": [
+      { "tag_type": "topic", "tag_value": "engineering" },
+      { "tag_type": "topic", "tag_value": "technology" },
+      { "tag_type": "topic", "tag_value": "job-market" }
+    ]
+  },
+  {
+    "slug_prefix": "healthcare-paths",
+    "query": "(healthcare OR nursing OR premed OR allied health) AND (students OR credential OR certification OR hiring)",
+    "lang": "en",
+    "country": "us",
+    "max": 5,
+    "allowed_domains": [
+      "apnews.com",
+      "reuters.com",
+      "cnbc.com",
+      "marketwatch.com",
+      "fortune.com",
+      "educationweek.org",
+      "ajc.com",
+      "insidehighered.com",
+      "highereddive.com",
+      "chronicle.com",
+      "healthcaredive.com",
+      "statnews.com"
+    ],
+    "required_terms_any_in_text": [
+      "student",
+      "students",
+      "credential",
+      "certification",
+      "certificate",
+      "nursing",
+      "healthcare",
+      "premed",
+      "allied health",
+      "hiring"
+    ],
+    "tags": [
+      { "tag_type": "topic", "tag_value": "healthcare" },
+      { "tag_type": "topic", "tag_value": "secondary-path" },
+      { "tag_type": "topic", "tag_value": "job-market" }
+    ]
+  }
+]

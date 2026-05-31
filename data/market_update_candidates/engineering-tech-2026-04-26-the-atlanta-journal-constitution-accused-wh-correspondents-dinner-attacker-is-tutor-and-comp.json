@@ -1,0 +1,34 @@
+{
+  "slug": "engineering-tech-2026-04-26-the-atlanta-journal-constitution-accused-wh-correspondents-dinner-attacker-is-tutor-and-comp",
+  "update_type": "news",
+  "ingestion_source": "api",
+  "source_name": "The Atlanta Journal-Constitution",
+  "source_url": "https://www.ajc.com/news/2026/04/accused-wh-correspondents-dinner-attacker-is-tutor-and-computer-programmer-from-california/",
+  "title": "Accused WH correspondents’ dinner attacker is tutor and computer programmer from California",
+  "summary": "Social media posts that appear to match the California man arrested in the shooting at the White House correspondents’ dinner show he is a highly educated tutor and amateur video game developer. A May 2025 profile photo of Cole Tomas Allen of Torrence appears to match the appearance of the man in a photo of the alleged attacker being taken into custody that was posted Saturday night by President Donald Trump. According to his online resume, the 31-year-old has degrees in mechanical engineering and computer science. For the last six years he worked for a company that offers admissions counseling and test preparation services to aspiring college students.",
+  "pathivon_takeaway": "Social media posts that appear to match the California man arrested in the shooting at the White House correspondents’ dinner show he is a highly educated tutor and amateur video game developer. A May 2025 profile photo of Cole Tomas Allen of Torrence appears to match the appearance of the man in a photo of the alleged attacker being taken into custody that was posted Saturday night by President Donald Trump. According to his online resume, the 31-year-old has degrees in mechanical engineering and computer science. For the last six years he worked for a company that offers admissions counseling and test preparation services to aspiring college students.",
+  "published_at": "2026-04-26T05:42:21Z",
+  "is_featured": false,
+  "is_active": true,
+  "review_status": "rejected",
+  "import_metadata": {
+    "provider": "gnews",
+    "query": "(engineering OR technology OR computer science) AND (internships OR hiring OR students)",
+    "query_slug_prefix": "engineering-tech",
+    "image": "https://images.ajc.com/resizer/v2/T3X74YVYQNCZLOI3EEXUBURZFE.jpg?auth=53d354c2984e40a58e3de08503affdf4843da29e8c506df3c803e51325808b8d&width=1200&height=630&smart=true"
+  },
+  "tags": [
+    {
+      "tag_type": "topic",
+      "tag_value": "engineering"
+    },
+    {
+      "tag_type": "topic",
+      "tag_value": "technology"
+    },
+    {
+      "tag_type": "topic",
+      "tag_value": "job-market"
+    }
+  ]
+}

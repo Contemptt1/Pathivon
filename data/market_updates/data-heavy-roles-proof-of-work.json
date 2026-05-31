@@ -1,0 +1,19 @@
+{
+  "slug": "data-heavy-roles-proof-of-work",
+  "update_type": "market_update",
+  "ingestion_source": "manual",
+  "source_name": "Pathivon Signals",
+  "source_url": "https://pathivon.app/signals/data-heavy-roles-proof-of-work",
+  "title": "Data-heavy roles are rewarding proof-of-work earlier in the recruiting cycle",
+  "summary": "Students leaning toward analytics, information systems, or product-adjacent paths are seeing stronger traction when they can show one applied project before internship recruiting peaks.",
+  "pathivon_takeaway": "Students leaning toward analytics, information systems, or product-adjacent paths are seeing stronger traction when they can show one applied project before internship recruiting peaks.",
+  "published_at": "2026-04-29T12:00:00Z",
+  "is_featured": true,
+  "is_active": true,
+  "tags": [
+    { "tag_type": "topic", "tag_value": "job-market" },
+    { "tag_type": "topic", "tag_value": "internships" },
+    { "tag_type": "topic", "tag_value": "technology" },
+    { "tag_type": "topic", "tag_value": "business" }
+  ]
+}

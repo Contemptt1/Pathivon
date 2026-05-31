@@ -11,7 +11,7 @@ struct OnboardingView: View {
         case preferredCity
         case currentMajor
         case alternateMajor
-        case secondAlternateMajor
+        case additionalAlternateMajor(Int)
     }
 
     @ObservedObject var session: AppSession
@@ -28,6 +28,8 @@ struct OnboardingView: View {
     @FocusState private var focusedField: Field?
 
     private let homeLocationService = CollegeScorecardLocationService()
+    private static let maxAlternatePathCount = 4
+    private static let maxAdditionalAlternatePaths = maxAlternatePathCount - 1
 
     private let steps = [
         "Identity",
@@ -47,8 +49,8 @@ struct OnboardingView: View {
     init(session: AppSession) {
         self.session = session
         var initialProfile = session.profile
-        if initialProfile.additionalPaths.count > 1 {
-            initialProfile.additionalPaths = Array(initialProfile.additionalPaths.prefix(1))
+        if initialProfile.additionalPaths.count > Self.maxAdditionalAlternatePaths {
+            initialProfile.additionalPaths = Array(initialProfile.additionalPaths.prefix(Self.maxAdditionalAlternatePaths))
         }
         if initialProfile.additionalPathTypes.count > initialProfile.additionalPaths.count {
             initialProfile.additionalPathTypes = Array(
@@ -441,50 +443,50 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
             }
 
-            if shouldShowAlternatePathControls, hasSecondAlternatePath {
-                pathTypeField(
-                    title: "Second path type",
-                    selection: Binding(
-                        get: { secondAlternatePathType },
-                        set: { updateSecondAlternatePathType($0) }
-                    )
-                )
-
-                suggestionField(
-                    title: "Second alternate path (optional)",
-                    text: Binding(
-                        get: { secondAlternatePath },
-                        set: { updateSecondAlternatePath($0) }
-                    ),
-                    suggestions: filteredSuggestions(
-                        query: secondAlternatePath,
-                        in: availablePathSuggestions(
-                            for: secondAlternatePathType,
-                            excluding: [draftProfile.currentMajorValue, draftProfile.alternateMajor]
+            if shouldShowAlternatePathControls, showsPrimaryAlternatePath {
+                ForEach(draftProfile.additionalPaths.indices, id: \.self) { index in
+                    pathTypeField(
+                        title: "Alternate path \(index + 2) type",
+                        selection: Binding(
+                            get: { additionalPathType(at: index) },
+                            set: { updateAdditionalPathType($0, at: index) }
                         )
-                    ),
-                    focusedFieldCase: .secondAlternateMajor
-                )
+                    )
 
-                Button {
-                    draftProfile.additionalPaths = []
-                    draftProfile.additionalPathTypes = []
-                    focusedField = nil
-                } label: {
-                    Label("Remove second path", systemImage: "minus.circle")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-            } else if shouldShowAlternatePathControls, showsPrimaryAlternatePath {
-                Button {
-                    draftProfile.additionalPaths = [""]
-                    if draftProfile.additionalPathTypes.isEmpty {
-                        draftProfile.additionalPathTypes = [.major]
+                    suggestionField(
+                        title: "Alternate path \(index + 2) (optional)",
+                        text: Binding(
+                            get: { additionalPath(at: index) },
+                            set: { updateAdditionalPath($0, at: index) }
+                        ),
+                        suggestions: filteredSuggestions(
+                            query: additionalPath(at: index),
+                            in: availablePathSuggestions(
+                                for: additionalPathType(at: index),
+                                excluding: alternatePathExclusions(upTo: index)
+                            )
+                        ),
+                        focusedFieldCase: .additionalAlternateMajor(index)
+                    )
+
+                    Button {
+                        removeAdditionalPath(at: index)
+                        focusedField = nil
+                    } label: {
+                        Label("Remove alternate path \(index + 2)", systemImage: "minus.circle")
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                }
+            }
+
+            if shouldShowAlternatePathControls, showsPrimaryAlternatePath, alternatePathCount < Self.maxAlternatePathCount {
+                Button {
+                    addAdditionalPath()
                     focusedField = nil
                 } label: {
-                    Label("Add second alternate path", systemImage: "plus.circle")
+                    Label("Add alternate path", systemImage: "plus.circle")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
@@ -782,32 +784,59 @@ struct OnboardingView: View {
         focusedField = nil
     }
 
-    private var hasSecondAlternatePath: Bool {
-        !draftProfile.additionalPaths.isEmpty
+    private var alternatePathCount: Int {
+        (showsPrimaryAlternatePath ? 1 : 0) + draftProfile.additionalPaths.count
     }
 
-    private var secondAlternatePath: String {
-        draftProfile.additionalPaths.first ?? ""
+    private func additionalPath(at index: Int) -> String {
+        guard draftProfile.additionalPaths.indices.contains(index) else {
+            return ""
+        }
+        return draftProfile.additionalPaths[index]
     }
 
-    private var secondAlternatePathType: AcademicPathType {
-        draftProfile.additionalPathTypes.first ?? .major
+    private func additionalPathType(at index: Int) -> AcademicPathType {
+        guard draftProfile.additionalPathTypes.indices.contains(index) else {
+            return .major
+        }
+        return draftProfile.additionalPathTypes[index]
     }
 
-    private func updateSecondAlternatePath(_ value: String) {
-        if draftProfile.additionalPaths.isEmpty {
-            draftProfile.additionalPaths = [value]
-        } else {
-            draftProfile.additionalPaths[0] = value
+    private func updateAdditionalPath(_ value: String, at index: Int) {
+        guard draftProfile.additionalPaths.indices.contains(index) else {
+            return
+        }
+        draftProfile.additionalPaths[index] = value
+    }
+
+    private func updateAdditionalPathType(_ value: AcademicPathType, at index: Int) {
+        while draftProfile.additionalPathTypes.count <= index {
+            draftProfile.additionalPathTypes.append(.major)
+        }
+        draftProfile.additionalPathTypes[index] = value
+    }
+
+    private func addAdditionalPath() {
+        guard alternatePathCount < Self.maxAlternatePathCount else {
+            return
+        }
+        draftProfile.additionalPaths.append("")
+        draftProfile.additionalPathTypes.append(.major)
+    }
+
+    private func removeAdditionalPath(at index: Int) {
+        guard draftProfile.additionalPaths.indices.contains(index) else {
+            return
+        }
+        draftProfile.additionalPaths.remove(at: index)
+        if draftProfile.additionalPathTypes.indices.contains(index) {
+            draftProfile.additionalPathTypes.remove(at: index)
         }
     }
 
-    private func updateSecondAlternatePathType(_ value: AcademicPathType) {
-        if draftProfile.additionalPathTypes.isEmpty {
-            draftProfile.additionalPathTypes = [value]
-        } else {
-            draftProfile.additionalPathTypes[0] = value
-        }
+    private func alternatePathExclusions(upTo index: Int) -> [String] {
+        [draftProfile.currentMajorValue, draftProfile.alternateMajor] +
+            Array(draftProfile.additionalPaths.prefix(index))
     }
 
     private func loadHomeCitiesIfNeeded(for stateName: String) async {

@@ -1,0 +1,39 @@
+{
+  "slug": "engineering-tech-2026-04-27-the-atlanta-journal-constitution-college-students-wary-of-the-job-market-are-changing-course",
+  "update_type": "news",
+  "ingestion_source": "api",
+  "source_name": "The Atlanta Journal-Constitution",
+  "source_url": "https://www.ajc.com/news/2026/04/college-students-wary-of-the-job-market-are-changing-course-in-search-of-ai-proof-majors/",
+  "title": "College students wary of the job market are changing course in search of 'AI-proof' majors",
+  "summary": "The rise of artificial intelligence is prompting college students to second-guess their career paths. Students say that picking a major that’s AI-proof feels like shooting at a moving target, as they try to prepare for a job market that is changing rapidly. A surge of recent polls show that college students see AI as a threat to their job prospects, particularly those majoring in technology-related fields. Until recently, the narrative that guided many students was that learning to code would lead to good jobs. But students who followed that path and are now majoring in computer science, analytics and other popular STEM majors fear that AI is taking entry-level jobs.",
+  "pathivon_takeaway": "Students are reacting to AI disruption by reconsidering majors that depend heavily on entry-level technical work. For Pathivon users, this is a strong compare signal: keep adjacent paths open and build skills or proof-of-work that remain legible even as entry routes shift.",
+  "published_at": "2026-04-27T04:13:09Z",
+  "is_featured": false,
+  "is_active": true,
+  "review_status": "promoted",
+  "import_metadata": {
+    "provider": "gnews",
+    "query": "(engineering OR technology OR computer science) AND (internships OR hiring OR students)",
+    "query_slug_prefix": "engineering-tech",
+    "image": "https://images.ajc.com/resizer/v2/UCDZFAZQMRBA3AMGXFBOH6HSXM.jpg?auth=b4edd1a63d665e1a5f003ed842864a25b628f01c22e6706262819732dc995535&width=1200&height=630&smart=true"
+  },
+  "tags": [
+    {
+      "tag_type": "topic",
+      "tag_value": "engineering"
+    },
+    {
+      "tag_type": "topic",
+      "tag_value": "technology"
+    },
+    {
+      "tag_type": "topic",
+      "tag_value": "planning"
+    },
+    {
+      "tag_type": "topic",
+      "tag_value": "job-market"
+    }
+  ],
+  "promoted_at": "2026-04-30T21:39:37Z"
+}

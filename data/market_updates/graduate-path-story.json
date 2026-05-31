@@ -1,0 +1,18 @@
+{
+  "slug": "graduate-path-story",
+  "update_type": "market_update",
+  "ingestion_source": "manual",
+  "source_name": "Pathivon Signals",
+  "source_url": "https://pathivon.app/signals/graduate-path-story",
+  "title": "Graduate applications are getting easier to differentiate when students can tell a coherent path story",
+  "summary": "Students planning for graduate or professional school are standing out when their coursework, projects, and secondary paths all point toward one clear narrative rather than scattered ambition.",
+  "pathivon_takeaway": "Students planning for graduate or professional school are standing out when their coursework, projects, and secondary paths all point toward one clear narrative rather than scattered ambition.",
+  "published_at": "2026-04-26T12:00:00Z",
+  "is_featured": false,
+  "is_active": true,
+  "tags": [
+    { "tag_type": "topic", "tag_value": "graduate-school" },
+    { "tag_type": "topic", "tag_value": "planning" },
+    { "tag_type": "topic", "tag_value": "exploration" }
+  ]
+}

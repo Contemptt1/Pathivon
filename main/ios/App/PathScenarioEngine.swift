@@ -57,6 +57,8 @@ struct PathScenario: Codable, Equatable {
     let backupRecommendation: PathRecommendation?
     let confidenceLabel: String
     let confidenceValue: Int
+    let confidenceSummary: String
+    let confidenceReasons: [String]
     let rationale: [String]
     let tradeoffs: [String]
     let comparison: PathComparison
@@ -70,6 +72,20 @@ struct SavedPathScenario: Identifiable, Codable, Equatable {
     let backupPathLabel: String?
     let createdAt: Date
     let scenario: PathScenario
+}
+
+struct RecommendationRun: Identifiable, Codable, Equatable {
+    let id: UUID
+    let engineVersion: String
+    let source: RecommendationRunSource
+    let startingPoint: AcademicStartingPoint?
+    let currentMajor: String?
+    let primaryPathLabel: String
+    let backupPathLabel: String?
+    let confidenceLabel: String
+    let confidenceValue: Int
+    let createdAt: Date
+    let scenario: PathScenario?
 }
 
 struct PathScenarioEngine {
@@ -115,6 +131,7 @@ struct PathScenarioEngine {
             candidates: candidates
         )
         let confidenceValue = confidence(primary: primary, backup: backup, profile: profile)
+        let scoreSpread = primary.scores.total - (backup?.scores.total ?? max(primary.scores.total - 6, 0))
 
         return PathScenario(
             prompt: "Given my current situation, should I stay, switch, or explore a secondary path next?",
@@ -122,12 +139,25 @@ struct PathScenarioEngine {
             backupRecommendation: backup,
             confidenceLabel: confidenceLabel(for: confidenceValue),
             confidenceValue: confidenceValue,
+            confidenceSummary: confidenceSummary(
+                for: confidenceValue,
+                primary: primary,
+                backup: backup,
+                profile: profile
+            ),
+            confidenceReasons: confidenceReasons(
+                for: confidenceValue,
+                scoreSpread: scoreSpread,
+                primary: primary,
+                backup: backup,
+                profile: profile
+            ),
             rationale: [
-                "Pathivon is using a deterministic score built from fit, efficiency, outcome, flexibility, and switching friction.",
+                "This recommendation comes from a deterministic score that weighs fit, timing efficiency, outcomes, flexibility, and switching friction together.",
                 topLine(for: primary, comparedTo: backup, profile: profile),
                 profile.currentMajorValue.isEmpty
-                    ? "No current major was assumed, so the engine leaned on your starting point, goal, and path options."
-                    : "Your current major was treated as context, not as an automatic winner."
+                    ? "Because you did not anchor on a current major, the engine leaned more heavily on your starting point, goal, and the paths currently under consideration."
+                    : "Your current major was treated as context, not as a default winner. It still had to beat the alternatives on the current rules."
             ],
             tradeoffs: primary.tradeoffs,
             comparison: comparison,
@@ -359,10 +389,15 @@ struct PathScenarioEngine {
             currentLabel: left.label,
             alternateLabel: right.label,
             winnerLabel: winner,
-            summary: "\(winner) is the stronger path under the current rule set.",
+            summary: comparisonSummary(
+                winner: winner,
+                left: left,
+                right: right,
+                profile: profile
+            ),
             rationale: [
-                "\(winner) wins because its combined fit, efficiency, and outcome score is stronger for your current inputs.",
-                "The comparison is deterministic. Lower switching friction is better; higher scores are better for the other dimensions."
+                comparisonLeadRationale(winner: winner, left: left, right: right),
+                "Treat this as a tradeoff readout, not a life verdict. Lower switching friction is better, while higher scores are better on the other dimensions."
             ],
             rows: rows
         )
@@ -372,36 +407,41 @@ struct PathScenarioEngine {
         let title = "Next steps for \(recommendation.label)"
 
         let actions: [PlanAction]
+        let summary: String
         switch profile.academicStartingPoint {
         case .switchingMajor:
+            summary = "Start by proving the switch is worth the disruption, then only commit harder once the credit map, workload, and signal still make sense."
             actions = [
-                PlanAction(id: UUID(), timing: "This week", title: "Audit switch friction", detail: "Meet with advising and map which completed credits still count if you move toward \(recommendation.label)."),
-                PlanAction(id: UUID(), timing: "Before registration", title: "Lock one test course", detail: "Choose one course that validates the switch without overcommitting the whole semester."),
-                PlanAction(id: UUID(), timing: "This semester", title: "Build proof of fit", detail: "Add one project, club, lab, or internship signal that matches \(recommendation.label).")
+                PlanAction(id: UUID(), timing: "This week", title: "Map the real switch cost", detail: "Meet with advising and map which completed credits still count if you move toward \(recommendation.label), so the disruption is measured instead of guessed."),
+                PlanAction(id: UUID(), timing: "Before registration", title: "Test the path with one controlled move", detail: "Choose one course or experience that validates the switch without overcommitting the whole semester."),
+                PlanAction(id: UUID(), timing: "This semester", title: "Earn proof that the switch is paying off", detail: "Add one project, club, lab, or internship signal that makes the move toward \(recommendation.label) visible and useful.")
             ]
         case .addingSecondaryPath:
+            summary = "Start by proving the add-on path fits cleanly beside your current direction, then only invest more once it is clearly expanding your option set."
             actions = [
-                PlanAction(id: UUID(), timing: "This week", title: "Check compatibility", detail: "Confirm that \(recommendation.label) fits alongside your primary path without delaying graduation."),
-                PlanAction(id: UUID(), timing: "Before registration", title: "Reserve one entry step", detail: "Add one minor, certificate, or elective course that moves the secondary path forward."),
-                PlanAction(id: UUID(), timing: "This semester", title: "Connect it to outcomes", detail: "Use one resume line or portfolio asset to show why the added path matters.")
+                PlanAction(id: UUID(), timing: "This week", title: "Prove it fits cleanly", detail: "Confirm that \(recommendation.label) fits alongside your primary path without creating avoidable delay or overload."),
+                PlanAction(id: UUID(), timing: "Before registration", title: "Take one real entry step", detail: "Add one minor, certificate, or elective course that moves the secondary path from idea to reality."),
+                PlanAction(id: UUID(), timing: "This semester", title: "Show that it changes your options", detail: "Use one resume line, project, or portfolio signal to prove why the added path matters.")
             ]
         case .undecided:
+            summary = "Start by pressure-testing the top option, then use one real signal to cut weaker paths instead of waiting for certainty to appear on its own."
             actions = [
-                PlanAction(id: UUID(), timing: "This week", title: "Pressure-test the top option", detail: "Talk to one advisor or upperclassman about what \(recommendation.label) actually looks like in practice."),
-                PlanAction(id: UUID(), timing: "Before registration", title: "Sample without locking in", detail: "Choose one class or experience that gives signal on fit before making a full commitment."),
-                PlanAction(id: UUID(), timing: "This semester", title: "Track what feels strong", detail: "Use grades, workload, and energy level to decide whether to stay, switch, or explore another backup.")
+                PlanAction(id: UUID(), timing: "This week", title: "Pressure-test the leading option", detail: "Talk to one advisor, mentor, or upperclassman about what \(recommendation.label) actually looks like in practice."),
+                PlanAction(id: UUID(), timing: "Before registration", title: "Sample without locking yourself in", detail: "Choose one course or experience that gives you a real signal on fit before you make a bigger commitment."),
+                PlanAction(id: UUID(), timing: "This semester", title: "Cut weak options with evidence", detail: "Use grades, workload, and energy level to decide whether to stay, switch, or move another backup higher.")
             ]
         default:
+            summary = "Start by verifying that the recommendation still fits your goal and timeline, then turn it into visible forward motion instead of passive agreement."
             actions = [
-                PlanAction(id: UUID(), timing: "This week", title: "Validate the recommendation", detail: "Confirm that \(recommendation.label) still supports your goal and timeline."),
-                PlanAction(id: UUID(), timing: "Before registration", title: "Sequence the next term", detail: "Choose the next two courses or experiences that most directly advance this path."),
-                PlanAction(id: UUID(), timing: "This semester", title: "Create one advantage signal", detail: "Build one project, internship lead, or faculty connection that strengthens this direction.")
+                PlanAction(id: UUID(), timing: "This week", title: "Verify the path is still worth backing", detail: "Confirm that \(recommendation.label) still supports your goal, timeline, and current constraints."),
+                PlanAction(id: UUID(), timing: "Before registration", title: "Turn the recommendation into a schedule", detail: "Choose the next two courses or experiences that most directly move this path forward."),
+                PlanAction(id: UUID(), timing: "This semester", title: "Create visible traction", detail: "Build one project, internship lead, or faculty connection that makes this direction stronger and easier to defend.")
             ]
         }
 
         return PathPlan(
             title: title,
-            summary: "The plan converts the recommendation into one manageable semester of validation and forward motion.",
+            summary: summary,
             actions: actions
         )
     }
@@ -416,7 +456,7 @@ struct PathScenarioEngine {
     private func confidenceLabel(for value: Int) -> String {
         switch value {
         case 80...:
-            return "High confidence for v1"
+            return "High confidence"
         case 68...:
             return "Moderate confidence"
         default:
@@ -424,16 +464,76 @@ struct PathScenarioEngine {
         }
     }
 
-    private func topLine(for primary: PathRecommendation, comparedTo backup: PathRecommendation?, profile: StudentProfile) -> String {
-        if let backup {
-            return "\(primary.label) outranked \(backup.label) under your current goal, timing, and switching-cost assumptions."
+    private func confidenceSummary(
+        for value: Int,
+        primary: PathRecommendation,
+        backup: PathRecommendation?,
+        profile: StudentProfile
+    ) -> String {
+        let backupLabel = backup?.label ?? "the next-best option"
+        switch value {
+        case 80...:
+            return "\(primary.label) has a clear lead over \(backupLabel), and your current profile gives the model enough signal to treat the recommendation as relatively stable."
+        case 68...:
+            return "\(primary.label) is still leading, but the edge is meaningful rather than overwhelming. The recommendation is solid, though new information could still move the ranking."
+        default:
+            return "\(primary.label) is a directional call, not a locked answer. The model sees a lead, but your profile still leaves enough uncertainty that the recommendation should be pressure-tested."
+        }
+    }
+
+    private func confidenceReasons(
+        for value: Int,
+        scoreSpread: Int,
+        primary: PathRecommendation,
+        backup: PathRecommendation?,
+        profile: StudentProfile
+    ) -> [String] {
+        var reasons: [String] = []
+
+        if scoreSpread >= 10 {
+            reasons.append("\(primary.label) has a clear score margin over \(backup?.label ?? "the backup path"), which makes the lead harder to overturn with small changes.")
+        } else if scoreSpread >= 5 {
+            reasons.append("The recommendation has a real score edge, but it is still close enough that one new constraint or datapoint could narrow the gap.")
+        } else {
+            reasons.append("The recommendation is leading by a narrow margin, so the comparison should be treated as directional rather than settled.")
         }
 
         if profile.currentMajorValue.isEmpty {
-            return "\(primary.label) is the best first path to test from your current profile."
+            reasons.append("Because there is no current-major anchor, the model is relying more heavily on your starting point, goal, and option set than on existing path momentum.")
+        } else {
+            reasons.append("Your current major adds useful context, which makes switching friction and path continuity easier to judge.")
         }
 
-        return "\(primary.label) is the strongest next move under your current profile."
+        switch profile.academicStartingPoint {
+        case .undecided:
+            reasons.append("An undecided starting point naturally lowers certainty because the model is comparing exploratory options instead of a fully committed baseline.")
+        case .switchingMajor:
+            reasons.append("Because a switch is on the table, the model is explicitly balancing upside against disruption instead of simply rewarding higher upside.")
+        case .addingSecondaryPath:
+            reasons.append("Secondary paths are usually easier to test, which strengthens confidence when the recommendation wins without demanding a full reset.")
+        case .declaredMajor:
+            reasons.append("A declared-major starting point gives the engine a stronger baseline for judging whether staying put or changing course is actually worth it.")
+        case .none:
+            break
+        }
+
+        if value < 68 {
+            reasons.append("This is the kind of recommendation that should be validated with one course, advising conversation, or real-world signal before heavier commitment.")
+        }
+
+        return Array(reasons.prefix(3))
+    }
+
+    private func topLine(for primary: PathRecommendation, comparedTo backup: PathRecommendation?, profile: StudentProfile) -> String {
+        if let backup {
+            return "\(primary.label) came out ahead of \(backup.label) once your goal, timing, and switching friction were weighed together."
+        }
+
+        if profile.currentMajorValue.isEmpty {
+            return "\(primary.label) is the strongest first path to test from where you are right now."
+        }
+
+        return "\(primary.label) is the strongest next move for your current profile."
     }
 
     private func fitScore(for candidate: EngineCandidate, profile: StudentProfile, attributes: PathAttributes) -> Int {
@@ -559,31 +659,35 @@ struct PathScenarioEngine {
     private func summary(for candidate: EngineCandidate, profile: StudentProfile, total: Int) -> String {
         switch profile.academicStartingPoint {
         case .switchingMajor:
-            return "\(candidate.label) balances fit and switching cost better than the other paths currently in play."
+            return "\(candidate.label) is leading because it preserves more upside without making the switch cost disproportionate to the gain."
         case .addingSecondaryPath:
-            return "\(candidate.label) adds usable optionality without demanding a full path reset."
+            return "\(candidate.label) is leading because it adds useful upside without forcing a full reset of your primary path."
         case .undecided:
-            return "\(candidate.label) is a strong first path to test because it scores well on fit and flexibility."
+            return "\(candidate.label) is the strongest first path to test because it stays credible on fit, flexibility, and manageable next steps."
         default:
-            return "\(candidate.label) is the strongest path under the current rules with a total score of \(total)."
+            return "\(candidate.label) is the strongest current move because it is creating the best overall balance across the scoring model right now."
         }
     }
 
     private func rationale(for candidate: EngineCandidate, profile: StudentProfile, attributes: PathAttributes, total: Int) -> [String] {
         var bullets = [
-            "Total score: \(total) from fit, efficiency, outcome, flexibility, and switching friction.",
-            "This path scores \(attributes.outcome) on outcome potential and \(attributes.flexibility) on flexibility under the current v1 rules."
+            "\(candidate.label) finished with an overall score of \(total) after fit, timing efficiency, outcomes, flexibility, and switching friction were blended together.",
+            strongestDimensionReadout(for: candidate, attributes: attributes)
         ]
 
         switch profile.primaryGoal {
         case "Maximize salary":
-            bullets.append("Your goal emphasizes upside, so higher-earning and scalable paths get more weight.")
+            bullets.append("Because your goal emphasizes upside, the engine is giving extra weight to paths with stronger outcome potential and room to scale.")
         case "Graduate on time":
-            bullets.append("Your goal emphasizes path efficiency, so lower-disruption options are favored.")
+            bullets.append("Because your goal emphasizes graduating on time, the engine is rewarding lower-disruption moves and penalizing paths that add avoidable drag.")
         case "Keep options flexible":
-            bullets.append("Your goal emphasizes optionality, so broad and transferable paths gain weight.")
+            bullets.append("Because your goal emphasizes optionality, broader and more transferable paths are gaining weight over narrower bets.")
+        case "Reduce debt":
+            bullets.append("Because cost pressure matters here, the engine is discounting options that are likely to add credits, delay, or unnecessary reset risk.")
+        case "Enter the workforce quickly":
+            bullets.append("Because speed matters here, the engine is rewarding options that can create faster traction without needing a full rebuild.")
         default:
-            bullets.append("Your goal still matters, but the engine is also protecting for timing and friction.")
+            bullets.append("Your goal still matters, but the engine is also protecting against timing drag and path friction.")
         }
 
         return bullets
@@ -593,20 +697,20 @@ struct PathScenarioEngine {
         var bullets: [String] = []
 
         if attributes.workload >= 75 {
-            bullets.append("This path likely carries a heavier course-load or execution burden than your lower-friction options.")
+            bullets.append("The upside here likely comes with a heavier workload than your lower-friction options, so this is not a free upgrade.")
         }
         if candidate.type == .major && candidate.source != "current" {
-            bullets.append("A full major shift creates more timing and advising risk than staying put or adding a secondary path.")
+            bullets.append("A full major shift creates more advising, sequencing, and timing risk than either staying put or testing a smaller secondary move.")
         }
         if candidate.type != .major {
-            bullets.append("A secondary path is easier to test, but its upside may be narrower than a full major switch.")
+            bullets.append("A secondary path is easier to test and usually less disruptive, but the upside can be narrower than a full major move.")
         }
         if profile.costSensitivity == .high {
-            bullets.append("Because cost sensitivity is high, any delay or added credits count more heavily against the path.")
+            bullets.append("Because cost sensitivity is high, any added credits, delay, or reset cost counts more heavily against this option.")
         }
 
         if bullets.isEmpty {
-            bullets.append("The main tradeoff is balancing momentum now against optional upside later.")
+            bullets.append("The main tradeoff here is whether the extra upside is strong enough to justify the extra complexity it introduces.")
         }
 
         return bullets
@@ -616,29 +720,78 @@ struct PathScenarioEngine {
         switch profile.academicStartingPoint {
         case .switchingMajor:
             return [
-                "Map which credits still apply if you move toward \(candidate.label).",
-                "Take one course or project that tests the switch before overcommitting.",
-                "Ask one advisor or mentor where the main friction points usually appear."
+                "Map exactly which completed credits still count if you move toward \(candidate.label), so the switch cost stops being hypothetical.",
+                "Take one course, project, or experience that pressure-tests the switch before you commit the full academic plan.",
+                "Ask one advisor or mentor where the usual friction points show up so you can separate real drag from imagined drag."
             ]
         case .addingSecondaryPath:
             return [
-                "Confirm the add-on path fits your current degree map.",
-                "Reserve one minor, certificate, or elective step tied to \(candidate.label).",
-                "Use one project or experience to prove the secondary path adds value."
+                "Confirm that the add-on path fits your current degree map without creating avoidable delay or overload.",
+                "Reserve one minor, certificate, or elective step tied to \(candidate.label) so the path becomes real instead of theoretical.",
+                "Use one project or experience to prove the added path actually changes your option set."
             ]
         case .undecided:
             return [
-                "Treat \(candidate.label) as the first path to pressure-test, not as a final identity.",
-                "Take one signal-building course, conversation, or experience.",
-                "Review fit again after you get one real datapoint."
+                "Treat \(candidate.label) as the first path to pressure-test, not as a permanent identity decision.",
+                "Take one course, conversation, or experience that gives you a real signal on fit instead of another abstract opinion.",
+                "Reassess after one real datapoint so you are cutting weak options with evidence, not vibes."
             ]
         default:
             return [
-                "Confirm next-term sequencing for \(candidate.label).",
-                "Choose one class and one experience that reinforce the recommendation.",
-                "Track whether the path still supports your goal after the next semester checkpoint."
+                "Confirm next-term sequencing for \(candidate.label) before registration closes so the recommendation can actually be executed cleanly.",
+                "Choose one class and one experience that reinforce the recommendation instead of scattering effort across too many directions.",
+                "Check again at the next real semester checkpoint to confirm the path is still supporting your goal."
             ]
         }
+    }
+
+    private func comparisonSummary(
+        winner: String,
+        left: PathRecommendation,
+        right: PathRecommendation,
+        profile: StudentProfile
+    ) -> String {
+        let loser = winner == left.label ? right.label : left.label
+
+        switch profile.academicStartingPoint {
+        case .switchingMajor:
+            return "\(winner) is leading because the expected upside currently looks worth more than the added switch friction compared with \(loser)."
+        case .addingSecondaryPath:
+            return "\(winner) is leading because it adds more useful upside with less disruption than \(loser)."
+        case .undecided:
+            return "\(winner) is leading because it looks like the stronger path to test first without closing off as much flexibility as \(loser)."
+        default:
+            return "\(winner) is leading because it currently creates the stronger overall balance of fit, timing, and outcome tradeoffs than \(loser)."
+        }
+    }
+
+    private func comparisonLeadRationale(
+        winner: String,
+        left: PathRecommendation,
+        right: PathRecommendation
+    ) -> String {
+        let loser = winner == left.label ? right.label : left.label
+        let winnerScores = winner == left.label ? left.scores : right.scores
+
+        return "\(winner) is ahead because it is currently converting your priorities into a stronger mix of fit (\(winnerScores.fit)), efficiency (\(winnerScores.efficiency)), and outcome strength (\(winnerScores.outcome)) than \(loser)."
+    }
+
+    private func strongestDimensionReadout(
+        for candidate: EngineCandidate,
+        attributes: PathAttributes
+    ) -> String {
+        let ranked = [
+            ("outcome potential", attributes.outcome),
+            ("flexibility", attributes.flexibility),
+            ("stability", attributes.stability),
+            ("graduate-school readiness", attributes.gradPrep),
+            ("speed to traction", attributes.speed)
+        ]
+        .sorted { $0.1 > $1.1 }
+
+        let strongest = ranked[0]
+        let second = ranked[1]
+        return "Its strongest support is coming from \(strongest.0) (\(strongest.1)) and \(second.0) (\(second.1)) under the current rules."
     }
 
     private func attributes(for candidate: EngineCandidate) -> PathAttributes {

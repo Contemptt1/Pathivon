@@ -71,6 +71,25 @@ create table if not exists public.user_saved_scenarios (
 create index if not exists user_saved_scenarios_auth_user_id_idx
   on public.user_saved_scenarios (auth_user_id, created_at desc);
 
+create table if not exists public.user_recommendation_runs (
+  id uuid primary key default gen_random_uuid(),
+  auth_user_id uuid not null references auth.users (id) on delete cascade,
+  engine_version text not null default 'pathivon-mvp-v1',
+  source text not null default 'profile_update',
+  starting_point text,
+  current_major text,
+  primary_path_label text not null default '',
+  backup_path_label text,
+  confidence_label text not null default '',
+  confidence_value integer not null default 0,
+  profile_snapshot text not null default '',
+  scenario_payload text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists user_recommendation_runs_auth_user_id_idx
+  on public.user_recommendation_runs (auth_user_id, created_at desc);
+
 create table if not exists public.institutions (
   id uuid primary key default gen_random_uuid(),
   unitid bigint,
@@ -199,6 +218,39 @@ alter table public.user_saved_scenarios
 alter table public.user_saved_scenarios
   add column if not exists scenario_payload text not null default '';
 
+alter table public.user_recommendation_runs
+  add column if not exists engine_version text not null default 'pathivon-mvp-v1';
+
+alter table public.user_recommendation_runs
+  add column if not exists source text not null default 'profile_update';
+
+alter table public.user_recommendation_runs
+  add column if not exists starting_point text;
+
+alter table public.user_recommendation_runs
+  add column if not exists current_major text;
+
+alter table public.user_recommendation_runs
+  add column if not exists primary_path_label text not null default '';
+
+alter table public.user_recommendation_runs
+  add column if not exists backup_path_label text;
+
+alter table public.user_recommendation_runs
+  add column if not exists confidence_label text not null default '';
+
+alter table public.user_recommendation_runs
+  add column if not exists confidence_value integer not null default 0;
+
+alter table public.user_recommendation_runs
+  add column if not exists profile_snapshot text not null default '';
+
+alter table public.user_recommendation_runs
+  add column if not exists scenario_payload text not null default '';
+
+alter table public.user_recommendation_runs
+  add column if not exists created_at timestamptz not null default now();
+
 create index if not exists institutions_name_idx
   on public.institutions (name);
 
@@ -274,6 +326,7 @@ for each row execute function public.set_updated_at();
 alter table public.user_profiles enable row level security;
 alter table public.user_alternative_paths enable row level security;
 alter table public.user_saved_scenarios enable row level security;
+alter table public.user_recommendation_runs enable row level security;
 alter table public.institutions enable row level security;
 alter table public.program_taxonomy enable row level security;
 alter table public.institution_programs enable row level security;
@@ -356,6 +409,27 @@ with check (auth.uid() = auth_user_id);
 drop policy if exists "saved_scenarios_delete_own" on public.user_saved_scenarios;
 create policy "saved_scenarios_delete_own"
 on public.user_saved_scenarios
+for delete
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "recommendation_runs_select_own" on public.user_recommendation_runs;
+create policy "recommendation_runs_select_own"
+on public.user_recommendation_runs
+for select
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "recommendation_runs_insert_own" on public.user_recommendation_runs;
+create policy "recommendation_runs_insert_own"
+on public.user_recommendation_runs
+for insert
+to authenticated
+with check (auth.uid() = auth_user_id);
+
+drop policy if exists "recommendation_runs_delete_own" on public.user_recommendation_runs;
+create policy "recommendation_runs_delete_own"
+on public.user_recommendation_runs
 for delete
 to authenticated
 using (auth.uid() = auth_user_id);

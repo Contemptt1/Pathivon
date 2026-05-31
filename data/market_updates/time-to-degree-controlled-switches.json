@@ -1,0 +1,19 @@
+{
+  "slug": "time-to-degree-controlled-switches",
+  "update_type": "market_update",
+  "ingestion_source": "manual",
+  "source_name": "Pathivon Signals",
+  "source_url": "https://pathivon.app/signals/time-to-degree-controlled-switches",
+  "title": "Time-to-degree pressure is making controlled switches more valuable than broad resets",
+  "summary": "When students switch, the strongest moves usually preserve momentum: one prerequisite term, one proof asset, and one recruiting lane that still stays open.",
+  "pathivon_takeaway": "When students switch, the strongest moves usually preserve momentum: one prerequisite term, one proof asset, and one recruiting lane that still stays open.",
+  "published_at": "2026-04-29T18:00:00Z",
+  "is_featured": true,
+  "is_active": true,
+  "tags": [
+    { "tag_type": "topic", "tag_value": "planning" },
+    { "tag_type": "topic", "tag_value": "switching" },
+    { "tag_type": "topic", "tag_value": "time-to-degree" },
+    { "tag_type": "topic", "tag_value": "job-market" }
+  ]
+}

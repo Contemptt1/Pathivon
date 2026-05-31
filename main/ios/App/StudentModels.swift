@@ -137,6 +137,62 @@ enum AcademicStartingPoint: String, Codable, CaseIterable, Equatable {
     }
 }
 
+enum RecommendationRunSource: String, Codable, Equatable {
+    case onboarding = "onboarding"
+    case profileUpdate = "profile_update"
+    case accountSetup = "account_setup"
+    case resync = "resync"
+}
+
+enum AccountModeration {
+    private static let blockedTerms: [String] = [
+        "asshole", "bastard", "bitch", "bullshit", "cock", "cunt", "damn",
+        "dick", "fag", "faggot", "fuck", "fucked", "fucker", "fucking",
+        "motherfucker", "nigger", "nigga", "penis", "porn", "pussy",
+        "shit", "slut", "whore"
+    ]
+
+    static func firstBlockedField(
+        username: String,
+        preferredName: String,
+        firstName: String,
+        lastName: String,
+        middleInitial: String
+    ) -> String? {
+        let checks: [(label: String, value: String)] = [
+            ("username", username),
+            ("preferred name", preferredName),
+            ("first name", firstName),
+            ("last name", lastName),
+            ("middle initial", middleInitial)
+        ]
+
+        for check in checks {
+            if containsBlockedLanguage(check.value) {
+                return check.label
+            }
+        }
+
+        return nil
+    }
+
+    static func containsBlockedLanguage(_ value: String) -> Bool {
+        let normalized = normalizedValue(value)
+        guard !normalized.isEmpty else {
+            return false
+        }
+
+        return blockedTerms.contains { normalized.contains($0) }
+    }
+
+    private static func normalizedValue(_ value: String) -> String {
+        value
+            .lowercased()
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .replacingOccurrences(of: "[^a-z0-9]", with: "", options: .regularExpression)
+    }
+}
+
 struct StudentProfile: Codable, Equatable {
     var username: String
     var preferredName: String
@@ -1108,5 +1164,738 @@ enum PreviewLibrary {
         "BLS for wage and outlook context",
         "O*NET for skill mapping",
         "Student-entered profile and goal data"
+    ]
+}
+
+enum DashboardFeedKind: String, Hashable {
+    case marketUpdate
+    case educatorNote
+    case pathivonBrief
+
+    var title: String {
+        switch self {
+        case .marketUpdate:
+            return "Market update"
+        case .educatorNote:
+            return "Educator note"
+        case .pathivonBrief:
+            return "Pathivon brief"
+        }
+    }
+}
+
+struct DashboardCreatorProfile: Identifiable, Hashable {
+    let id: String
+    let authUserID: String?
+    let handle: String
+    let displayName: String
+    let roleTitle: String
+    let organization: String
+    let summary: String
+    let topicTags: [String]
+    let isVerified: Bool
+}
+
+struct DashboardContentPost: Identifiable, Hashable {
+    let id: String
+    let kind: DashboardFeedKind
+    let title: String
+    let summary: String
+    let sourceLabel: String
+    let timestampLabel: String
+    let topicLabel: String
+    let tags: [String]
+    let creatorID: String?
+}
+
+struct DashboardContentMatch: Identifiable, Hashable {
+    let post: DashboardContentPost
+    let creator: DashboardCreatorProfile?
+    let relevanceReason: String
+    let relevanceScore: Int
+
+    var id: String {
+        post.id
+    }
+}
+
+enum DashboardContentStudio {
+    private struct InterestContext {
+        let tags: Set<String>
+        let anchorLabel: String
+        let goal: String
+        let graduationYear: String
+    }
+
+    static let seededCreators: [DashboardCreatorProfile] = [
+        DashboardCreatorProfile(
+            id: "maya-chen",
+            authUserID: nil,
+            handle: "maya-chen",
+            displayName: "Maya Chen",
+            roleTitle: "Engineering pathways educator",
+            organization: "Pathivon Educator Network",
+            summary: "Translates technical-path decisions into clearer course, portfolio, and internship moves.",
+            topicTags: ["engineering", "technology", "internships", "secondary-path"],
+            isVerified: true
+        ),
+        DashboardCreatorProfile(
+            id: "jordan-brooks",
+            authUserID: nil,
+            handle: "jordan-brooks",
+            displayName: "Jordan Brooks",
+            roleTitle: "Career strategy educator",
+            organization: "Pathivon Educator Network",
+            summary: "Focuses on switching-friction, recruiting timing, and how students compare upside versus risk.",
+            topicTags: ["business", "job-market", "switching", "planning"],
+            isVerified: true
+        ),
+        DashboardCreatorProfile(
+            id: "lena-patel",
+            authUserID: nil,
+            handle: "lena-patel",
+            displayName: "Lena Patel",
+            roleTitle: "Health and graduate pathways advisor",
+            organization: "Pathivon Educator Network",
+            summary: "Covers graduate-school readiness, stackable credentials, and healthcare path planning.",
+            topicTags: ["healthcare", "graduate-school", "secondary-path", "planning"],
+            isVerified: true
+        ),
+        DashboardCreatorProfile(
+            id: "carmen-ruiz",
+            authUserID: nil,
+            handle: "carmen-ruiz",
+            displayName: "Carmen Ruiz",
+            roleTitle: "Mobility and outcomes advisor",
+            organization: "Pathivon Educator Network",
+            summary: "Writes about relocation, regional opportunity tradeoffs, and how students time transitions well.",
+            topicTags: ["location", "planning", "job-market", "exploration"],
+            isVerified: true
+        ),
+        DashboardCreatorProfile(
+            id: "pathivon-desk",
+            authUserID: nil,
+            handle: "pathivon-desk",
+            displayName: "Pathivon Desk",
+            roleTitle: "Editorial and outcomes brief",
+            organization: "Pathivon",
+            summary: "Curates short briefs that connect public-outcomes data, recruiting windows, and student decision context.",
+            topicTags: ["job-market", "planning", "exploration", "technology", "business"],
+            isVerified: true
+        )
+    ]
+
+    static let seededPosts: [DashboardContentPost] = [
+        DashboardContentPost(
+            id: "market-analytics-recruiting",
+            kind: .marketUpdate,
+            title: "Data-heavy roles are rewarding proof-of-work earlier in the recruiting cycle",
+            summary: "Students leaning toward analytics, information systems, or product-adjacent paths are seeing stronger traction when they can show one applied project before internship recruiting peaks.",
+            sourceLabel: "Pathivon Signals",
+            timestampLabel: "Updated this week",
+            topicLabel: "Job Market",
+            tags: ["job-market", "internships", "technology", "business"],
+            creatorID: "pathivon-desk"
+        ),
+        DashboardContentPost(
+            id: "market-engineering-projects",
+            kind: .marketUpdate,
+            title: "Employers are still using technical projects as a screen for engineering-adjacent applicants",
+            summary: "For students comparing engineering, computer science, or technical secondary paths, one visible project still matters more than adding another vague bullet to a resume.",
+            sourceLabel: "Pathivon Signals",
+            timestampLabel: "Updated 2 days ago",
+            topicLabel: "Engineering",
+            tags: ["engineering", "technology", "internships", "job-market"],
+            creatorID: "pathivon-desk"
+        ),
+        DashboardContentPost(
+            id: "market-health-credentials",
+            kind: .marketUpdate,
+            title: "Healthcare employers keep favoring students who can pair a major with a narrower credential",
+            summary: "Students in health-adjacent programs are seeing better signal when their path includes a clear secondary credential, certification, or specialized track instead of a generic broad plan.",
+            sourceLabel: "Pathivon Signals",
+            timestampLabel: "Updated this week",
+            topicLabel: "Healthcare",
+            tags: ["healthcare", "secondary-path", "job-market", "planning"],
+            creatorID: "pathivon-desk"
+        ),
+        DashboardContentPost(
+            id: "market-grad-story",
+            kind: .marketUpdate,
+            title: "Graduate applications are getting easier to differentiate when students can tell a coherent path story",
+            summary: "Students planning for graduate or professional school are standing out when their coursework, projects, and secondary paths all point toward one clear narrative rather than scattered ambition.",
+            sourceLabel: "Pathivon Signals",
+            timestampLabel: "Updated 3 days ago",
+            topicLabel: "Graduate School",
+            tags: ["graduate-school", "planning", "exploration"],
+            creatorID: "pathivon-desk"
+        ),
+        DashboardContentPost(
+            id: "market-time-to-degree",
+            kind: .marketUpdate,
+            title: "Time-to-degree pressure is making controlled switches more valuable than broad resets",
+            summary: "When students switch, the strongest moves usually preserve momentum: one prerequisite term, one proof asset, and one recruiting lane that still stays open.",
+            sourceLabel: "Pathivon Signals",
+            timestampLabel: "Updated yesterday",
+            topicLabel: "Planning",
+            tags: ["planning", "switching", "time-to-degree", "job-market"],
+            creatorID: "pathivon-desk"
+        ),
+        DashboardContentPost(
+            id: "voice-switch-proof-plan",
+            kind: .educatorNote,
+            title: "Build a proof plan before you switch, not after",
+            summary: "Jordan Brooks breaks down how students can compare a current path against an alternate without overcommitting: validate prerequisite drag, protect one recruiting lane, and create one tangible proof point early.",
+            sourceLabel: "Jordan Brooks",
+            timestampLabel: "New note",
+            topicLabel: "Planning",
+            tags: ["switching", "planning", "job-market"],
+            creatorID: "jordan-brooks"
+        ),
+        DashboardContentPost(
+            id: "voice-secondary-paths",
+            kind: .educatorNote,
+            title: "A second path only works when it actually changes your option set",
+            summary: "Maya Chen outlines when a minor, certificate, or second major meaningfully changes outcomes versus when it only adds workload without adding leverage.",
+            sourceLabel: "Maya Chen",
+            timestampLabel: "New note",
+            topicLabel: "Secondary Paths",
+            tags: ["secondary-path", "engineering", "business", "planning"],
+            creatorID: "maya-chen"
+        ),
+        DashboardContentPost(
+            id: "voice-relocation-filter",
+            kind: .educatorNote,
+            title: "Use location as a filter, not a guess",
+            summary: "Carmen Ruiz explains why students should separate home location, preferred location, and willingness to relocate before reading too much into opportunity headlines.",
+            sourceLabel: "Carmen Ruiz",
+            timestampLabel: "Shared today",
+            topicLabel: "Location",
+            tags: ["location", "planning", "exploration"],
+            creatorID: "carmen-ruiz"
+        ),
+        DashboardContentPost(
+            id: "voice-grad-readiness",
+            kind: .educatorNote,
+            title: "Graduate-school readiness is usually a sequencing problem",
+            summary: "Lena Patel maps out how students can use coursework, research, and smaller secondary credentials to create a more coherent graduate-school profile without losing momentum.",
+            sourceLabel: "Lena Patel",
+            timestampLabel: "Shared this week",
+            topicLabel: "Graduate School",
+            tags: ["graduate-school", "healthcare", "planning", "secondary-path"],
+            creatorID: "lena-patel"
+        ),
+        DashboardContentPost(
+            id: "brief-undecided-strength",
+            kind: .pathivonBrief,
+            title: "Uncertainty is still useful signal when it narrows what you should test next",
+            summary: "If you are undecided, the move is not to wait for certainty. It is to compare a small number of plausible paths, test one quickly, and remove weak options with evidence.",
+            sourceLabel: "Pathivon Desk",
+            timestampLabel: "Brief",
+            topicLabel: "Exploration",
+            tags: ["exploration", "planning"],
+            creatorID: "pathivon-desk"
+        ),
+        DashboardContentPost(
+            id: "brief-cost-efficiency",
+            kind: .pathivonBrief,
+            title: "Cost pressure changes which academic experiments are worth taking",
+            summary: "Students trying to reduce debt benefit more from controlled experiments, stackable progress, and lower-friction comparisons than from sweeping direction changes without a timing plan.",
+            sourceLabel: "Pathivon Desk",
+            timestampLabel: "Brief",
+            topicLabel: "Planning",
+            tags: ["cost", "planning", "time-to-degree"],
+            creatorID: "pathivon-desk"
+        ),
+        DashboardContentPost(
+            id: "brief-internship-window",
+            kind: .pathivonBrief,
+            title: "Internship timing matters more when your path is still moving",
+            summary: "If you are comparing multiple routes, protect the recruiting cycle by making one path legible to employers now, even if the broader long-term direction is still evolving.",
+            sourceLabel: "Pathivon Desk",
+            timestampLabel: "Brief",
+            topicLabel: "Internships",
+            tags: ["internships", "planning", "job-market", "exploration"],
+            creatorID: "pathivon-desk"
+        )
+    ]
+
+    static func marketUpdates(
+        for profile: StudentProfile,
+        scenario: PathScenario?,
+        posts: [DashboardContentPost]? = nil,
+        creators: [DashboardCreatorProfile]? = nil
+    ) -> [DashboardContentMatch] {
+        rankedMatches(
+            kind: .marketUpdate,
+            profile: profile,
+            scenario: scenario,
+            posts: posts,
+            creators: creators,
+            selectedTopic: nil,
+            searchText: "",
+            limit: 4
+        )
+    }
+
+    static func trustedVoices(
+        for profile: StudentProfile,
+        scenario: PathScenario?,
+        posts: [DashboardContentPost]? = nil,
+        creators: [DashboardCreatorProfile]? = nil
+    ) -> [DashboardContentMatch] {
+        rankedMatches(
+            kinds: [.educatorNote, .pathivonBrief],
+            profile: profile,
+            scenario: scenario,
+            posts: posts,
+            creators: creators,
+            selectedTopic: nil,
+            searchText: "",
+            limit: 4
+        )
+    }
+
+    static func featuredCreators(
+        for profile: StudentProfile,
+        scenario: PathScenario?,
+        creators: [DashboardCreatorProfile]? = nil
+    ) -> [DashboardCreatorProfile] {
+        let context = buildContext(profile: profile, scenario: scenario)
+        let creatorPool = creators ?? seededCreators
+
+        return creatorPool
+            .enumerated()
+            .sorted { lhs, rhs in
+                let leftScore = creatorScore(lhs.element, context: context)
+                let rightScore = creatorScore(rhs.element, context: context)
+                if leftScore == rightScore {
+                    return lhs.offset < rhs.offset
+                }
+                return leftScore > rightScore
+            }
+            .map(\.element)
+            .prefix(4)
+            .map { $0 }
+    }
+
+    static func topicLabels(for profile: StudentProfile, scenario: PathScenario?) -> [String] {
+        let context = buildContext(profile: profile, scenario: scenario)
+        var labels = ["For You"]
+
+        let orderedKeys = [
+            "job-market",
+            "planning",
+            "engineering",
+            "business",
+            "technology",
+            "healthcare",
+            "graduate-school",
+            "internships",
+            "secondary-path",
+            "exploration",
+            "location"
+        ]
+
+        for key in orderedKeys where context.tags.contains(key) {
+            let label = displayLabel(for: key)
+            if !labels.contains(label) {
+                labels.append(label)
+            }
+        }
+
+        for fallback in ["Job Market", "Engineering", "Business", "Graduate School", "Internships"] where !labels.contains(fallback) {
+            labels.append(fallback)
+        }
+
+        return Array(labels.prefix(7))
+    }
+
+    static func exploreFeed(
+        for profile: StudentProfile,
+        scenario: PathScenario?,
+        posts: [DashboardContentPost]? = nil,
+        creators: [DashboardCreatorProfile]? = nil,
+        selectedTopic: String?,
+        searchText: String
+    ) -> [DashboardContentMatch] {
+        rankedMatches(
+            kinds: [.marketUpdate, .educatorNote, .pathivonBrief],
+            profile: profile,
+            scenario: scenario,
+            posts: posts,
+            creators: creators,
+            selectedTopic: selectedTopic,
+            searchText: searchText,
+            limit: 12
+        )
+    }
+
+    private static func rankedMatches(
+        kind: DashboardFeedKind,
+        profile: StudentProfile,
+        scenario: PathScenario?,
+        posts: [DashboardContentPost]? = nil,
+        creators: [DashboardCreatorProfile]? = nil,
+        selectedTopic: String?,
+        searchText: String,
+        limit: Int
+    ) -> [DashboardContentMatch] {
+        rankedMatches(
+            kinds: [kind],
+            profile: profile,
+            scenario: scenario,
+            posts: posts,
+            creators: creators,
+            selectedTopic: selectedTopic,
+            searchText: searchText,
+            limit: limit
+        )
+    }
+
+    private static func rankedMatches(
+        kinds: [DashboardFeedKind],
+        profile: StudentProfile,
+        scenario: PathScenario?,
+        posts: [DashboardContentPost]? = nil,
+        creators: [DashboardCreatorProfile]? = nil,
+        selectedTopic: String?,
+        searchText: String,
+        limit: Int
+    ) -> [DashboardContentMatch] {
+        let context = buildContext(profile: profile, scenario: scenario)
+        let normalizedSearch = normalized(searchText)
+        let selectedTopicKey = topicKey(for: selectedTopic)
+        let postPool = posts ?? seededPosts
+        let creatorPool = creators ?? seededCreators
+        var ranked: [(index: Int, match: DashboardContentMatch)] = []
+
+        for (index, post) in postPool.enumerated() {
+            guard kinds.contains(post.kind) else {
+                continue
+            }
+
+            if let selectedTopicKey, !postMatchesSelectedTopic(post, selectedTopicKey: selectedTopicKey) {
+                continue
+            }
+
+            if !normalizedSearch.isEmpty && !postMatchesSearch(post, normalizedSearch: normalizedSearch, creators: creatorPool) {
+                continue
+            }
+
+            ranked.append((index: index, match: match(for: post, context: context, creators: creatorPool)))
+        }
+
+        return ranked
+            .sorted { lhs, rhs in
+                if lhs.match.relevanceScore == rhs.match.relevanceScore {
+                    return lhs.index < rhs.index
+                }
+                return lhs.match.relevanceScore > rhs.match.relevanceScore
+            }
+            .map { $0.match }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    private static func match(
+        for post: DashboardContentPost,
+        context: InterestContext,
+        creators: [DashboardCreatorProfile]
+    ) -> DashboardContentMatch {
+        let creator = post.creatorID != nil ? creator(for: post.creatorID ?? "", creators: creators) : nil
+        let matchingTags = Set(post.tags).intersection(context.tags)
+        var score = max(1, matchingTags.count * 10)
+
+        if post.kind == .marketUpdate && context.tags.contains("job-market") {
+            score += 6
+        }
+
+        if post.tags.contains("planning") {
+            score += 3
+        }
+
+        if let creator {
+            score += Set(creator.topicTags).intersection(context.tags).count * 3
+            if creator.isVerified {
+                score += 1
+            }
+        }
+
+        return DashboardContentMatch(
+            post: post,
+            creator: creator,
+            relevanceReason: reason(
+                for: post,
+                creator: creator,
+                matchingTags: matchingTags,
+                context: context
+            ),
+            relevanceScore: score
+        )
+    }
+
+    private static func buildContext(
+        profile: StudentProfile,
+        scenario: PathScenario?
+    ) -> InterestContext {
+        var tags: Set<String> = ["job-market", "planning"]
+
+        if let scenario {
+            tags.formUnion(inferredTags(from: scenario.primaryRecommendation.label))
+            if let backup = scenario.backupRecommendation {
+                tags.formUnion(inferredTags(from: backup.label))
+            }
+        }
+
+        tags.formUnion(inferredTags(from: profile.currentMajorValue))
+        tags.formUnion(inferredTags(from: profile.alternateMajor))
+        tags.formUnion(profile.additionalPaths.flatMap { inferredTags(from: $0) })
+        tags.formUnion(inferredTags(from: profile.primaryGoal))
+        tags.formUnion(inferredTags(from: profile.standing))
+
+        if let academicStartingPoint = profile.academicStartingPoint {
+            tags.formUnion(inferredTags(from: academicStartingPoint.rawValue))
+        }
+
+        if profile.isOpenToAnywhereInUS || !profile.preferredLocationState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            tags.insert("location")
+        }
+
+        if let graduationYear = Int(profile.graduationYear) {
+            let currentYear = Calendar.current.component(.year, from: .now)
+            if graduationYear <= currentYear + 1 {
+                tags.formUnion(["internships", "job-market", "time-to-degree"])
+            } else if graduationYear <= currentYear + 3 {
+                tags.insert("internships")
+            }
+        }
+
+        let anchorLabel: String
+        if let scenario {
+            anchorLabel = scenario.primaryRecommendation.label
+        } else if !profile.currentMajorValue.isEmpty {
+            anchorLabel = profile.currentMajorValue
+        } else if !profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            anchorLabel = profile.alternateMajor
+        } else if !profile.primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            anchorLabel = profile.primaryGoal
+        } else {
+            anchorLabel = "your path"
+        }
+
+        return InterestContext(
+            tags: tags,
+            anchorLabel: anchorLabel,
+            goal: profile.primaryGoal,
+            graduationYear: profile.graduationYear
+        )
+    }
+
+    private static func creatorScore(_ creator: DashboardCreatorProfile, context: InterestContext) -> Int {
+        var score = Set(creator.topicTags).intersection(context.tags).count * 8
+        if creator.isVerified {
+            score += 2
+        }
+        return score
+    }
+
+    private static func reason(
+        for post: DashboardContentPost,
+        creator: DashboardCreatorProfile?,
+        matchingTags: Set<String>,
+        context: InterestContext
+    ) -> String {
+        if matchingTags.contains("secondary-path") {
+            return "Relevant because you are weighing secondary-path options around \(context.anchorLabel)."
+        }
+
+        if matchingTags.contains("graduate-school") {
+            return "Relevant because graduate-school preparation is still part of your decision context."
+        }
+
+        if matchingTags.contains("switching") {
+            return "Relevant because your dashboard is still comparing path-switch tradeoffs."
+        }
+
+        if matchingTags.contains("internships") {
+            return "Relevant because internship timing can change how strong \(context.anchorLabel) looks right now."
+        }
+
+        if matchingTags.contains("job-market") {
+            return "Relevant because Pathivon is weighting market timing around \(context.anchorLabel)."
+        }
+
+        if matchingTags.contains("location") {
+            return "Relevant because location preferences can change what the strongest next move looks like."
+        }
+
+        if let creator {
+            return "Relevant because \(creator.displayName) covers areas close to your current path context."
+        }
+
+        return "Relevant because it overlaps with your current path and planning priorities."
+    }
+
+    private static func inferredTags(from text: String) -> Set<String> {
+        let lowered = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lowered.isEmpty else {
+            return []
+        }
+
+        var tags: Set<String> = []
+
+        if lowered.contains("engineer") ||
+            lowered.contains("computer") ||
+            lowered.contains("data") ||
+            lowered.contains("technology") ||
+            lowered.contains("informatics") ||
+            lowered.contains("cyber") {
+            tags.formUnion(["engineering", "technology"])
+        }
+
+        if lowered.contains("business") ||
+            lowered.contains("economics") ||
+            lowered.contains("finance") ||
+            lowered.contains("marketing") ||
+            lowered.contains("accounting") ||
+            lowered.contains("management") ||
+            lowered.contains("analytics") {
+            tags.insert("business")
+        }
+
+        if lowered.contains("health") ||
+            lowered.contains("nursing") ||
+            lowered.contains("medicine") ||
+            lowered.contains("biology") ||
+            lowered.contains("biomedical") ||
+            lowered.contains("pharmacy") {
+            tags.insert("healthcare")
+        }
+
+        if lowered.contains("graduate") ||
+            lowered.contains("professional school") ||
+            lowered.contains("prepare for graduate school") {
+            tags.insert("graduate-school")
+        }
+
+        if lowered.contains("certificate") ||
+            lowered.contains("minor") ||
+            lowered.contains("second path") ||
+            lowered.contains("secondary path") ||
+            lowered.contains("concentration") {
+            tags.insert("secondary-path")
+        }
+
+        if lowered.contains("switch") || lowered.contains("changing majors") {
+            tags.insert("switching")
+        }
+
+        if lowered.contains("undecided") {
+            tags.insert("exploration")
+        }
+
+        if lowered.contains("salary") ||
+            lowered.contains("earnings") ||
+            lowered.contains("workforce quickly") ||
+            lowered.contains("job stability") {
+            tags.insert("job-market")
+        }
+
+        if lowered.contains("intern") ||
+            lowered.contains("recruit") ||
+            lowered.contains("workforce quickly") {
+            tags.insert("internships")
+        }
+
+        if lowered.contains("graduate on time") ||
+            lowered.contains("extended-degree") ||
+            lowered.contains("transfer") {
+            tags.formUnion(["planning", "time-to-degree"])
+        }
+
+        if lowered.contains("debt") || lowered.contains("cost") {
+            tags.formUnion(["cost", "planning"])
+        }
+
+        if lowered.contains("flexible") || lowered.contains("best-fit path") {
+            tags.formUnion(["exploration", "planning"])
+        }
+
+        if lowered.contains("relocate") || lowered.contains("state") || lowered.contains("city") {
+            tags.insert("location")
+        }
+
+        return tags
+    }
+
+    private static func topicKey(for selectedTopic: String?) -> String? {
+        guard let selectedTopic else {
+            return nil
+        }
+
+        let trimmed = selectedTopic.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.caseInsensitiveCompare("For You") != .orderedSame else {
+            return nil
+        }
+
+        let normalizedTopic = normalized(trimmed)
+        return displayLabelLookup.first(where: { normalized($0.value) == normalizedTopic })?.key
+    }
+
+    private static func postMatchesSelectedTopic(
+        _ post: DashboardContentPost,
+        selectedTopicKey: String
+    ) -> Bool {
+        post.tags.contains(selectedTopicKey) || normalized(post.topicLabel) == normalized(displayLabel(for: selectedTopicKey))
+    }
+
+    private static func postMatchesSearch(
+        _ post: DashboardContentPost,
+        normalizedSearch: String,
+        creators: [DashboardCreatorProfile]
+    ) -> Bool {
+        let fields = [
+            post.title,
+            post.summary,
+            post.sourceLabel,
+            post.topicLabel,
+            creator(for: post.creatorID ?? "", creators: creators)?.displayName ?? "",
+            creator(for: post.creatorID ?? "", creators: creators)?.organization ?? ""
+        ]
+
+        return fields.contains { normalized($0).contains(normalizedSearch) }
+    }
+
+    private static func creator(for id: String, creators: [DashboardCreatorProfile]) -> DashboardCreatorProfile? {
+        creators.first(where: { $0.id == id })
+    }
+
+    private static func displayLabel(for topicKey: String) -> String {
+        displayLabelLookup[topicKey] ?? topicKey.capitalized
+    }
+
+    private static func normalized(_ value: String) -> String {
+        value
+            .lowercased()
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .replacingOccurrences(of: "[^a-z0-9]+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static let displayLabelLookup: [String: String] = [
+        "job-market": "Job Market",
+        "planning": "Planning",
+        "engineering": "Engineering",
+        "business": "Business",
+        "technology": "Tech",
+        "healthcare": "Healthcare",
+        "graduate-school": "Graduate School",
+        "internships": "Internships",
+        "secondary-path": "Secondary Paths",
+        "exploration": "Exploration",
+        "location": "Location",
+        "time-to-degree": "Timing",
+        "cost": "Cost"
     ]
 }

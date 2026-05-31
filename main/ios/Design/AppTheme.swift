@@ -1,6 +1,21 @@
 import SwiftUI
+import UIKit
 
 enum AppPalette {
+    static let homeHeroNavy = Color(
+        red: 13.0 / 255.0,
+        green: 31.0 / 255.0,
+        blue: 61.0 / 255.0
+    )
+    static let pageBackground = Color(
+        light: UIColor.white,
+        dark: UIColor(red: 13.0 / 255.0, green: 31.0 / 255.0, blue: 61.0 / 255.0, alpha: 1)
+    )
+    static let authHeroNavy = Color(
+        red: 13.0 / 255.0,
+        green: 31.0 / 255.0,
+        blue: 61.0 / 255.0
+    )
     static let ink = Color(
         light: UIColor(red: 7.0 / 255.0, green: 17.0 / 255.0, blue: 31.0 / 255.0, alpha: 1),
         dark: UIColor(red: 240.0 / 255.0, green: 244.0 / 255.0, blue: 250.0 / 255.0, alpha: 1)
@@ -29,6 +44,10 @@ enum AppPalette {
         light: UIColor.white.withAlphaComponent(0.96),
         dark: UIColor(red: 26.0 / 255.0, green: 33.0 / 255.0, blue: 48.0 / 255.0, alpha: 0.98)
     )
+    static let surfaceSolid = Color(
+        light: UIColor.white,
+        dark: UIColor(red: 26.0 / 255.0, green: 33.0 / 255.0, blue: 48.0 / 255.0, alpha: 1)
+    )
     static let line = Color(
         light: UIColor.black.withAlphaComponent(0.08),
         dark: UIColor.white.withAlphaComponent(0.1)
@@ -36,6 +55,10 @@ enum AppPalette {
     static let shadow = Color(
         light: UIColor.black.withAlphaComponent(0.06),
         dark: UIColor.black.withAlphaComponent(0.24)
+    )
+    static let success = Color(
+        light: UIColor(red: 29.0 / 255.0, green: 122.0 / 255.0, blue: 87.0 / 255.0, alpha: 1),
+        dark: UIColor(red: 112.0 / 255.0, green: 211.0 / 255.0, blue: 172.0 / 255.0, alpha: 1)
     )
 }
 
@@ -54,8 +77,18 @@ enum AppTypography {
     }
 }
 
+enum AppChromeLayout {
+    static let safetyTopBarHeight: CGFloat = 60
+    static let topBarHeight: CGFloat = 52
+    static let collapsedTopBarHeight: CGFloat = 10
+}
+
+enum RootChromeScrollDirection {
+    case up
+    case down
+}
+
 struct AppSurface<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
     private let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -63,44 +96,21 @@ struct AppSurface<Content: View>: View {
     }
 
     var body: some View {
-        content
-            .padding(18)
-            .background(AppPalette.surface)
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(AppPalette.line, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .shadow(color: AppPalette.shadow, radius: colorScheme == .dark ? 14 : 22, x: 0, y: 12)
+        VStack(spacing: 0) {
+            content
+                .padding(.vertical, 14)
+
+            Rectangle()
+                .fill(AppPalette.line)
+                .frame(height: 1)
+        }
     }
 }
 
 struct AppBackdrop: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: colorScheme == .dark
-                    ? [Color(red: 9.0 / 255.0, green: 13.0 / 255.0, blue: 22.0 / 255.0), Color(red: 18.0 / 255.0, green: 25.0 / 255.0, blue: 38.0 / 255.0)]
-                    : [AppPalette.paper, .white],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            Circle()
-                .fill(AppPalette.navy.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                .frame(width: 320, height: 320)
-                .blur(radius: 20)
-                .offset(x: 150, y: -220)
-
-            Circle()
-                .fill(AppPalette.mist.opacity(colorScheme == .dark ? 0.42 : 0.8))
-                .frame(width: 280, height: 280)
-                .blur(radius: 18)
-                .offset(x: -160, y: -80)
-        }
-        .ignoresSafeArea()
+        AppPalette.pageBackground
+            .ignoresSafeArea()
     }
 }
 
@@ -118,6 +128,52 @@ extension View {
 
     func appFieldStyle() -> some View {
         modifier(AppFieldStyle())
+    }
+
+    func enablesInteractivePopGesture() -> some View {
+        background(InteractivePopGestureEnabler())
+    }
+
+    func directoryBackButton(color: Color = AppPalette.ink, action: @escaping () -> Void) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            HStack(spacing: 0) {
+                AppBackButton(color: color, action: action)
+                    .padding(.leading, 14)
+                Spacer()
+            }
+            .frame(height: AppChromeLayout.topBarHeight)
+            .background(AppPalette.pageBackground)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(AppPalette.line.opacity(0.5))
+                    .frame(height: 1)
+            }
+        }
+    }
+
+    func rootChromeVisibilityDrag(
+        lastDirection: Binding<RootChromeScrollDirection?>,
+        onVisibilityChange: @escaping (Bool) -> Void
+    ) -> some View {
+        simultaneousGesture(
+            DragGesture(minimumDistance: 6, coordinateSpace: .local)
+                .onChanged { value in
+                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
+
+                    if value.translation.height < -6 {
+                        guard lastDirection.wrappedValue != .down else { return }
+                        lastDirection.wrappedValue = .down
+                        onVisibilityChange(false)
+                    } else if value.translation.height > 6 {
+                        guard lastDirection.wrappedValue != .up else { return }
+                        lastDirection.wrappedValue = .up
+                        onVisibilityChange(true)
+                    }
+                }
+                .onEnded { _ in
+                    lastDirection.wrappedValue = nil
+                }
+        )
     }
 }
 
@@ -159,10 +215,26 @@ struct MetricPill: View {
                 .font(AppTypography.bodyStrong)
                 .foregroundStyle(AppPalette.ink)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(AppPalette.surfaceRaised)
-        .clipShape(Capsule())
+        .padding(.trailing, 16)
+    }
+}
+
+struct ScoreBar: View {
+    let value: Int
+    let accent: Color
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Rectangle()
+                    .fill(AppPalette.line)
+
+                Rectangle()
+                    .fill(accent)
+                    .frame(width: max(10, geometry.size.width * CGFloat(min(max(value, 0), 100)) / 100.0))
+            }
+        }
+        .frame(height: 6)
     }
 }
 
@@ -189,13 +261,59 @@ private extension Color {
     }
 }
 
+enum AppLogoStyle {
+    case adaptive
+    case authHero
+}
+
 struct AppLogoMark: View {
+    var style: AppLogoStyle = .adaptive
+
     var body: some View {
-        Image("BrandLogo")
+        Image(style == .authHero ? "AuthHeroLogo" : "BrandLogo")
             .resizable()
             .interpolation(.high)
             .antialiased(true)
             .aspectRatio(contentMode: .fit)
         .accessibilityLabel("App logo")
+    }
+}
+
+struct AppBackButton: View {
+    let color: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct InteractivePopGestureEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> InteractivePopGestureController {
+        InteractivePopGestureController()
+    }
+
+    func updateUIViewController(_ uiViewController: InteractivePopGestureController, context: Context) {
+        uiViewController.enableInteractivePopIfNeeded()
+    }
+}
+
+private final class InteractivePopGestureController: UIViewController {
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        enableInteractivePopIfNeeded()
+    }
+
+    func enableInteractivePopIfNeeded() {
+        guard let navigationController else { return }
+        navigationController.interactivePopGestureRecognizer?.isEnabled = true
+        navigationController.interactivePopGestureRecognizer?.delegate = nil
     }
 }

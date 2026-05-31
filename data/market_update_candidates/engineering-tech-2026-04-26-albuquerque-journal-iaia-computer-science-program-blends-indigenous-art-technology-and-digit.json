@@ -1,0 +1,34 @@
+{
+  "slug": "engineering-tech-2026-04-26-albuquerque-journal-iaia-computer-science-program-blends-indigenous-art-technology-and-digit",
+  "update_type": "news",
+  "ingestion_source": "api",
+  "source_name": "Albuquerque Journal",
+  "source_url": "https://www.abqjournal.com/lifestyles/iaias-new-computer-science-program-fuses-art-technology-and-indigenous-ethics/3028658",
+  "title": "IAIA computer science program blends Indigenous art, technology and digital media in New Mexico",
+  "summary": "The Institute of American Indian Arts in New Mexico is redefining computer science by integrating Indigenous values with digital media, interactive art and emerging technology, offering students a unique, culturally grounded approach to coding and creative tools.",
+  "pathivon_takeaway": "The Institute of American Indian Arts in New Mexico is redefining computer science by integrating Indigenous values with digital media, interactive art and emerging technology, offering students a unique, culturally grounded approach to coding and creative tools.",
+  "published_at": "2026-04-26T15:10:00Z",
+  "is_featured": false,
+  "is_active": true,
+  "review_status": "rejected",
+  "import_metadata": {
+    "provider": "gnews",
+    "query": "(engineering OR technology OR computer science) AND (internships OR hiring OR students)",
+    "query_slug_prefix": "engineering-tech",
+    "image": "https://image.abqjournal.com/3028704.jpg?imageId=3028704&x=0&y=51.53&cropw=100&croph=35.83&panox=0&panoy=51.53&panow=100&panoh=35.83&width=1200&height=683"
+  },
+  "tags": [
+    {
+      "tag_type": "topic",
+      "tag_value": "engineering"
+    },
+    {
+      "tag_type": "topic",
+      "tag_value": "technology"
+    },
+    {
+      "tag_type": "topic",
+      "tag_value": "job-market"
+    }
+  ]
+}
