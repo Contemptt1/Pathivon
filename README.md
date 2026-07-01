@@ -16,7 +16,7 @@ Greenfield scaffold for the student path analytics MVP described in `/Users/luke
 - Version 1 is a decision-support product, not a predictor.
 - Authentication, onboarding, and core comparison flows are first; deep school-specific degree logic comes later.
 - The web shell is ready to install and run after dependency install.
-- The iOS shell is now generated as `main/ios/Pathivon.xcodeproj` and has been built successfully for the iOS Simulator SDK.
+- The iOS app project is `main/ios/main.xcodeproj` (scheme `main`, bundle `com.projectgrad.main`). The legacy XcodeGen-generated `Pathivon.xcodeproj` was removed 2026-07-01 — internals stay named `main`; "Pathivon" is the public brand only.
 
 ## Web run steps
 

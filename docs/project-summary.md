@@ -1,5 +1,7 @@
 # Project Summary
 
+> **2026-07-01 note:** This is the historical Codex handoff dossier. The current canonical instructions live in the repo root `CLAUDE.md` and the vault's `build-status.md`. Where this document disagrees with them (notably: the active Xcode project is `main.xcodeproj`, scheme `main` — `Pathivon.xcodeproj` and `project.yml` were removed 2026-07-01), trust `CLAUDE.md`.
+
 This document is the canonical AI-to-AI handoff brief for `/Users/lukelemay/Documents/ProjectGrad`.
 
 It is intended to save future assistants from re-discovering project context by
@@ -88,7 +90,7 @@ The product is supposed to answer:
 - what to do next semester
 
 The branded product name is now `Pathivon`, reflected in
-[README.md](../README.md) and [main/ios/project.yml](../main/ios/project.yml).
+[README.md](../README.md). (project.yml removed 2026-07-01.)
 
 ### 3.2 What is actually implemented
 
@@ -693,11 +695,11 @@ Risk:
 
 The repo contains:
 
-- [Pathivon.xcodeproj](../main/ios/Pathivon.xcodeproj)
-- [main.xcodeproj](../main/ios/main.xcodeproj)
+- [main.xcodeproj](../main/ios/main.xcodeproj) — the only project since 2026-07-01
 
-The active project is clearly `Pathivon.xcodeproj` per
-[main/ios/README.md](../main/ios/README.md) and [project.yml](../main/ios/project.yml).
+The active project is `main.xcodeproj` (scheme `main`). The legacy
+`Pathivon.xcodeproj` and its XcodeGen spec `project.yml` were removed 2026-07-01
+(recoverable from git history).
 
 Risk:
 
@@ -798,7 +800,7 @@ python3 /Users/lukelemay/Documents/ProjectGrad/tools/validate_secondary_paths.py
 Open the active iOS project:
 
 ```bash
-open /Users/lukelemay/Documents/ProjectGrad/main/ios/Pathivon.xcodeproj
+open /Users/lukelemay/Documents/ProjectGrad/main/ios/main.xcodeproj
 ```
 
 ## 14. Handoff Guidance for the Next Assistant
