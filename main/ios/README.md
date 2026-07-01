@@ -1,20 +1,25 @@
-# Pathivon iOS shell
+# Pathivon iOS app (internal name: `main`)
 
-This folder contains the generated Xcode project and SwiftUI source files for the iOS MVP shell.
+SwiftUI iOS app. The Xcode project is **`main.xcodeproj`** (target/scheme `main`, bundle `com.projectgrad.main`). Internals are never renamed to "Pathivon" — that is the public brand only.
 
-What is ready:
+Open and run:
 
-- `Pathivon.xcodeproj`
-- App session model
-- Login gate
-- Four-step onboarding
-- Tab structure for Home, Compare, Plan, and Profile
-- Shared design tokens and reusable surface styling
-- Simulator build verification through `xcodebuild`
+```
+open /Users/lukelemay/Documents/ProjectGrad/main/ios/main.xcodeproj
+```
 
-What is not included yet:
+Build verification (what "done" means for any code change):
 
-- Interactive simulator verification
-- Production data, auth, and persistence wiring
+```
+xcodebuild -project main.xcodeproj -scheme main \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath ../../.derived CODE_SIGNING_ALLOWED=NO build
+```
 
-Open `/Users/lukelemay/Documents/ProjectGrad/main/ios/Pathivon.xcodeproj` in Xcode to run the app.
+DEBUG-only screenshot/verification helpers (never shipped; see repo `CLAUDE.md`):
+- `-PathivonDebugAutoLogin` — mock authenticated student session
+- `-PathivonDebugInitialTab explore|simulator|dm|profile` — open a specific tab
+
+Structure: `App/` (session, engine, services, shell) · `Design/` (`AppTheme` legacy tokens + `PathivonDesignSystem` premium system) · `Features/` (Authentication, Onboarding, Home, Explore, Compare, Plan, Profile, Creator).
+
+History note: the legacy XcodeGen project (`Pathivon.xcodeproj` + `project.yml`) was removed 2026-07-01; recover from git history if ever needed.
