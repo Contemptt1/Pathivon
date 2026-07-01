@@ -5,3 +5,11 @@ dist
 build
 coverage
 
+# Local secrets — never commit
+.env.local
+.env*.local
+
+
+# Xcode local build artifacts
+.derived/
+*.xcuserstate

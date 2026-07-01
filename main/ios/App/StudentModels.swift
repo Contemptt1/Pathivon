@@ -345,6 +345,38 @@ struct StudentProfile: Codable, Equatable {
         return values.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
+    #if DEBUG
+    // Fully onboarded profile used only by the -PathivonDebugAutoLogin simulator path.
+    static let debugAutoLoginStudent = StudentProfile(
+        username: "averydebug",
+        preferredName: "Avery",
+        avatarImageData: nil,
+        firstName: "Avery",
+        lastName: "Lindqvist-Marchetti",
+        middleInitial: "K",
+        dateOfBirth: Calendar.current.date(from: DateComponents(year: 2005, month: 3, day: 14)),
+        schoolEmail: "avery-debug@uiowa.edu",
+        homeCity: "Cedar Rapids",
+        homeState: "Iowa",
+        school: "University of Iowa",
+        verifiedSchoolName: "University of Iowa",
+        isSchoolVerified: true,
+        standing: "Sophomore",
+        academicStartingPoint: .switchingMajor,
+        currentMajor: "Finance",
+        alternateMajor: "Computer Science",
+        alternatePathType: .major,
+        additionalPaths: [],
+        additionalPathTypes: [],
+        graduationYear: "2028",
+        primaryGoal: "Find the best-fit path",
+        preferredLocationState: "Illinois",
+        preferredLocationCity: "Chicago",
+        willingToRelocate: .maybe,
+        costSensitivity: .medium
+    )
+    #endif
+
     static let sample = StudentProfile(
         username: "",
         preferredName: "",
@@ -1184,6 +1216,103 @@ enum DashboardFeedKind: String, Hashable {
     }
 }
 
+enum ContentInteractionType: String, Codable, CaseIterable {
+    case like
+    case dislike
+    case save
+    case block
+    case open
+
+    var weight: Double {
+        switch self {
+        case .like:
+            return 7
+        case .dislike:
+            return -8
+        case .save:
+            return 8
+        case .block:
+            return -100
+        case .open:
+            return 2.5
+        }
+    }
+}
+
+enum FeedContentType: String, Codable {
+    case marketUpdate = "market_update"
+    case creatorPost = "creator_post"
+}
+
+enum FeedContentFormat: String, Codable, CaseIterable {
+    case post
+    case article
+
+    var title: String {
+        switch self {
+        case .post:
+            return "Post"
+        case .article:
+            return "Article"
+        }
+    }
+}
+
+enum FeedMediaType: String, Codable, CaseIterable {
+    case image
+    case gif
+    case video
+
+    var title: String {
+        rawValue.uppercased()
+    }
+}
+
+struct FeedMediaAttachment: Identifiable, Hashable, Codable {
+    let id: String
+    let mediaType: FeedMediaType
+    let url: String
+    let thumbnailURL: String?
+    let width: Int?
+    let height: Int?
+    let durationSeconds: Double?
+
+    init(
+        id: String = UUID().uuidString,
+        mediaType: FeedMediaType,
+        url: String,
+        thumbnailURL: String? = nil,
+        width: Int? = nil,
+        height: Int? = nil,
+        durationSeconds: Double? = nil
+    ) {
+        self.id = id
+        self.mediaType = mediaType
+        self.url = url
+        self.thumbnailURL = thumbnailURL
+        self.width = width
+        self.height = height
+        self.durationSeconds = durationSeconds
+    }
+}
+
+struct FeedPageResult {
+    let creators: [DashboardCreatorProfile]
+    let posts: [DashboardContentPost]
+    let hasMore: Bool
+}
+
+struct UserContentInteraction: Identifiable, Hashable {
+    let id: UUID
+    let authUserID: String?
+    let contentID: String
+    let contentType: FeedContentType
+    let creatorID: String?
+    let interactionType: ContentInteractionType
+    let tags: [String]
+    let recordedAt: Date?
+}
+
 struct DashboardCreatorProfile: Identifiable, Hashable {
     let id: String
     let authUserID: String?
@@ -1201,11 +1330,75 @@ struct DashboardContentPost: Identifiable, Hashable {
     let kind: DashboardFeedKind
     let title: String
     let summary: String
+    let body: String
     let sourceLabel: String
     let timestampLabel: String
     let topicLabel: String
     let tags: [String]
+    let hashtags: [String]
     let creatorID: String?
+    let publishedAt: Date?
+    let contentFormat: FeedContentFormat
+    let mediaAttachments: [FeedMediaAttachment]
+    let sourceURL: String?
+    let creatorPostType: CreatorPostType?
+
+    var contentType: FeedContentType {
+        switch kind {
+        case .marketUpdate:
+            return .marketUpdate
+        case .educatorNote, .pathivonBrief:
+            return .creatorPost
+        }
+    }
+
+    var headline: String {
+        title
+    }
+
+    var hasMedia: Bool {
+        !mediaAttachments.isEmpty
+    }
+
+    var isArticle: Bool {
+        contentFormat == .article
+    }
+
+    init(
+        id: String,
+        kind: DashboardFeedKind,
+        title: String,
+        summary: String,
+        body: String? = nil,
+        sourceLabel: String,
+        timestampLabel: String,
+        topicLabel: String,
+        tags: [String],
+        hashtags: [String]? = nil,
+        creatorID: String?,
+        publishedAt: Date?,
+        contentFormat: FeedContentFormat = .post,
+        mediaAttachments: [FeedMediaAttachment] = [],
+        sourceURL: String? = nil,
+        creatorPostType: CreatorPostType? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.summary = summary
+        self.body = body ?? summary
+        self.sourceLabel = sourceLabel
+        self.timestampLabel = timestampLabel
+        self.topicLabel = topicLabel
+        self.tags = tags
+        self.hashtags = hashtags ?? tags
+        self.creatorID = creatorID
+        self.publishedAt = publishedAt
+        self.contentFormat = contentFormat
+        self.mediaAttachments = mediaAttachments
+        self.sourceURL = sourceURL
+        self.creatorPostType = creatorPostType
+    }
 }
 
 struct DashboardContentMatch: Identifiable, Hashable {
@@ -1291,11 +1484,21 @@ enum DashboardContentStudio {
             kind: .marketUpdate,
             title: "Data-heavy roles are rewarding proof-of-work earlier in the recruiting cycle",
             summary: "Students leaning toward analytics, information systems, or product-adjacent paths are seeing stronger traction when they can show one applied project before internship recruiting peaks.",
+            body: "Students leaning toward analytics, information systems, or product-adjacent paths are seeing stronger traction when they can show one applied project before internship recruiting peaks. Employers are filtering earlier for visible execution, not just coursework.",
             sourceLabel: "Pathivon Signals",
             timestampLabel: "Updated this week",
             topicLabel: "Job Market",
             tags: ["job-market", "internships", "technology", "business"],
-            creatorID: "pathivon-desk"
+            creatorID: "pathivon-desk",
+            publishedAt: Calendar.current.date(byAdding: .day, value: -2, to: .now),
+            contentFormat: .article,
+            mediaAttachments: [
+                FeedMediaAttachment(
+                    mediaType: .image,
+                    url: "https://picsum.photos/seed/pathivon-market-analytics/900/640"
+                )
+            ],
+            sourceURL: "https://pathivon.example/market-analytics-recruiting"
         ),
         DashboardContentPost(
             id: "market-engineering-projects",
@@ -1306,7 +1509,8 @@ enum DashboardContentStudio {
             timestampLabel: "Updated 2 days ago",
             topicLabel: "Engineering",
             tags: ["engineering", "technology", "internships", "job-market"],
-            creatorID: "pathivon-desk"
+            creatorID: "pathivon-desk",
+            publishedAt: Calendar.current.date(byAdding: .day, value: -2, to: .now)
         ),
         DashboardContentPost(
             id: "market-health-credentials",
@@ -1317,7 +1521,8 @@ enum DashboardContentStudio {
             timestampLabel: "Updated this week",
             topicLabel: "Healthcare",
             tags: ["healthcare", "secondary-path", "job-market", "planning"],
-            creatorID: "pathivon-desk"
+            creatorID: "pathivon-desk",
+            publishedAt: Calendar.current.date(byAdding: .day, value: -3, to: .now)
         ),
         DashboardContentPost(
             id: "market-grad-story",
@@ -1328,7 +1533,8 @@ enum DashboardContentStudio {
             timestampLabel: "Updated 3 days ago",
             topicLabel: "Graduate School",
             tags: ["graduate-school", "planning", "exploration"],
-            creatorID: "pathivon-desk"
+            creatorID: "pathivon-desk",
+            publishedAt: Calendar.current.date(byAdding: .day, value: -4, to: .now)
         ),
         DashboardContentPost(
             id: "market-time-to-degree",
@@ -1339,18 +1545,29 @@ enum DashboardContentStudio {
             timestampLabel: "Updated yesterday",
             topicLabel: "Planning",
             tags: ["planning", "switching", "time-to-degree", "job-market"],
-            creatorID: "pathivon-desk"
+            creatorID: "pathivon-desk",
+            publishedAt: Calendar.current.date(byAdding: .day, value: -1, to: .now)
         ),
         DashboardContentPost(
             id: "voice-switch-proof-plan",
             kind: .educatorNote,
             title: "Build a proof plan before you switch, not after",
             summary: "Jordan Brooks breaks down how students can compare a current path against an alternate without overcommitting: validate prerequisite drag, protect one recruiting lane, and create one tangible proof point early.",
+            body: "Jordan Brooks breaks down how students can compare a current path against an alternate without overcommitting: validate prerequisite drag, protect one recruiting lane, and create one tangible proof point early. A switch without evidence usually creates more uncertainty, not less.",
             sourceLabel: "Jordan Brooks",
             timestampLabel: "New note",
             topicLabel: "Planning",
             tags: ["switching", "planning", "job-market"],
-            creatorID: "jordan-brooks"
+            creatorID: "jordan-brooks",
+            publishedAt: Calendar.current.date(byAdding: .hour, value: -18, to: .now),
+            contentFormat: .post,
+            mediaAttachments: [
+                FeedMediaAttachment(
+                    mediaType: .image,
+                    url: "https://picsum.photos/seed/pathivon-switch-plan/900/640"
+                )
+            ],
+            creatorPostType: .insight
         ),
         DashboardContentPost(
             id: "voice-secondary-paths",
@@ -1361,7 +1578,8 @@ enum DashboardContentStudio {
             timestampLabel: "New note",
             topicLabel: "Secondary Paths",
             tags: ["secondary-path", "engineering", "business", "planning"],
-            creatorID: "maya-chen"
+            creatorID: "maya-chen",
+            publishedAt: Calendar.current.date(byAdding: .hour, value: -15, to: .now)
         ),
         DashboardContentPost(
             id: "voice-relocation-filter",
@@ -1372,7 +1590,8 @@ enum DashboardContentStudio {
             timestampLabel: "Shared today",
             topicLabel: "Location",
             tags: ["location", "planning", "exploration"],
-            creatorID: "carmen-ruiz"
+            creatorID: "carmen-ruiz",
+            publishedAt: Calendar.current.date(byAdding: .hour, value: -6, to: .now)
         ),
         DashboardContentPost(
             id: "voice-grad-readiness",
@@ -1383,7 +1602,8 @@ enum DashboardContentStudio {
             timestampLabel: "Shared this week",
             topicLabel: "Graduate School",
             tags: ["graduate-school", "healthcare", "planning", "secondary-path"],
-            creatorID: "lena-patel"
+            creatorID: "lena-patel",
+            publishedAt: Calendar.current.date(byAdding: .hour, value: -30, to: .now)
         ),
         DashboardContentPost(
             id: "brief-undecided-strength",
@@ -1394,7 +1614,8 @@ enum DashboardContentStudio {
             timestampLabel: "Brief",
             topicLabel: "Exploration",
             tags: ["exploration", "planning"],
-            creatorID: "pathivon-desk"
+            creatorID: "pathivon-desk",
+            publishedAt: Calendar.current.date(byAdding: .hour, value: -10, to: .now)
         ),
         DashboardContentPost(
             id: "brief-cost-efficiency",
@@ -1405,20 +1626,43 @@ enum DashboardContentStudio {
             timestampLabel: "Brief",
             topicLabel: "Planning",
             tags: ["cost", "planning", "time-to-degree"],
-            creatorID: "pathivon-desk"
+            creatorID: "pathivon-desk",
+            publishedAt: Calendar.current.date(byAdding: .hour, value: -22, to: .now)
         ),
         DashboardContentPost(
             id: "brief-internship-window",
             kind: .pathivonBrief,
             title: "Internship timing matters more when your path is still moving",
             summary: "If you are comparing multiple routes, protect the recruiting cycle by making one path legible to employers now, even if the broader long-term direction is still evolving.",
+            body: "If you are comparing multiple routes, protect the recruiting cycle by making one path legible to employers now, even if the broader long-term direction is still evolving. Students lose optionality when they wait too long to make one version of the story visible.",
             sourceLabel: "Pathivon Desk",
             timestampLabel: "Brief",
             topicLabel: "Internships",
             tags: ["internships", "planning", "job-market", "exploration"],
-            creatorID: "pathivon-desk"
+            creatorID: "pathivon-desk",
+            publishedAt: Calendar.current.date(byAdding: .hour, value: -3, to: .now),
+            contentFormat: .article,
+            mediaAttachments: [
+                FeedMediaAttachment(
+                    mediaType: .video,
+                    url: "https://pathivon.example/demo/internship-window.mp4",
+                    thumbnailURL: "https://picsum.photos/seed/pathivon-internship-window/900/640"
+                )
+            ],
+            creatorPostType: .guide
         )
     ]
+
+    static func inferredInterestTags(
+        for profile: StudentProfile,
+        scenario: PathScenario?
+    ) -> Set<String> {
+        buildContext(profile: profile, scenario: scenario).tags
+    }
+
+    static func topicDisplayLabel(for topicKey: String) -> String {
+        displayLabelLookup[topicKey] ?? topicKey.capitalized
+    }
 
     static func marketUpdates(
         for profile: StudentProfile,
@@ -1517,7 +1761,8 @@ enum DashboardContentStudio {
         posts: [DashboardContentPost]? = nil,
         creators: [DashboardCreatorProfile]? = nil,
         selectedTopic: String?,
-        searchText: String
+        searchText: String,
+        limit: Int? = 12
     ) -> [DashboardContentMatch] {
         rankedMatches(
             kinds: [.marketUpdate, .educatorNote, .pathivonBrief],
@@ -1527,7 +1772,7 @@ enum DashboardContentStudio {
             creators: creators,
             selectedTopic: selectedTopic,
             searchText: searchText,
-            limit: 12
+            limit: limit ?? Int.max
         )
     }
 
@@ -1586,7 +1831,7 @@ enum DashboardContentStudio {
             ranked.append((index: index, match: match(for: post, context: context, creators: creatorPool)))
         }
 
-        return ranked
+        let ordered = ranked
             .sorted { lhs, rhs in
                 if lhs.match.relevanceScore == rhs.match.relevanceScore {
                     return lhs.index < rhs.index
@@ -1594,8 +1839,8 @@ enum DashboardContentStudio {
                 return lhs.match.relevanceScore > rhs.match.relevanceScore
             }
             .map { $0.match }
-            .prefix(limit)
-            .map { $0 }
+
+        return Array(ordered.prefix(limit))
     }
 
     private static func match(

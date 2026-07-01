@@ -40,7 +40,7 @@ final class SupabaseProfileService: ProfileServicing {
             .execute()
 
         guard let profileRow = profileResponse.value.first else {
-            return nil
+            return try await fetchProfileFromLatestRecommendationRun(for: authUserID)
         }
 
         let alternativePathsResponse: PostgrestResponse<[AlternativePathRow]> = try await client
@@ -84,6 +84,28 @@ final class SupabaseProfileService: ProfileServicing {
                 costSensitivity: profileRow.costSensitivity
             ),
             isOnboarded: profileRow.isOnboarded
+        )
+    }
+
+    private func fetchProfileFromLatestRecommendationRun(for authUserID: UUID) async throws -> RemoteStudentProfile? {
+        let response: PostgrestResponse<[RecommendationRunSnapshotRow]> = try await client
+            .from("user_recommendation_runs")
+            .select("profile_snapshot,created_at")
+            .eq("auth_user_id", value: authUserID.uuidString)
+            .order("created_at", ascending: false)
+            .limit(1)
+            .execute()
+
+        guard let row = response.value.first,
+              let data = row.profileSnapshot.data(using: .utf8),
+              let profile = try? JSONDecoder().decode(StudentProfile.self, from: data)
+        else {
+            return nil
+        }
+
+        return RemoteStudentProfile(
+            profile: profile,
+            isOnboarded: profile.hasCompletedOnboarding
         )
     }
 
@@ -603,6 +625,16 @@ private struct RecommendationRunRecordRow: Decodable {
         case confidenceLabel = "confidence_label"
         case confidenceValue = "confidence_value"
         case scenarioPayload = "scenario_payload"
+        case createdAt = "created_at"
+    }
+}
+
+private struct RecommendationRunSnapshotRow: Decodable {
+    let profileSnapshot: String
+    let createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case profileSnapshot = "profile_snapshot"
         case createdAt = "created_at"
     }
 }

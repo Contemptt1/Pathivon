@@ -1,9 +1,20 @@
 import Combine
 import Foundation
+import OSLog
+import Security
 import Supabase
+
+private let authFlowLogger = Logger(subsystem: "com.projectgrad.pathivon", category: "AuthFlow")
 
 @MainActor
 final class AppSession: ObservableObject {
+    enum AuthRequestKind: Equatable {
+        case studentLogin
+        case studentSignUp
+        case nonStudentLogin
+        case nonStudentClaim
+    }
+
     enum MajorCoverageState {
         case idle
         case loading
@@ -31,12 +42,27 @@ final class AppSession: ObservableObject {
     private let officialProgramsService: OfficialProgramsServicing
     private let scenarioEngine = PathScenarioEngine()
     private let supabaseProjectHost: String?
+    private let supabaseAuthBaseURL: URL?
+    private let supabaseAnonKey: String?
     private var authenticatedUserID: UUID?
     private var defaultMajorOptions = OnboardingOptions.majors
     private var schoolSpecificMajorCache: [String: [String]] = [:]
     private var schoolSpecificPathCache: [String: [AcademicPathOption]] = [:]
     private var schoolSpecificMajorCoverageCache: [String: MajorCoverageState] = [:]
     private var lastPersistedRecommendationSignature: String?
+    private let dashboardFeedPageSize = 18
+    private let deviceIdentityStore = DeviceGuestIdentityStore()
+    private var oldestLoadedDashboardPostDate: Date?
+    private var newestLoadedDashboardPostDate: Date?
+    private var activeAuthTask: Task<Void, Never>?
+    private var activeAuthTimeoutTimer: Timer?
+    private var activeStudentLoginTask: URLSessionDataTask?
+    private var activeStudentLoginURLSession: URLSession?
+    private var activeStudentLoginAttemptID: UUID?
+    private var activeStudentLoginWatchdogTimer: Timer?
+    private let debugSessionID = String(UUID().uuidString.prefix(8))
+    private let authDebugBuildMarker = "AUTH-SIMPLE-0602-1"
+    private var authDebugStartUptime: TimeInterval?
 
     @Published var isAuthenticated = false
     @Published var isOnboarded = false
@@ -54,12 +80,24 @@ final class AppSession: ObservableObject {
     @Published var selectedRecommendationRunID: UUID?
     @Published var isPersistingProfile = false
     @Published var isResolvingRoute = false
+    @Published var isBootstrappingSession = true
+    @Published var activeAuthRequest: AuthRequestKind?
+    @Published var authDebugLastCheckpoint = "idle"
+    @Published var authDebugServiceCheckpoint = "idle"
+    @Published var authDebugResolvedScreen = "login"
     @Published var dashboardCreators: [DashboardCreatorProfile] = DashboardContentStudio.seededCreators
     @Published var dashboardPosts: [DashboardContentPost] = DashboardContentStudio.seededPosts
+    @Published var isLoadingDashboardFeed = false
+    @Published var isLoadingMoreDashboardFeed = false
+    @Published var isRefreshingDashboardFeed = false
+    @Published var hasLoadedDashboardFeed = false
+    @Published var canLoadMoreDashboardFeed = true
     @Published var followedCreatorIDs: Set<String> = []
     @Published var followedStudentIDs: Set<String> = []
     @Published var savedMarketUpdateIDs: Set<String> = []
     @Published var savedCreatorPostIDs: Set<String> = []
+    @Published var blockedCreatorIDs: Set<String> = []
+    @Published var blockedPostIDs: Set<String> = []
     @Published var creatorFollowerCounts: [String: Int] = [:]
     @Published var studentFollowerCounts: [String: Int] = [:]
     @Published var userFollowingCounts: [String: Int] = [:]
@@ -70,6 +108,7 @@ final class AppSession: ObservableObject {
     @Published var currentUserReactionsByPostID: [String: PostReactionType] = [:]
     @Published var repostCountsByPostID: [String: Int] = [:]
     @Published var currentUserRepostedPostIDs: Set<String> = []
+    @Published var contentInteractions: [UserContentInteraction] = []
     @Published var creatorApplication: CreatorApplicationSummary?
     @Published var adminStatus: AdminStatus?
     @Published var pendingCreatorPosts: [AdminPendingCreatorPost] = []
@@ -79,6 +118,7 @@ final class AppSession: ObservableObject {
     @Published var isSubmittingCreatorAccessRequest = false
     @Published var isSubmittingCreatorPost = false
     @Published var isPersistingCreatorProfile = false
+    @Published private(set) var guestDeviceID: UUID?
 
     var isCreatorSession: Bool {
         creatorApplication?.isVerifiedCreator == true
@@ -129,6 +169,40 @@ final class AppSession: ObservableObject {
     }
 
     private var liveScenario: PathScenario?
+    private var lastOpenInteractionAtByPostID: [String: Date] = [:]
+
+    var isPerformingStudentLogin: Bool {
+        activeAuthRequest == .studentLogin
+    }
+
+    var isPerformingStudentSignUp: Bool {
+        activeAuthRequest == .studentSignUp
+    }
+
+    var isPerformingNonStudentLogin: Bool {
+        activeAuthRequest == .nonStudentLogin
+    }
+
+    var isPerformingNonStudentClaim: Bool {
+        activeAuthRequest == .nonStudentClaim
+    }
+
+    var authDebugSessionID: String {
+        debugSessionID
+    }
+
+    var authDebugSummary: String {
+        let request = activeAuthRequest.map { "\($0)" } ?? "nil"
+        let authUser = authenticatedUserID?.uuidString.prefix(8) ?? "nil"
+        return """
+        build=\(authDebugBuildMarker)
+        session=\(debugSessionID) request=\(request) auth=\(isAuthenticated)
+        route=\(isResolvingRoute) onboarded=\(isOnboarded) user=\(authUser)
+        screen=\(authDebugResolvedScreen)
+        checkpoint=\(authDebugLastCheckpoint)
+        service=\(authDebugServiceCheckpoint)
+        """
+    }
 
     init(
         defaults: UserDefaults = .standard,
@@ -142,20 +216,32 @@ final class AppSession: ObservableObject {
             self.contentService = DemoContentService()
             self.officialProgramsService = DemoOfficialProgramsService()
             self.supabaseProjectHost = nil
+            self.supabaseAuthBaseURL = nil
+            self.supabaseAnonKey = nil
         } else {
             do {
                 let config = try SupabaseConfig.loadFromBundle()
-                let client = SupabaseClient(
-                    supabaseURL: config.url,
-                    supabaseKey: config.anonKey
+                let client = SupabaseClientFactory.makeClient(config: config)
+                self.authService = SupabaseAuthService(
+                    client: client,
+                    authBaseURL: config.url.appendingPathComponent("auth/v1"),
+                    anonKey: config.anonKey
                 )
-                self.authService = SupabaseAuthService(client: client)
                 self.profileService = SupabaseProfileService(client: client)
                 self.lookupService = SupabaseLookupService(client: client)
                 self.contentService = SupabaseContentService(client: client)
                 self.officialProgramsService = CollegeScorecardProgramsService()
                 self.supabaseProjectHost = config.projectHost
+                self.supabaseAuthBaseURL = config.url.appendingPathComponent("auth/v1")
+                self.supabaseAnonKey = config.anonKey
                 self.syncStatusMessage = "Cloud profile sync ready."
+                if let supabaseAuthService = self.authService as? SupabaseAuthService {
+                    supabaseAuthService.setCheckpointSink { [weak self] checkpoint in
+                        DispatchQueue.main.async {
+                            self?.authDebugServiceCheckpoint = checkpoint
+                        }
+                    }
+                }
             } catch {
                 self.authService = DemoAuthService(
                     errorMessage: error.localizedDescription
@@ -165,23 +251,115 @@ final class AppSession: ObservableObject {
                 self.contentService = DemoContentService()
                 self.officialProgramsService = DemoOfficialProgramsService()
                 self.supabaseProjectHost = nil
+                self.supabaseAuthBaseURL = nil
+                self.supabaseAnonKey = nil
                 self.authErrorMessage = error.localizedDescription
                 self.syncStatusMessage = "Using local-only profile storage."
             }
         }
-        restore()
+        restoreLocalSnapshot()
         refreshScenario()
+        noteResolvedScreen(debugResolvedScreenName)
+        authDebug("Initialized session.")
+        #if DEBUG
+        ProductBridgeActivationService.debugDumpIfRequested()
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAutoLogin") {
+            configureDebugAutoLoginSession()
+            return
+        }
+        #endif
         Task {
-            await refreshLookups()
-            await refreshDashboardContent()
-            await refreshAdminStatus()
+            await bootstrapSession()
+        }
+    }
+
+    #if DEBUG
+    // Local-only session for simulator runs and UI verification.
+    // Activated by the -PathivonDebugAutoLogin launch argument; never compiled into release builds.
+    private(set) var isDebugAutoLoginSession = false
+
+    private func configureDebugAutoLoginSession() {
+        isDebugAutoLoginSession = true
+        authenticatedUserID = UUID(uuidString: "0DEB0000-0000-4000-8000-000000000001")
+        profile = .debugAutoLoginStudent
+        isAuthenticated = true
+        isOnboarded = true
+        isBootstrappingSession = false
+        isResolvingRoute = false
+        hasLoadedDashboardFeed = true
+        syncStatusMessage = "Debug session — local data only."
+        refreshScenario()
+    }
+    #endif
+
+    func submitStudentLogin(email: String, password: String) {
+        noteAuthCheckpoint("login.button.tap student email=\(email)", checkpoint: "login.button.tap")
+        startAuthRequest(kind: .studentLogin) { [self] in
+            try await logIn(email: email, password: password)
+        }
+    }
+
+    func performStudentLogin(email: String, password: String) async throws {
+        noteAuthCheckpoint("login.button.tap student email=\(email)", checkpoint: "login.button.tap")
+        guard activeAuthRequest == nil else {
+            throw AuthServiceError.remote("Another authentication request is already in progress.")
+        }
+
+        authErrorMessage = nil
+        activeAuthRequest = .studentLogin
+        authDebugServiceCheckpoint = "idle"
+        authDebugStartUptime = ProcessInfo.processInfo.systemUptime
+        noteAuthCheckpoint("performStudentLogin.start", checkpoint: "request.start.studentLogin")
+
+        defer {
+            if activeAuthRequest == .studentLogin {
+                activeAuthRequest = nil
+            }
+        }
+
+        do {
+            try await logIn(email: email, password: password)
+            noteAuthCheckpoint("performStudentLogin.success", checkpoint: "request.success.studentLogin")
+        } catch {
+            isResolvingRoute = false
+            noteAuthCheckpoint("performStudentLogin.failed: \(error.localizedDescription)", checkpoint: "request.failed.studentLogin")
+            throw error
+        }
+    }
+
+    func submitStudentSignUp(email: String, password: String, schoolName: String, dateOfBirth: Date) {
+        noteAuthCheckpoint("login.button.tap signup email=\(email)", checkpoint: "signup.button.tap")
+        startAuthRequest(kind: .studentSignUp) { [self] in
+            try await signUp(
+                email: email,
+                password: password,
+                schoolName: schoolName,
+                dateOfBirth: dateOfBirth
+            )
+        }
+    }
+
+    func submitNonStudentLogin(email: String, password: String) {
+        noteAuthCheckpoint("login.button.tap nonStudent email=\(email)", checkpoint: "nonstudent.button.tap")
+        startAuthRequest(kind: .nonStudentLogin) { [self] in
+            try await logInNonStudent(email: email, password: password)
+        }
+    }
+
+    func submitNonStudentClaim(email: String, password: String) {
+        noteAuthCheckpoint("login.button.tap nonStudentClaim email=\(email)", checkpoint: "nonstudent.claim.tap")
+        startAuthRequest(kind: .nonStudentClaim) { [self] in
+            try await signUpNonStudent(email: email, password: password)
         }
     }
 
     func signUp(email: String, password: String, schoolName: String, dateOfBirth: Date) async throws {
+        noteAuthCheckpoint("signUp.entered email=\(email)", checkpoint: "signup.enter")
         isResolvingRoute = true
         defer { isResolvingRoute = false }
+        noteAuthCheckpoint("signUp.beforeAuthService", checkpoint: "signup.beforeAuthService")
         let user = try await authService.signUp(email: email, password: password)
+        noteAuthCheckpoint("signUp.afterAuthService hasSession=\(user.hasSession)", checkpoint: "signup.afterAuthService")
         authenticatedUserID = user.id
         lastPersistedRecommendationSignature = nil
         selectedRecommendationRunID = nil
@@ -195,62 +373,50 @@ final class AppSession: ObservableObject {
             schoolName: schoolName
         )
         isOnboarded = false
+        noteAuthCheckpoint("signUp.beforeSetAuthenticated", checkpoint: "signup.beforeSetAuthenticated")
         isAuthenticated = user.hasSession
+        noteAuthCheckpoint("signUp.afterSetAuthenticated auth=\(isAuthenticated)", checkpoint: "signup.afterSetAuthenticated")
         authErrorMessage = user.hasSession
             ? nil
             : "Check your email to confirm your account, then log in."
-        if user.hasSession {
-            do {
-                try await profileService.saveProfile(profile, isOnboarded: isOnboarded, for: user.id)
-                syncStatusMessage = "Profile synced to Supabase."
-            } catch {
-                syncStatusMessage = "Supabase connected, but initial profile sync failed."
-            }
-        }
-        await refreshMajors(for: schoolName)
-        await refreshDashboardContent()
-        await refreshCreatorApplication()
-        await refreshAdminStatus()
         refreshScenario()
-        await refreshSavedScenarios()
-        await refreshRecommendationRuns()
         persist()
+        isResolvingRoute = false
+        Task {
+            self.noteAuthCheckpoint("signUp.bootstrap.start", checkpoint: "signup.bootstrap.start")
+            if user.hasSession {
+                do {
+                    if let accessToken = user.accessToken, let refreshToken = user.refreshToken {
+                        try await authService.activateSession(accessToken: accessToken, refreshToken: refreshToken)
+                        self.noteAuthCheckpoint("signUp.activateSession.complete", checkpoint: "signup.activateSession.complete")
+                    }
+                    try await profileService.saveProfile(profile, isOnboarded: isOnboarded, for: user.id)
+                    syncStatusMessage = "Profile synced to Supabase."
+                } catch {
+                    syncStatusMessage = "Supabase connected, but initial profile sync failed."
+                    self.noteAuthCheckpoint("signUp.activateSession.failed \(error.localizedDescription)", checkpoint: "signup.activateSession.failed")
+                }
+            }
+            await runPostAuthenticationWarmup(refreshMajorsFor: schoolName, includeCreatorApplication: true)
+            self.noteAuthCheckpoint("signUp.bootstrap.end", checkpoint: "signup.bootstrap.end")
+        }
     }
 
     func logIn(email: String, password: String) async throws {
+        noteAuthCheckpoint("logIn.entered email=\(email)", checkpoint: "login.enter")
         isResolvingRoute = true
-        defer { isResolvingRoute = false }
-        let user = try await authService.signIn(email: email, password: password)
-        authenticatedUserID = user.id
-        lastPersistedRecommendationSignature = nil
-        selectedRecommendationRunID = nil
-        profile = StudentProfile.sample
-        profile.schoolEmail = user.email
-        isOnboarded = false
-        isAuthenticated = user.hasSession
-        authErrorMessage = nil
-        do {
-            if let remoteProfile = try await profileService.fetchProfile(for: user.id) {
-                profile = remoteProfile.profile
-                isOnboarded = remoteProfile.isOnboarded
-                syncStatusMessage = "Profile loaded from Supabase."
-            } else {
-                syncStatusMessage = "Signed in. No cloud profile found yet."
+        defer {
+            if isResolvingRoute {
+                isResolvingRoute = false
             }
-        } catch {
-            syncStatusMessage = "Signed in. Run the Supabase profile schema SQL to enable cloud profile sync."
         }
-        await refreshLookups()
-        await refreshDashboardContent()
-        await refreshCreatorApplication()
-        await refreshAdminStatus()
-        refreshScenario()
-        await refreshSavedScenarios()
-        await refreshRecommendationRuns()
-        persist()
+        noteAuthCheckpoint("logIn.beforeAuthService", checkpoint: "login.beforeAuthService")
+        let user = try await authService.signIn(email: email, password: password)
+        await completeSuccessfulStudentLogin(user)
     }
 
     func logInNonStudent(email: String, password: String) async throws {
+        noteAuthCheckpoint("logInNonStudent.entered email=\(email)", checkpoint: "nonstudent.login.enter")
         try await logIn(email: email, password: password)
 
         if creatorApplication == nil {
@@ -261,26 +427,44 @@ final class AppSession: ObservableObject {
             await signOut()
             throw AuthServiceError.remote("This account is not approved for non-student Pathivon access yet.")
         }
+        noteAuthCheckpoint("logInNonStudent.completed", checkpoint: "nonstudent.login.complete")
     }
 
     func signUpNonStudent(email: String, password: String) async throws {
+        noteAuthCheckpoint("signUpNonStudent.entered email=\(email)", checkpoint: "nonstudent.signup.enter")
         isResolvingRoute = true
         defer { isResolvingRoute = false }
+        noteAuthCheckpoint("signUpNonStudent.beforeAuthService", checkpoint: "nonstudent.signup.beforeAuthService")
         let user = try await authService.signUp(email: email, password: password)
+        noteAuthCheckpoint("signUpNonStudent.afterAuthService hasSession=\(user.hasSession)", checkpoint: "nonstudent.signup.afterAuthService")
         authenticatedUserID = user.id
         lastPersistedRecommendationSignature = nil
         selectedRecommendationRunID = nil
         profile = StudentProfile.sample
         profile.schoolEmail = user.email
         isOnboarded = false
+        noteAuthCheckpoint("signUpNonStudent.beforeSetAuthenticated", checkpoint: "nonstudent.signup.beforeSetAuthenticated")
         isAuthenticated = user.hasSession
+        noteAuthCheckpoint("signUpNonStudent.afterSetAuthenticated auth=\(isAuthenticated)", checkpoint: "nonstudent.signup.afterSetAuthenticated")
         authErrorMessage = user.hasSession
             ? nil
             : "Check your email to confirm your non-student account, then sign in."
-
-        await refreshLookups()
-        await refreshDashboardContent()
-        await refreshAdminStatus()
+        refreshScenario()
+        persist()
+        isResolvingRoute = false
+        Task {
+            self.noteAuthCheckpoint("signUpNonStudent.warmup.start", checkpoint: "nonstudent.signup.warmup.start")
+            if let accessToken = user.accessToken, let refreshToken = user.refreshToken {
+                do {
+                    try await authService.activateSession(accessToken: accessToken, refreshToken: refreshToken)
+                    self.noteAuthCheckpoint("signUpNonStudent.activateSession.complete", checkpoint: "nonstudent.signup.activateSession.complete")
+                } catch {
+                    self.noteAuthCheckpoint("signUpNonStudent.activateSession.failed \(error.localizedDescription)", checkpoint: "nonstudent.signup.activateSession.failed")
+                }
+            }
+            await runPostAuthenticationWarmup(refreshMajorsFor: nil, includeCreatorApplication: false)
+            self.noteAuthCheckpoint("signUpNonStudent.warmup.end", checkpoint: "nonstudent.signup.warmup.end")
+        }
 
         if user.hasSession {
             _ = await claimApprovedCreatorAccess(contactEmail: user.email)
@@ -369,35 +553,17 @@ final class AppSession: ObservableObject {
     }
 
     func signOut() async {
-        try? await authService.signOut()
-        authenticatedUserID = nil
-        lastPersistedRecommendationSignature = nil
-        isAuthenticated = false
-        liveScenario = nil
-        currentScenario = nil
-        scenarioDisplayMode = .live
-        savedScenarios = []
-        recommendationRuns = []
-        selectedRecommendationRunID = nil
-        creatorApplication = nil
-        adminStatus = nil
-        pendingCreatorPosts = []
-        contentReports = []
-        creatorAccessRequests = []
-        followedCreatorIDs = []
-        followedStudentIDs = []
-        savedMarketUpdateIDs = []
-        savedCreatorPostIDs = []
-        creatorFollowerCounts = [:]
-        studentFollowerCounts = [:]
-        userFollowingCounts = [:]
-        commentCountsByPostID = [:]
-        commentsByPostID = [:]
-        likeCountsByPostID = [:]
-        dislikeCountsByPostID = [:]
-        currentUserReactionsByPostID = [:]
-        repostCountsByPostID = [:]
-        currentUserRepostedPostIDs = []
+        activeAuthTask?.cancel()
+        activeAuthTimeoutTimer?.invalidate()
+        activeAuthTask = nil
+        activeAuthTimeoutTimer = nil
+        activeAuthRequest = nil
+        do {
+            try await authService.signOut()
+        } catch {
+            await authService.clearPersistedSession()
+        }
+        clearAuthenticatedState()
         syncStatusMessage = supabaseProjectHost == nil
             ? "Using local-only profile storage."
             : "Signed out. Cloud profile sync paused."
@@ -405,6 +571,11 @@ final class AppSession: ObservableObject {
     }
 
     func resetDemoState() {
+        activeAuthTask?.cancel()
+        activeAuthTimeoutTimer?.invalidate()
+        activeAuthTask = nil
+        activeAuthTimeoutTimer = nil
+        activeAuthRequest = nil
         authenticatedUserID = nil
         lastPersistedRecommendationSignature = nil
         isAuthenticated = false
@@ -425,6 +596,8 @@ final class AppSession: ObservableObject {
         followedStudentIDs = []
         savedMarketUpdateIDs = []
         savedCreatorPostIDs = []
+        blockedCreatorIDs = []
+        blockedPostIDs = []
         creatorFollowerCounts = [:]
         studentFollowerCounts = [:]
         userFollowingCounts = [:]
@@ -435,6 +608,14 @@ final class AppSession: ObservableObject {
         currentUserReactionsByPostID = [:]
         repostCountsByPostID = [:]
         currentUserRepostedPostIDs = []
+        contentInteractions = []
+        isLoadingDashboardFeed = false
+        isLoadingMoreDashboardFeed = false
+        isRefreshingDashboardFeed = false
+        hasLoadedDashboardFeed = false
+        canLoadMoreDashboardFeed = true
+        oldestLoadedDashboardPostDate = nil
+        newestLoadedDashboardPostDate = nil
         syncStatusMessage = supabaseProjectHost == nil
             ? "Using local-only profile storage."
             : "Local profile reset. Sign in to reload Supabase data."
@@ -474,7 +655,7 @@ final class AppSession: ObservableObject {
         defaults.set(data, forKey: StorageKeys.session)
     }
 
-    private func restore() {
+    private func restoreLocalSnapshot() {
         guard
             let data = defaults.data(forKey: StorageKeys.session),
             let snapshot = try? JSONDecoder().decode(SessionSnapshot.self, from: data)
@@ -482,15 +663,576 @@ final class AppSession: ObservableObject {
             return
         }
 
-        // Require a fresh login on launch while retaining the prototype profile state.
-        isAuthenticated = false
         isOnboarded = snapshot.isOnboarded
         profile = snapshot.profile
         refreshScenario()
     }
 
+    private func bootstrapSession() async {
+        isBootstrappingSession = true
+        guestDeviceID = deviceIdentityStore.guestDeviceID()
+        noteAuthCheckpoint("bootstrap.start", checkpoint: "bootstrap.start")
+        defer {
+            isBootstrappingSession = false
+            noteAuthCheckpoint("bootstrap.end", checkpoint: "bootstrap.end")
+        }
+
+        do {
+            if let restoredUser = try await authService.restoreSession() {
+                noteAuthCheckpoint("bootstrap.restoredSession user=\(restoredUser.id.uuidString)", checkpoint: "bootstrap.restored")
+                await restoreAuthenticatedExperience(for: restoredUser)
+                return
+            }
+
+            noteAuthCheckpoint("bootstrap.noSession", checkpoint: "bootstrap.noSession")
+            clearAuthenticatedState()
+            await runGuestWarmup()
+            persist()
+        } catch {
+            noteAuthCheckpoint("bootstrap.restoreFailed \(error.localizedDescription)", checkpoint: "bootstrap.failed")
+            await authService.clearPersistedSession()
+            clearAuthenticatedState()
+            await runGuestWarmup()
+            persist()
+        }
+    }
+
+    private func restoreAuthenticatedExperience(for user: AuthenticatedUser) async {
+        isResolvingRoute = true
+        defer { isResolvingRoute = false }
+
+        authenticatedUserID = user.id
+        lastPersistedRecommendationSignature = nil
+        selectedRecommendationRunID = nil
+        if !user.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profile.schoolEmail = user.email
+        }
+        isAuthenticated = user.hasSession
+        authErrorMessage = nil
+        syncStatusMessage = "Restoring your Pathivon session."
+        refreshScenario()
+        persist()
+
+        noteAuthCheckpoint("bootstrap.profileFetch.start", checkpoint: "bootstrap.profileFetch.start")
+        do {
+            if let remoteProfile = try await profileService.fetchProfile(for: user.id) {
+                profile = remoteProfile.profile
+                isOnboarded = remoteProfile.isOnboarded
+                refreshScenario()
+                persist()
+                syncStatusMessage = "Profile restored from Supabase."
+                noteAuthCheckpoint("bootstrap.profileFetch.loaded onboarded=\(isOnboarded)", checkpoint: "bootstrap.profileFetch.loaded")
+            } else {
+                syncStatusMessage = "Signed in. No cloud profile found yet."
+                noteAuthCheckpoint("bootstrap.profileFetch.noProfile", checkpoint: "bootstrap.profileFetch.noProfile")
+            }
+        } catch {
+            syncStatusMessage = "Signed in. Profile restore from Supabase failed."
+            noteAuthCheckpoint("bootstrap.profileFetch.failed \(error.localizedDescription)", checkpoint: "bootstrap.profileFetch.failed")
+        }
+
+        noteAuthCheckpoint("bootstrap.warmup.start", checkpoint: "bootstrap.warmup.start")
+        await runPostAuthenticationWarmup(refreshMajorsFor: profile.school, includeCreatorApplication: true)
+        noteAuthCheckpoint("bootstrap.warmup.end", checkpoint: "bootstrap.warmup.end")
+    }
+
+    private func runGuestWarmup() async {
+        await refreshLookups()
+        await refreshDashboardContent()
+        await refreshAdminStatus()
+    }
+
+    private func clearAuthenticatedState() {
+        authenticatedUserID = nil
+        lastPersistedRecommendationSignature = nil
+        isAuthenticated = false
+        liveScenario = nil
+        currentScenario = nil
+        scenarioDisplayMode = .live
+        savedScenarios = []
+        recommendationRuns = []
+        selectedRecommendationRunID = nil
+        creatorApplication = nil
+        adminStatus = nil
+        pendingCreatorPosts = []
+        contentReports = []
+        creatorAccessRequests = []
+        followedCreatorIDs = []
+        followedStudentIDs = []
+        savedMarketUpdateIDs = []
+        savedCreatorPostIDs = []
+        blockedCreatorIDs = []
+        blockedPostIDs = []
+        creatorFollowerCounts = [:]
+        studentFollowerCounts = [:]
+        userFollowingCounts = [:]
+        commentCountsByPostID = [:]
+        commentsByPostID = [:]
+        likeCountsByPostID = [:]
+        dislikeCountsByPostID = [:]
+        currentUserReactionsByPostID = [:]
+        repostCountsByPostID = [:]
+        currentUserRepostedPostIDs = []
+        contentInteractions = []
+        isLoadingDashboardFeed = false
+        isLoadingMoreDashboardFeed = false
+        isRefreshingDashboardFeed = false
+        hasLoadedDashboardFeed = false
+        canLoadMoreDashboardFeed = true
+        oldestLoadedDashboardPostDate = nil
+        newestLoadedDashboardPostDate = nil
+        isResolvingRoute = false
+    }
+
+    private func startAuthRequest(
+        kind: AuthRequestKind,
+        operation: @escaping @Sendable () async throws -> Void
+    ) {
+        guard activeAuthRequest == nil else {
+            authDebug("Ignored \(kind) request because another auth request is already active.")
+            return
+        }
+
+        authErrorMessage = nil
+        activeAuthRequest = kind
+        authDebugServiceCheckpoint = "idle"
+        authDebugStartUptime = ProcessInfo.processInfo.systemUptime
+        noteAuthCheckpoint("startAuthRequest kind=\(kind)", checkpoint: "request.start.\(kind)")
+
+        activeAuthTask?.cancel()
+        activeAuthTimeoutTimer?.invalidate()
+        let timeoutTimer = Timer(timeInterval: 20, repeats: false) { [weak self] _ in
+            self?.handleAuthRequestTimeout(kind: kind)
+        }
+        activeAuthTimeoutTimer = timeoutTimer
+        RunLoop.main.add(timeoutTimer, forMode: .common)
+        activeAuthTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await operation()
+                self.finishAuthRequest(kind: kind, outcome: .success)
+            } catch is CancellationError {
+                self.finishAuthRequest(kind: kind, outcome: .cancelled)
+            } catch {
+                self.finishAuthRequest(kind: kind, outcome: .failed(error.localizedDescription))
+            }
+        }
+    }
+
+    private func startDirectStudentLoginSessionFlow(
+        email: String,
+        password: String
+    ) {
+        guard activeAuthRequest == nil else {
+            authDebug("Ignored student login request because another auth request is already active.")
+            return
+        }
+        guard
+            let authBaseURL = supabaseAuthBaseURL,
+            let anonKey = supabaseAnonKey
+        else {
+            authErrorMessage = "Pathivon could not prepare the authentication request."
+            return
+        }
+
+        authErrorMessage = nil
+        activeAuthRequest = .studentLogin
+        authDebugStartUptime = ProcessInfo.processInfo.systemUptime
+        noteAuthCheckpoint("startCallbackStudentLogin", checkpoint: "request.start.studentLogin")
+        isResolvingRoute = true
+        noteAuthCheckpoint("logIn.entered email=\(email)", checkpoint: "login.enter")
+        noteAuthCheckpoint("logIn.beforeAuthService", checkpoint: "login.beforeAuthService")
+        authDebugServiceCheckpoint = "direct.passwordGrant.prepare"
+
+        var components = URLComponents(url: authBaseURL.appendingPathComponent("token"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "grant_type", value: "password")
+        ]
+
+        guard let url = components?.url else {
+            failDirectStudentLogin(message: "Pathivon could not prepare the authentication request.")
+            return
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("auth-swift/0.0.0", forHTTPHeaderField: "X-Client-Info")
+        request.setValue("2024-01-01", forHTTPHeaderField: "X-Supabase-Api-Version")
+        request.httpShouldHandleCookies = false
+
+        do {
+            request.httpBody = try JSONEncoder().encode(DirectPasswordGrantRequest(email: email, password: password))
+        } catch {
+            failDirectStudentLogin(message: error.localizedDescription)
+            return
+        }
+
+        let attemptID = UUID()
+        activeStudentLoginAttemptID = attemptID
+        activeStudentLoginTask?.cancel()
+        activeStudentLoginURLSession = nil
+        activeStudentLoginWatchdogTimer?.invalidate()
+        activeStudentLoginWatchdogTimer = nil
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.waitsForConnectivity = false
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 15
+        let session = URLSession(configuration: configuration)
+        activeStudentLoginURLSession = session
+
+        let watchdog = Timer(timeInterval: 15, repeats: false) { [weak self] _ in
+            guard let self, self.activeStudentLoginAttemptID == attemptID else { return }
+            self.authDebugServiceCheckpoint = "direct.passwordGrant.watchdogFired"
+            self.activeStudentLoginTask?.cancel()
+            self.activeStudentLoginTask = nil
+            self.activeStudentLoginURLSession = nil
+            self.activeStudentLoginAttemptID = nil
+            self.failDirectStudentLogin(message: "Pathivon could not complete authentication in time. Check your connection and try again.")
+        }
+        activeStudentLoginWatchdogTimer = watchdog
+        RunLoop.main.add(watchdog, forMode: .common)
+        authDebugServiceCheckpoint = "direct.passwordGrant.watchdogScheduled"
+
+        authDebugServiceCheckpoint = "direct.passwordGrant.beforeNetwork"
+        let task = session.dataTask(with: request) { [weak self] data, response, error in
+            guard let self else { return }
+
+            let result: (user: AuthenticatedUser?, checkpoint: String?, errorMessage: String?) = {
+                if let error {
+                    return (nil, nil, error.localizedDescription)
+                }
+
+                guard let data, let response else {
+                    return (nil, nil, "Pathivon received an empty authentication response.")
+                }
+
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    return (nil, nil, "Pathivon received an invalid authentication response.")
+                }
+
+                let afterStatusCheckpoint = "direct.passwordGrant.afterStatus.\(httpResponse.statusCode)"
+
+                guard (200..<300).contains(httpResponse.statusCode) else {
+                    let apiError = try? JSONDecoder().decode(DirectGoTrueErrorResponse.self, from: data)
+                    let message = apiError?.errorDescription ?? apiError?.message ?? "Authentication failed with status \(httpResponse.statusCode)."
+                    return (nil, afterStatusCheckpoint, message)
+                }
+
+                guard
+                    let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                    let accessToken = raw["access_token"] as? String,
+                    let refreshToken = raw["refresh_token"] as? String
+                else {
+                    return (nil, afterStatusCheckpoint, "Pathivon received an incomplete authentication response.")
+                }
+
+                let userPayload = raw["user"] as? [String: Any]
+                let rawUserID = userPayload?["id"] as? String
+                let userID = rawUserID.flatMap(UUID.init(uuidString:)) ?? UUID()
+                let resolvedEmail = (userPayload?["email"] as? String) ?? email
+
+                return (
+                    AuthenticatedUser(
+                        id: userID,
+                        email: resolvedEmail,
+                        hasSession: true,
+                        accessToken: accessToken,
+                        refreshToken: refreshToken
+                    ),
+                    afterStatusCheckpoint
+                    ,
+                    nil
+                )
+            }()
+
+            DispatchQueue.main.async {
+                guard self.activeStudentLoginAttemptID == attemptID else { return }
+                self.activeStudentLoginWatchdogTimer?.invalidate()
+                self.activeStudentLoginWatchdogTimer = nil
+                self.activeStudentLoginTask = nil
+                self.activeStudentLoginURLSession = nil
+                self.activeStudentLoginAttemptID = nil
+                self.authDebugServiceCheckpoint = "direct.passwordGrant.afterNetwork"
+
+                if let message = result.errorMessage {
+                    self.failDirectStudentLogin(message: message)
+                } else if let user = result.user {
+                    self.authDebugServiceCheckpoint = result.checkpoint ?? self.authDebugServiceCheckpoint
+                    self.authDebugServiceCheckpoint = "direct.passwordGrant.afterParse"
+                    self.authDebugServiceCheckpoint = "direct.passwordGrant.beforeCommit"
+                    self.activeAuthRequest = nil
+                    Task { @MainActor in
+                        await self.completeSuccessfulStudentLogin(user)
+                        self.authDebugServiceCheckpoint = "direct.passwordGrant.afterCommit"
+                        self.noteAuthCheckpoint("studentLogin callback success", checkpoint: "request.success.studentLogin")
+                    }
+                } else {
+                    self.failDirectStudentLogin(message: "Pathivon could not complete authentication.")
+                }
+            }
+        }
+
+        authDebugServiceCheckpoint = "direct.passwordGrant.taskCreated"
+        activeStudentLoginTask = task
+        task.resume()
+        authDebugServiceCheckpoint = "direct.passwordGrant.afterResume"
+    }
+
+    private func completeSuccessfulStudentLogin(_ user: AuthenticatedUser) async {
+        noteAuthCheckpoint("logIn.afterAuthService hasSession=\(user.hasSession)", checkpoint: "login.afterAuthService")
+        authenticatedUserID = user.id
+        lastPersistedRecommendationSignature = nil
+        selectedRecommendationRunID = nil
+        if profile.schoolEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profile.schoolEmail = user.email
+        } else {
+            profile.schoolEmail = user.email
+        }
+        isOnboarded = profile.hasCompletedOnboarding
+        noteAuthCheckpoint("logIn.beforeSetAuthenticated", checkpoint: "login.beforeSetAuthenticated")
+        isAuthenticated = user.hasSession
+        noteAuthCheckpoint("logIn.afterSetAuthenticated auth=\(isAuthenticated)", checkpoint: "login.afterSetAuthenticated")
+        authErrorMessage = nil
+        refreshScenario()
+        persist()
+        noteAuthCheckpoint("auth.minimalCommit", checkpoint: "auth.minimalCommit")
+
+        if let accessToken = user.accessToken, let refreshToken = user.refreshToken {
+            noteAuthCheckpoint("logIn.activateSession.start", checkpoint: "login.activateSession.start")
+            do {
+                try await authService.activateSession(accessToken: accessToken, refreshToken: refreshToken)
+                noteAuthCheckpoint("logIn.activateSession.complete", checkpoint: "login.activateSession.complete")
+            } catch {
+                noteAuthCheckpoint("logIn.activateSession.failed \(error.localizedDescription)", checkpoint: "login.activateSession.failed")
+            }
+        } else {
+            noteAuthCheckpoint("logIn.activateSession.skipped missingTokens", checkpoint: "login.activateSession.skipped")
+        }
+
+        noteAuthCheckpoint("logIn.profileFetch.start", checkpoint: "login.profileFetch.start")
+        do {
+            if let remoteProfile = try await profileService.fetchProfile(for: user.id) {
+                profile = remoteProfile.profile
+                isOnboarded = remoteProfile.isOnboarded
+                refreshScenario()
+                persist()
+                syncStatusMessage = "Profile loaded from Supabase."
+                noteAuthCheckpoint("logIn.profileFetch.loaded onboarded=\(isOnboarded)", checkpoint: "login.profileFetch.loaded")
+            } else {
+                if !isOnboarded {
+                    isOnboarded = true
+                }
+
+                if !profile.hasCompletedAccountSetup {
+                    let fallbackHandle = Self.usernameBase(firstName: profile.firstName, lastName: profile.lastName)
+                    let emailLocalPart = user.email.split(separator: "@").first.map(String.init) ?? ""
+                    let normalizedEmailHandle = Self.normalizedUsername(from: emailLocalPart)
+
+                    if profile.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        profile.username = fallbackHandle.isEmpty ? normalizedEmailHandle : fallbackHandle
+                    }
+
+                    if profile.preferredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        let derivedName = [profile.firstName, profile.lastName]
+                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty }
+                            .joined(separator: " ")
+                        profile.preferredName = derivedName.isEmpty ? emailLocalPart : derivedName
+                    }
+                }
+
+                refreshScenario()
+                persist()
+                syncStatusMessage = "Signed in. No cloud profile found, so Pathivon used account defaults."
+                noteAuthCheckpoint("logIn.profileFetch.noProfile", checkpoint: "login.profileFetch.noProfile")
+            }
+        } catch {
+            syncStatusMessage = "Signed in. Run the Supabase profile schema SQL to enable cloud profile sync."
+            noteAuthCheckpoint("logIn.profileFetch.failed \(error.localizedDescription)", checkpoint: "login.profileFetch.failed")
+        }
+
+        noteAuthCheckpoint("logIn.warmup.start", checkpoint: "login.warmup.start")
+        await runPostAuthenticationWarmup(refreshMajorsFor: profile.school, includeCreatorApplication: true)
+        noteAuthCheckpoint("logIn.warmup.end", checkpoint: "login.warmup.end")
+        isResolvingRoute = false
+        noteAuthCheckpoint("logIn.afterRouteState auth=\(isAuthenticated) route=\(isResolvingRoute)", checkpoint: "login.afterRouteState")
+    }
+
+    private enum AuthRequestOutcome {
+        case success
+        case cancelled
+        case failed(String)
+    }
+
+    private func handleAuthRequestTimeout(kind: AuthRequestKind) {
+        guard activeAuthRequest == kind else { return }
+        noteAuthCheckpoint("\(kind) session timeout fired", checkpoint: "request.timeout.\(kind)")
+        activeAuthTask?.cancel()
+        activeAuthTask = nil
+        activeAuthTimeoutTimer?.invalidate()
+        activeAuthTimeoutTimer = nil
+        activeAuthRequest = nil
+        isResolvingRoute = false
+        authErrorMessage = "Pathivon could not complete authentication in time. Check your connection and try again."
+    }
+
+    private func finishAuthRequest(kind: AuthRequestKind, outcome: AuthRequestOutcome) {
+        activeAuthTimeoutTimer?.invalidate()
+        activeAuthTimeoutTimer = nil
+        if activeAuthRequest == kind {
+            activeAuthRequest = nil
+        }
+        activeAuthTask = nil
+
+        switch outcome {
+        case .success:
+            noteAuthCheckpoint("\(kind) request completed successfully", checkpoint: "request.success.\(kind)")
+        case .cancelled:
+            isResolvingRoute = false
+            noteAuthCheckpoint("\(kind) request cancelled", checkpoint: "request.cancelled.\(kind)")
+        case .failed(let message):
+            isResolvingRoute = false
+            noteAuthCheckpoint("\(kind) request failed: \(message)", checkpoint: "request.failed.\(kind)")
+            authErrorMessage = message
+        }
+
+        noteAuthCheckpoint("finished \(kind) request", checkpoint: "request.finish.\(kind)")
+    }
+
+    var debugResolvedScreenName: String {
+        if isBootstrappingSession {
+            return "bootstrapLoading"
+        }
+        if !isAuthenticated {
+            return "login"
+        }
+        if isResolvingRoute {
+            return "routeLoading"
+        }
+        if isAdminSession {
+            return "admin"
+        }
+        if isCreatorSession {
+            return "creator"
+        }
+        if !isOnboarded {
+            return "onboarding"
+        }
+        if !profile.hasCompletedAccountSetup {
+            return "accountSetup"
+        }
+        return "mainTabs"
+    }
+
+    func noteResolvedScreen(_ screen: String) {
+        guard authDebugResolvedScreen != screen else { return }
+        authDebugResolvedScreen = screen
+        authDebug("RootView resolved screen=\(screen)")
+    }
+
+    func noteAuthCheckpoint(_ message: String, checkpoint: String) {
+        authDebugLastCheckpoint = checkpoint
+        authDebug(message)
+    }
+
+    private func authDebug(_ message: String) {
+#if DEBUG
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let elapsed = authDebugStartUptime.map { uptime - $0 } ?? 0
+        let line = "[AuthFlow][\(debugSessionID)][t+\(String(format: "%.3f", elapsed))s] \(message) | auth=\(isAuthenticated) route=\(isResolvingRoute) request=\(String(describing: activeAuthRequest)) screen=\(authDebugResolvedScreen) checkpoint=\(authDebugLastCheckpoint)"
+        print(line)
+        authFlowLogger.log("\(line)")
+#endif
+    }
+
+    private func performDirectStudentLogin(email: String, password: String) async throws -> AuthenticatedUser {
+        guard
+            let authBaseURL = supabaseAuthBaseURL,
+            let anonKey = supabaseAnonKey
+        else {
+            return try await authService.signIn(email: email, password: password)
+        }
+
+        noteAuthCheckpoint("directLogin.request.prepare", checkpoint: "login.direct.prepare")
+
+        var components = URLComponents(url: authBaseURL.appendingPathComponent("token"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "grant_type", value: "password")
+        ]
+
+        guard let url = components?.url else {
+            throw AuthServiceError.remote("Pathivon could not prepare the authentication request.")
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("auth-swift/0.0.0", forHTTPHeaderField: "X-Client-Info")
+        request.setValue("2024-01-01", forHTTPHeaderField: "X-Supabase-Api-Version")
+        request.httpShouldHandleCookies = false
+        request.httpBody = try JSONEncoder().encode(DirectPasswordGrantRequest(email: email, password: password))
+
+        noteAuthCheckpoint("directLogin.request.start", checkpoint: "login.direct.start")
+        let (data, response) = try await DirectAuthHTTPClient.perform(request: request)
+        noteAuthCheckpoint("directLogin.request.response", checkpoint: "login.direct.response")
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw AuthServiceError.remote("Pathivon received an invalid authentication response.")
+        }
+
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            let apiError = try? JSONDecoder().decode(DirectGoTrueErrorResponse.self, from: data)
+            let message = apiError?.errorDescription ?? apiError?.message ?? "Authentication failed with status \(httpResponse.statusCode)."
+            throw AuthServiceError.remote(message)
+        }
+
+        let decoded = try JSONDecoder().decode(DirectPasswordGrantResponse.self, from: data)
+        noteAuthCheckpoint("directLogin.request.decoded", checkpoint: "login.direct.decoded")
+        return AuthenticatedUser(
+            id: decoded.userID,
+            email: decoded.email ?? email,
+            hasSession: true,
+            accessToken: decoded.accessToken,
+            refreshToken: decoded.refreshToken
+        )
+    }
+
     func setAuthError(_ message: String?) {
         authErrorMessage = message
+    }
+
+    func forceStudentLoginTimeoutIfStillActive() {
+        guard activeAuthRequest == .studentLogin else { return }
+        noteAuthCheckpoint("student login ui fail-safe fired", checkpoint: "request.timeout.studentLogin.ui")
+        activeStudentLoginTask?.cancel()
+        activeStudentLoginTask = nil
+        activeStudentLoginURLSession = nil
+        activeStudentLoginAttemptID = nil
+        activeStudentLoginWatchdogTimer?.invalidate()
+        activeStudentLoginWatchdogTimer = nil
+        activeAuthTask?.cancel()
+        activeAuthTask = nil
+        activeAuthTimeoutTimer?.invalidate()
+        activeAuthTimeoutTimer = nil
+        activeAuthRequest = nil
+        isResolvingRoute = false
+        authErrorMessage = "Pathivon could not complete authentication in time. Check your connection and try again."
+    }
+
+    private func failDirectStudentLogin(message: String) {
+        activeAuthRequest = nil
+        isResolvingRoute = false
+        authErrorMessage = message
+        noteAuthCheckpoint("studentLogin callback failed: \(message)", checkpoint: "request.failed.studentLogin")
     }
 
     var supabaseStatusText: String {
@@ -644,17 +1386,79 @@ final class AppSession: ObservableObject {
         }
     }
 
+    private func runPostAuthenticationWarmup(
+        refreshMajorsFor schoolName: String?,
+        includeCreatorApplication: Bool
+    ) async {
+        await refreshLookups()
+
+        if let schoolName, !schoolName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            await refreshMajors(for: schoolName)
+        }
+
+        await refreshDashboardContent()
+        if includeCreatorApplication {
+            await refreshCreatorApplication()
+        }
+        await refreshAdminStatus()
+        await refreshSavedScenarios()
+        await refreshRecommendationRuns()
+    }
+
     private func refreshDashboardContent() async {
+        isLoadingDashboardFeed = true
+        defer { isLoadingDashboardFeed = false }
+
         do {
-            let payload = try await contentService.fetchDashboardContent()
-            dashboardCreators = payload.creators.isEmpty ? DashboardContentStudio.seededCreators : payload.creators
-            dashboardPosts = payload.posts.isEmpty ? DashboardContentStudio.seededPosts : payload.posts
+            let page = try await contentService.fetchFeedPage(limit: dashboardFeedPageSize, publishedBefore: nil)
+            mergeFeedPage(page, reset: true, prependNewer: false)
         } catch {
             dashboardCreators = DashboardContentStudio.seededCreators
             dashboardPosts = DashboardContentStudio.seededPosts
+            hasLoadedDashboardFeed = true
+            canLoadMoreDashboardFeed = false
+            recalculateDashboardFeedBounds()
         }
 
         await refreshContentInteractionState()
+    }
+
+    private func mergeFeedPage(_ page: FeedPageResult, reset: Bool, prependNewer: Bool) {
+        let fallbackCreators = page.creators.isEmpty && reset ? DashboardContentStudio.seededCreators : []
+        let fallbackPosts = page.posts.isEmpty && reset ? DashboardContentStudio.seededPosts : []
+
+        let incomingCreators = page.creators.isEmpty ? fallbackCreators : page.creators
+        let incomingPosts = page.posts.isEmpty ? fallbackPosts : page.posts
+
+        if reset {
+            dashboardCreators = dedupedCreators(incomingCreators)
+            dashboardPosts = dedupedPosts(incomingPosts)
+        } else {
+            dashboardCreators = dedupedCreators(dashboardCreators + incomingCreators)
+            dashboardPosts = dedupedPosts(prependNewer ? (incomingPosts + dashboardPosts) : (dashboardPosts + incomingPosts))
+        }
+
+        hasLoadedDashboardFeed = true
+        canLoadMoreDashboardFeed = page.hasMore
+        recalculateDashboardFeedBounds()
+    }
+
+    private func dedupedCreators(_ creators: [DashboardCreatorProfile]) -> [DashboardCreatorProfile] {
+        var seen = Set<String>()
+        return creators.filter { seen.insert($0.id).inserted }
+    }
+
+    private func dedupedPosts(_ posts: [DashboardContentPost]) -> [DashboardContentPost] {
+        var seen = Set<String>()
+        return posts
+            .sorted { ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast) }
+            .filter { seen.insert($0.id).inserted }
+    }
+
+    private func recalculateDashboardFeedBounds() {
+        let publishedDates = dashboardPosts.compactMap(\.publishedAt)
+        newestLoadedDashboardPostDate = publishedDates.max()
+        oldestLoadedDashboardPostDate = publishedDates.min()
     }
 
     private func refreshContentInteractionState() async {
@@ -663,6 +1467,8 @@ final class AppSession: ObservableObject {
             followedStudentIDs = []
             savedMarketUpdateIDs = []
             savedCreatorPostIDs = []
+            blockedCreatorIDs = []
+            blockedPostIDs = []
             creatorFollowerCounts = [:]
             studentFollowerCounts = [:]
             userFollowingCounts = [:]
@@ -673,6 +1479,8 @@ final class AppSession: ObservableObject {
             currentUserReactionsByPostID = [:]
             repostCountsByPostID = [:]
             currentUserRepostedPostIDs = []
+            contentInteractions = []
+            lastOpenInteractionAtByPostID = [:]
             return
         }
 
@@ -682,6 +1490,8 @@ final class AppSession: ObservableObject {
             followedStudentIDs = interactionState.followedStudentIDs
             savedMarketUpdateIDs = interactionState.savedMarketUpdateIDs
             savedCreatorPostIDs = interactionState.savedCreatorPostIDs
+            blockedCreatorIDs = interactionState.blockedCreatorIDs
+            blockedPostIDs = interactionState.blockedPostIDs
             creatorFollowerCounts = interactionState.followerCountsByCreatorID
             studentFollowerCounts = interactionState.followerCountsByStudentID
             userFollowingCounts = interactionState.followingCountsByUserID
@@ -691,11 +1501,14 @@ final class AppSession: ObservableObject {
             currentUserReactionsByPostID = interactionState.currentUserReactionsByPostID
             repostCountsByPostID = interactionState.repostCountsByPostID
             currentUserRepostedPostIDs = interactionState.currentUserRepostedPostIDs
+            contentInteractions = interactionState.interactions
         } catch {
             followedCreatorIDs = []
             followedStudentIDs = []
             savedMarketUpdateIDs = []
             savedCreatorPostIDs = []
+            blockedCreatorIDs = []
+            blockedPostIDs = []
             creatorFollowerCounts = [:]
             studentFollowerCounts = [:]
             userFollowingCounts = [:]
@@ -705,6 +1518,8 @@ final class AppSession: ObservableObject {
             currentUserReactionsByPostID = [:]
             repostCountsByPostID = [:]
             currentUserRepostedPostIDs = []
+            contentInteractions = []
+            lastOpenInteractionAtByPostID = [:]
         }
     }
 
@@ -886,6 +1701,136 @@ final class AppSession: ObservableObject {
         userFollowingCounts[authUserID, default: 0]
     }
 
+    func isBlockedCreator(_ creatorID: String) -> Bool {
+        blockedCreatorIDs.contains(creatorID)
+    }
+
+    func isBlockedContent(_ post: DashboardContentPost) -> Bool {
+        blockedPostIDs.contains(post.id)
+    }
+
+    func personalizedMarketUpdates() -> [DashboardContentMatch] {
+        let base = DashboardContentStudio.marketUpdates(
+            for: profile,
+            scenario: currentScenario,
+            posts: dashboardPosts,
+            creators: dashboardCreators
+        )
+        return FeedPersonalizationService.personalize(
+            matches: base,
+            snapshot: personalizationSnapshot
+        )
+    }
+
+    func personalizedTrustedVoices() -> [DashboardContentMatch] {
+        let base = DashboardContentStudio.trustedVoices(
+            for: profile,
+            scenario: currentScenario,
+            posts: dashboardPosts,
+            creators: dashboardCreators
+        )
+        return FeedPersonalizationService.personalize(
+            matches: base,
+            snapshot: personalizationSnapshot
+        )
+    }
+
+    func personalizedExploreFeed(selectedTopic: String?, searchText: String) -> [DashboardContentMatch] {
+        let base = DashboardContentStudio.exploreFeed(
+            for: profile,
+            scenario: currentScenario,
+            posts: dashboardPosts,
+            creators: dashboardCreators,
+            selectedTopic: selectedTopic,
+            searchText: searchText
+        )
+        return FeedPersonalizationService.personalize(
+            matches: base,
+            snapshot: personalizationSnapshot
+        )
+    }
+
+    func personalizedFeaturedCreators() -> [DashboardCreatorProfile] {
+        let base = DashboardContentStudio.featuredCreators(
+            for: profile,
+            scenario: currentScenario,
+            creators: dashboardCreators
+        )
+        return FeedPersonalizationService.personalizeCreators(
+            creators: base,
+            snapshot: personalizationSnapshot
+        )
+    }
+
+    func personalizedTopicLabels() -> [String] {
+        let fallback = DashboardContentStudio.topicLabels(
+            for: profile,
+            scenario: currentScenario
+        )
+        return FeedPersonalizationService.personalizedTopicLabels(
+            fallbackLabels: fallback,
+            snapshot: personalizationSnapshot
+        )
+    }
+
+    func personalizedHomeFeed() -> [DashboardContentMatch] {
+        let base = DashboardContentStudio.exploreFeed(
+            for: profile,
+            scenario: currentScenario,
+            posts: dashboardPosts,
+            creators: dashboardCreators,
+            selectedTopic: nil,
+            searchText: "",
+            limit: nil
+        )
+        return FeedPersonalizationService.personalize(
+            matches: base,
+            snapshot: personalizationSnapshot
+        )
+    }
+
+    func ensureDashboardFeedLoaded() async {
+        guard !hasLoadedDashboardFeed, !isLoadingDashboardFeed else { return }
+        await refreshDashboardContent()
+    }
+
+    func refreshDashboardFeed() async {
+        guard !isRefreshingDashboardFeed else { return }
+        isRefreshingDashboardFeed = true
+        defer { isRefreshingDashboardFeed = false }
+
+        do {
+            let page = try await contentService.fetchFeedRefresh(
+                limit: dashboardFeedPageSize,
+                publishedAfter: newestLoadedDashboardPostDate
+            )
+            mergeFeedPage(page, reset: false, prependNewer: true)
+        } catch {
+            syncStatusMessage = "Feed refresh failed: \(error.localizedDescription)"
+        }
+
+        await refreshContentInteractionState()
+    }
+
+    func loadMoreDashboardFeedIfNeeded(after postID: String?) async {
+        guard let postID else { return }
+        guard canLoadMoreDashboardFeed, !isLoadingMoreDashboardFeed else { return }
+        guard dashboardPosts.contains(where: { $0.id == postID }) else { return }
+
+        isLoadingMoreDashboardFeed = true
+        defer { isLoadingMoreDashboardFeed = false }
+
+        do {
+            let page = try await contentService.fetchFeedPage(
+                limit: dashboardFeedPageSize,
+                publishedBefore: oldestLoadedDashboardPostDate
+            )
+            mergeFeedPage(page, reset: false, prependNewer: false)
+        } catch {
+            syncStatusMessage = "More feed content could not be loaded: \(error.localizedDescription)"
+        }
+    }
+
     func isSavedContent(_ post: DashboardContentPost) -> Bool {
         switch post.kind {
         case .marketUpdate:
@@ -1056,6 +2001,9 @@ final class AppSession: ObservableObject {
 
         do {
             try await contentService.setReaction(nextReaction, creatorPostID: creatorPostID)
+            if let nextReaction {
+                await logInteraction(nextReaction == .like ? .like : .dislike, for: post)
+            }
             syncStatusMessage = nextReaction == nil
                 ? "Reaction removed."
                 : (nextReaction == .like ? "Post liked." : "Post disliked.")
@@ -1277,14 +2225,15 @@ final class AppSession: ObservableObject {
             return
         }
 
-        let contentType = isMarketUpdate ? "market_update" : "creator_post"
-
         do {
             try await contentService.setSavedContent(
-                contentType: contentType,
+                contentType: post.contentType,
                 targetID: targetID,
                 shouldSave: !wasSaved
             )
+            if !wasSaved {
+                await logInteraction(.save, for: post)
+            }
             syncStatusMessage = wasSaved ? "Content removed from saved." : "Content saved."
             await refreshContentInteractionState()
         } catch {
@@ -1305,6 +2254,74 @@ final class AppSession: ObservableObject {
         }
     }
 
+    func logContentOpen(_ post: DashboardContentPost) async {
+        guard isAuthenticated else { return }
+
+        if let lastOpenedAt = lastOpenInteractionAtByPostID[post.id],
+           Date().timeIntervalSince(lastOpenedAt) < 20 {
+            return
+        }
+
+        lastOpenInteractionAtByPostID[post.id] = Date()
+        let recorded = await logInteraction(.open, for: post)
+        if !recorded {
+            lastOpenInteractionAtByPostID.removeValue(forKey: post.id)
+        }
+    }
+
+    func blockContent(_ post: DashboardContentPost) async {
+        guard isAuthenticated else {
+            syncStatusMessage = "Sign in before blocking content."
+            return
+        }
+
+        guard let targetID = UUID(uuidString: post.id) else {
+            blockedPostIDs.insert(post.id)
+            syncStatusMessage = "Content hidden."
+            return
+        }
+
+        blockedPostIDs.insert(post.id)
+        do {
+            try await contentService.setBlockedContent(contentType: post.contentType, targetID: targetID, shouldBlock: true)
+            await logInteraction(.block, for: post)
+            syncStatusMessage = "Content hidden."
+            await refreshContentInteractionState()
+        } catch {
+            blockedPostIDs.remove(post.id)
+            syncStatusMessage = "Content could not be blocked: \(error.localizedDescription)"
+        }
+    }
+
+    func blockCreator(creatorID: String) async {
+        guard isAuthenticated else {
+            syncStatusMessage = "Sign in before blocking creators."
+            return
+        }
+
+        guard let creatorProfileID = UUID(uuidString: creatorID) else {
+            blockedCreatorIDs.insert(creatorID)
+            syncStatusMessage = "Creator hidden from your feed."
+            return
+        }
+
+        blockedCreatorIDs.insert(creatorID)
+
+        do {
+            try await contentService.setBlockedCreator(creatorProfileID: creatorProfileID, shouldBlock: true)
+            if let representativePost = dashboardPosts
+                .filter({ $0.creatorID == creatorID })
+                .max(by: { ($0.publishedAt ?? .distantPast) < ($1.publishedAt ?? .distantPast) }) {
+                await logInteraction(.block, for: representativePost)
+            }
+            syncStatusMessage = "Creator hidden from your feed."
+            await refreshContentInteractionState()
+        } catch {
+            blockedCreatorIDs.remove(creatorID)
+            syncStatusMessage = "Creator could not be blocked: \(error.localizedDescription)"
+        }
+    }
+
     func fetchPublicStudentProfile(authUserID: UUID) async -> PublicStudentProfile? {
         do {
             return try await contentService.fetchPublicStudentProfile(authUserID: authUserID)
@@ -1320,6 +2337,65 @@ final class AppSession: ObservableObject {
         } catch {
             syncStatusMessage = "Following could not be loaded: \(error.localizedDescription)"
             return []
+        }
+    }
+
+    private var personalizationSnapshot: FeedPersonalizationSnapshot {
+        FeedPersonalizationSnapshot(
+            onboardingTags: DashboardContentStudio.inferredInterestTags(for: profile, scenario: currentScenario),
+            followedCreatorIDs: followedCreatorIDs,
+            savedContentIDs: savedMarketUpdateIDs.union(savedCreatorPostIDs),
+            likedPostIDs: Set(
+                currentUserReactionsByPostID.compactMap { key, value in
+                    value == .like ? key : nil
+                }
+            ),
+            dislikedPostIDs: Set(
+                currentUserReactionsByPostID.compactMap { key, value in
+                    value == .dislike ? key : nil
+                }
+            ),
+            blockedCreatorIDs: blockedCreatorIDs,
+            blockedPostIDs: blockedPostIDs,
+            interactions: contentInteractions
+        )
+    }
+
+    @discardableResult
+    private func logInteraction(_ type: ContentInteractionType, for post: DashboardContentPost) async -> Bool {
+        let interaction = UserContentInteraction(
+            id: UUID(),
+            authUserID: authenticatedUserID?.uuidString,
+            contentID: post.id,
+            contentType: post.contentType,
+            creatorID: post.creatorID,
+            interactionType: type,
+            tags: post.tags,
+            recordedAt: Date()
+        )
+
+        contentInteractions.insert(interaction, at: 0)
+        contentInteractions = Array(contentInteractions.prefix(300))
+
+        guard let targetID = UUID(uuidString: post.id) else {
+            return false
+        }
+
+        let creatorProfileID = post.creatorID.flatMap(UUID.init(uuidString:))
+
+        do {
+            try await contentService.logContentInteraction(
+                type: type,
+                contentType: post.contentType,
+                targetID: targetID,
+                creatorProfileID: creatorProfileID,
+                tags: post.tags
+            )
+            return true
+        } catch {
+            contentInteractions.removeAll { $0.id == interaction.id }
+            syncStatusMessage = "Interaction history could not be updated: \(error.localizedDescription)"
+            return false
         }
     }
 
@@ -1600,4 +2676,288 @@ final class AppSession: ObservableObject {
         formatter.timeStyle = .short
         return formatter
     }()
+}
+
+private struct DirectPasswordGrantRequest: Encodable {
+    let email: String
+    let password: String
+}
+
+private struct DirectPasswordGrantResponse: Decodable {
+    let accessToken: String
+    let refreshToken: String
+    let user: DirectPasswordGrantUser?
+
+    private enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case refreshToken = "refresh_token"
+        case user
+    }
+
+    var userID: UUID {
+        user?.id ?? UUID()
+    }
+
+    var email: String? {
+        user?.email
+    }
+}
+
+private struct DirectPasswordGrantUser: Decodable {
+    let id: UUID
+    let email: String?
+}
+
+private struct DirectGoTrueErrorResponse: Decodable {
+    let message: String?
+    let errorDescription: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case message
+        case errorDescription = "error_description"
+    }
+}
+
+private enum DirectAuthHTTPClient {
+    static func performStudentLogin(
+        authBaseURL: URL?,
+        anonKey: String?,
+        email: String,
+        password: String,
+        completion: @escaping @Sendable (Result<AuthenticatedUser, Error>) -> Void
+    ) -> DirectStudentLoginRequest {
+        guard
+            let authBaseURL,
+            let anonKey
+        else {
+            completion(.failure(AuthServiceError.remote("Pathivon could not prepare the authentication request.")))
+            return DirectStudentLoginRequest(task: nil)
+        }
+
+        var components = URLComponents(url: authBaseURL.appendingPathComponent("token"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "grant_type", value: "password")
+        ]
+
+        guard let url = components?.url else {
+            completion(.failure(AuthServiceError.remote("Pathivon could not prepare the authentication request.")))
+            return DirectStudentLoginRequest(task: nil)
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("auth-swift/0.0.0", forHTTPHeaderField: "X-Client-Info")
+        request.setValue("2024-01-01", forHTTPHeaderField: "X-Supabase-Api-Version")
+        request.httpShouldHandleCookies = false
+
+        do {
+            request.httpBody = try JSONEncoder().encode(DirectPasswordGrantRequest(email: email, password: password))
+        } catch {
+            completion(.failure(error))
+            return DirectStudentLoginRequest(task: nil)
+        }
+
+        let finishBox = DirectStudentLoginFinishBox(completion: completion)
+        let task = URLSession.shared.dataTask(with: request) { data, response, error in
+            finishBox.finish {
+                if let error {
+                    throw error
+                }
+
+                guard let data, let response else {
+                    throw AuthServiceError.remote("Pathivon received an empty authentication response.")
+                }
+
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    throw AuthServiceError.remote("Pathivon received an invalid authentication response.")
+                }
+
+                guard (200..<300).contains(httpResponse.statusCode) else {
+                    let apiError = try? JSONDecoder().decode(DirectGoTrueErrorResponse.self, from: data)
+                    let message = apiError?.errorDescription ?? apiError?.message ?? "Authentication failed with status \(httpResponse.statusCode)."
+                    throw AuthServiceError.remote(message)
+                }
+
+                let decoded = try JSONDecoder().decode(DirectPasswordGrantResponse.self, from: data)
+                return AuthenticatedUser(
+                    id: decoded.userID,
+                    email: decoded.email ?? email,
+                    hasSession: true,
+                    accessToken: decoded.accessToken,
+                    refreshToken: decoded.refreshToken
+                )
+            }
+        }
+        let timeoutWorkItem = DispatchWorkItem {
+            task.cancel()
+            finishBox.finish {
+                throw AuthServiceError.remote("Pathivon could not complete authentication in time. Check your connection and try again.")
+            }
+        }
+        finishBox.timeoutWorkItem = timeoutWorkItem
+        task.resume()
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 15, execute: timeoutWorkItem)
+        return DirectStudentLoginRequest(task: task, timeoutWorkItem: timeoutWorkItem)
+    }
+
+    static func perform(request: URLRequest) async throws -> (Data, URLResponse) {
+        try await withCheckedThrowingContinuation { continuation in
+            let finishBox = DirectAuthFinishBox()
+        let task = URLSession.shared.dataTask(with: request) { data, response, error in
+                finishBox.finish(
+                    continuation: continuation,
+                    timer: finishBox.timer
+                ) {
+                    if let error {
+                        throw error
+                    }
+
+                    guard let data, let response else {
+                        throw AuthServiceError.remote("Pathivon received an empty authentication response.")
+                    }
+
+                    return (data, response)
+                }
+            }
+
+            let timer = DispatchSource.makeTimerSource(queue: .global(qos: .userInitiated))
+            timer.schedule(deadline: .now() + 15)
+            timer.setEventHandler {
+                task.cancel()
+                finishBox.finish(
+                    continuation: continuation,
+                    timer: timer
+                ) {
+                    throw AuthServiceError.remote("Pathivon could not complete authentication in time. Check your connection and try again.")
+                }
+            }
+
+            finishBox.timer = timer
+            task.resume()
+            timer.resume()
+        }
+    }
+}
+
+private final class DirectStudentLoginRequest: @unchecked Sendable {
+    private let task: URLSessionDataTask?
+    private let timeoutWorkItem: DispatchWorkItem?
+
+    init(task: URLSessionDataTask?, timeoutWorkItem: DispatchWorkItem? = nil) {
+        self.task = task
+        self.timeoutWorkItem = timeoutWorkItem
+    }
+
+    func cancel() {
+        task?.cancel()
+        timeoutWorkItem?.cancel()
+    }
+}
+
+private final class DirectStudentLoginFinishBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hasFinished = false
+    private let completion: @Sendable (Result<AuthenticatedUser, Error>) -> Void
+    var timeoutWorkItem: DispatchWorkItem?
+
+    init(completion: @escaping @Sendable (Result<AuthenticatedUser, Error>) -> Void) {
+        self.completion = completion
+    }
+
+    func finish(_ result: () throws -> AuthenticatedUser) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !hasFinished else { return }
+        hasFinished = true
+        timeoutWorkItem?.cancel()
+        timeoutWorkItem = nil
+        do {
+            completion(.success(try result()))
+        } catch {
+            completion(.failure(error))
+        }
+    }
+}
+
+private final class DirectAuthFinishBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hasFinished = false
+    var timer: DispatchSourceTimer?
+
+    func finish<T>(
+        continuation: CheckedContinuation<T, Error>,
+        timer: DispatchSourceTimer?,
+        _ result: () throws -> T
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard !hasFinished else { return }
+        hasFinished = true
+        timer?.cancel()
+        self.timer = nil
+
+        do {
+            continuation.resume(returning: try result())
+        } catch {
+            continuation.resume(throwing: error)
+        }
+    }
+}
+
+private struct DeviceGuestIdentityStore {
+    private let service = "com.projectgrad.pathivon.device"
+    private let account = "guest-id"
+
+    func guestDeviceID() -> UUID {
+        if let existing = retrieve(), let uuid = UUID(uuidString: existing) {
+            return uuid
+        }
+
+        let created = UUID()
+        store(created.uuidString)
+        return created
+    }
+
+    private func retrieve() -> String? {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: account,
+            kSecReturnData: true,
+            kSecMatchLimit: kSecMatchLimitOne
+        ]
+
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else {
+            return nil
+        }
+
+        return String(data: data, encoding: .utf8)
+    }
+
+    private func store(_ value: String) {
+        let data = Data(value.utf8)
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: account
+        ]
+
+        let attributes: [CFString: Any] = [
+            kSecValueData: data
+        ]
+
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if updateStatus == errSecItemNotFound {
+            var addQuery = query
+            addQuery[kSecValueData] = data
+            SecItemAdd(addQuery as CFDictionary, nil)
+        }
+    }
 }

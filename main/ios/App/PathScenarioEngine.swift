@@ -631,6 +631,22 @@ struct PathScenarioEngine {
         if profile.isOpenToAnywhereInUS {
             score += attributes.locationFlexibility / 10
         }
+        // willingToRelocate adjustment: location flexibility is a signal, not certainty.
+        // Open to relocating → geographic optionality amplifies paths with broad market reach.
+        // Not willing to relocate → paths with strong local availability rank higher;
+        //   paths concentrated in specific metros carry hidden risk for local-only searchers.
+        switch profile.willingToRelocate {
+        case .yes:
+            score += attributes.locationFlexibility / 14
+        case .no:
+            if attributes.locationFlexibility >= 78 {
+                score += 5
+            } else if attributes.locationFlexibility < 65 {
+                score -= 4
+            }
+        case .maybe, .none:
+            break
+        }
         return min(100, max(25, score))
     }
 
@@ -707,6 +723,10 @@ struct PathScenarioEngine {
         }
         if profile.costSensitivity == .high {
             bullets.append("Because cost sensitivity is high, any added credits, delay, or reset cost counts more heavily against this option.")
+        }
+
+        if profile.willingToRelocate == .no && attributes.locationFlexibility < 65 {
+            bullets.append("Because you are not planning to relocate, paths where job opportunities tend to concentrate in specific cities carry more execution risk for you specifically.")
         }
 
         if bullets.isEmpty {

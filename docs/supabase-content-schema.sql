@@ -148,6 +148,7 @@ create table if not exists public.creator_posts (
   id uuid primary key default gen_random_uuid(),
   creator_profile_id uuid not null references public.creator_profiles (id) on delete cascade,
   post_type text not null default 'insight',
+  content_format text not null default 'post',
   publication_status text not null default 'draft',
   title text not null,
   slug text unique,
@@ -164,9 +165,26 @@ create table if not exists public.creator_posts (
   constraint creator_posts_post_type_chk check (
     post_type in ('insight', 'study', 'explainer', 'update', 'guide', 'other')
   ),
+  constraint creator_posts_content_format_chk check (
+    content_format in ('post', 'article')
+  ),
   constraint creator_posts_publication_status_chk check (
     publication_status in ('draft', 'pending_review', 'published', 'rejected', 'archived')
   )
+);
+
+alter table public.creator_posts
+add column if not exists content_format text not null default 'post';
+
+alter table public.creator_posts
+add column if not exists cover_image_url text;
+
+alter table public.creator_posts
+drop constraint if exists creator_posts_content_format_chk;
+
+alter table public.creator_posts
+add constraint creator_posts_content_format_chk check (
+  content_format in ('post', 'article')
 );
 
 create index if not exists creator_posts_creator_profile_id_idx
@@ -192,6 +210,25 @@ create table if not exists public.creator_post_tags (
 
 create index if not exists creator_post_tags_tag_lookup_idx
   on public.creator_post_tags (tag_type, tag_value);
+
+create table if not exists public.creator_post_media (
+  id uuid primary key default gen_random_uuid(),
+  creator_post_id uuid not null references public.creator_posts (id) on delete cascade,
+  media_type text not null,
+  url text not null,
+  thumbnail_url text,
+  width integer,
+  height integer,
+  duration_seconds double precision,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  constraint creator_post_media_type_chk check (
+    media_type in ('image', 'gif', 'video')
+  )
+);
+
+create index if not exists creator_post_media_post_id_idx
+  on public.creator_post_media (creator_post_id, sort_order asc);
 
 create table if not exists public.user_creator_follows (
   id uuid primary key default gen_random_uuid(),
@@ -320,6 +357,93 @@ create unique index if not exists user_saved_content_creator_post_unique_idx
   on public.user_saved_content (auth_user_id, creator_post_id)
   where creator_post_id is not null;
 
+create table if not exists public.user_blocked_content (
+  id uuid primary key default gen_random_uuid(),
+  auth_user_id uuid not null references auth.users (id) on delete cascade,
+  content_type text not null,
+  market_update_id uuid references public.market_updates (id) on delete cascade,
+  creator_post_id uuid references public.creator_posts (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  constraint user_blocked_content_content_type_chk check (
+    content_type in ('market_update', 'creator_post')
+  ),
+  constraint user_blocked_content_target_chk check (
+    (content_type = 'market_update' and market_update_id is not null and creator_post_id is null)
+    or
+    (content_type = 'creator_post' and creator_post_id is not null and market_update_id is null)
+  )
+);
+
+create unique index if not exists user_blocked_content_market_update_unique_idx
+  on public.user_blocked_content (auth_user_id, market_update_id)
+  where market_update_id is not null;
+
+create unique index if not exists user_blocked_content_creator_post_unique_idx
+  on public.user_blocked_content (auth_user_id, creator_post_id)
+  where creator_post_id is not null;
+
+create table if not exists public.user_blocked_creators (
+  id uuid primary key default gen_random_uuid(),
+  auth_user_id uuid not null references auth.users (id) on delete cascade,
+  creator_profile_id uuid not null references public.creator_profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (auth_user_id, creator_profile_id)
+);
+
+create index if not exists user_blocked_creators_auth_user_id_idx
+  on public.user_blocked_creators (auth_user_id, created_at desc);
+
+create index if not exists user_blocked_creators_creator_profile_id_idx
+  on public.user_blocked_creators (creator_profile_id, created_at desc);
+
+create table if not exists public.user_content_interactions (
+  id uuid primary key default gen_random_uuid(),
+  auth_user_id uuid not null references auth.users (id) on delete cascade,
+  content_type text not null,
+  market_update_id uuid references public.market_updates (id) on delete cascade,
+  creator_post_id uuid references public.creator_posts (id) on delete cascade,
+  creator_profile_id uuid references public.creator_profiles (id) on delete set null,
+  interaction_type text not null,
+  tag_snapshot jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  constraint user_content_interactions_content_type_chk check (
+    content_type in ('market_update', 'creator_post')
+  ),
+  constraint user_content_interactions_interaction_type_chk check (
+    interaction_type in ('like', 'dislike', 'save', 'block', 'open')
+  ),
+  constraint user_content_interactions_target_chk check (
+    (content_type = 'market_update' and market_update_id is not null and creator_post_id is null)
+    or
+    (content_type = 'creator_post' and creator_post_id is not null and market_update_id is null)
+  )
+);
+
+create index if not exists user_content_interactions_auth_user_id_idx
+  on public.user_content_interactions (auth_user_id, created_at desc);
+
+create index if not exists user_content_interactions_auth_user_id_type_idx
+  on public.user_content_interactions (auth_user_id, interaction_type, created_at desc);
+
+create index if not exists user_content_interactions_creator_profile_id_idx
+  on public.user_content_interactions (creator_profile_id, created_at desc);
+
+create index if not exists user_content_interactions_market_update_id_idx
+  on public.user_content_interactions (market_update_id, created_at desc)
+  where market_update_id is not null;
+
+create index if not exists user_content_interactions_creator_post_id_idx
+  on public.user_content_interactions (creator_post_id, created_at desc)
+  where creator_post_id is not null;
+
+alter table public.user_content_interactions
+drop constraint if exists user_content_interactions_tag_snapshot_array_chk;
+
+alter table public.user_content_interactions
+add constraint user_content_interactions_tag_snapshot_array_chk check (
+  jsonb_typeof(tag_snapshot) = 'array'
+);
+
 create table if not exists public.post_comments (
   id uuid primary key default gen_random_uuid(),
   creator_post_id uuid not null references public.creator_posts (id) on delete cascade,
@@ -400,6 +524,9 @@ alter table public.creator_access_requests enable row level security;
 alter table public.user_creator_follows enable row level security;
 alter table public.user_student_follows enable row level security;
 alter table public.user_saved_content enable row level security;
+alter table public.user_blocked_content enable row level security;
+alter table public.user_blocked_creators enable row level security;
+alter table public.user_content_interactions enable row level security;
 alter table public.post_comments enable row level security;
 alter table public.content_reports enable row level security;
 alter table public.post_reactions enable row level security;
@@ -522,6 +649,62 @@ on public.user_saved_content
 for delete
 to authenticated
 using (auth.uid() = auth_user_id);
+
+drop policy if exists "user_blocked_content_select_own" on public.user_blocked_content;
+create policy "user_blocked_content_select_own"
+on public.user_blocked_content
+for select
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "user_blocked_content_insert_own" on public.user_blocked_content;
+create policy "user_blocked_content_insert_own"
+on public.user_blocked_content
+for insert
+to authenticated
+with check (auth.uid() = auth_user_id);
+
+drop policy if exists "user_blocked_content_delete_own" on public.user_blocked_content;
+create policy "user_blocked_content_delete_own"
+on public.user_blocked_content
+for delete
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "user_blocked_creators_select_own" on public.user_blocked_creators;
+create policy "user_blocked_creators_select_own"
+on public.user_blocked_creators
+for select
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "user_blocked_creators_insert_own" on public.user_blocked_creators;
+create policy "user_blocked_creators_insert_own"
+on public.user_blocked_creators
+for insert
+to authenticated
+with check (auth.uid() = auth_user_id);
+
+drop policy if exists "user_blocked_creators_delete_own" on public.user_blocked_creators;
+create policy "user_blocked_creators_delete_own"
+on public.user_blocked_creators
+for delete
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "user_content_interactions_select_own" on public.user_content_interactions;
+create policy "user_content_interactions_select_own"
+on public.user_content_interactions
+for select
+to authenticated
+using (auth.uid() = auth_user_id);
+
+drop policy if exists "user_content_interactions_insert_own" on public.user_content_interactions;
+create policy "user_content_interactions_insert_own"
+on public.user_content_interactions
+for insert
+to authenticated
+with check (auth.uid() = auth_user_id);
 
 drop policy if exists "post_comments_select_authenticated" on public.post_comments;
 create policy "post_comments_select_authenticated"

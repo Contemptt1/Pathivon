@@ -4,6 +4,7 @@ import UIKit
 private enum AppTab: Hashable {
     case home
     case explore
+    case simulator
     case dm
     case profile
 
@@ -13,6 +14,8 @@ private enum AppTab: Hashable {
             return "house"
         case .explore:
             return "globe.americas"
+        case .simulator:
+            return "point.bottomleft.forward.to.point.topright.scurvepath"
         case .dm:
             return "bubble.left.and.bubble.right"
         case .profile:
@@ -26,13 +29,15 @@ private enum ExploreMode: String, CaseIterable {
     case voices = "Voices"
 }
 
-private enum StudentSidebarSheet: String, Identifiable, Hashable {
+private enum StudentSidebarDestination: String, Identifiable, Hashable {
     case publicProfile
     case plus
     case history
     case followedCreators
     case helpCenter
     case notifications
+    case compare
+    case plan
 
     var id: String { rawValue }
 }
@@ -40,9 +45,23 @@ private enum StudentSidebarSheet: String, Identifiable, Hashable {
 struct MainTabView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var session: AppSession
-    @State private var selectedTab: AppTab = .home
+    @State private var selectedTab: AppTab = {
+        #if DEBUG
+        // Lets simulator verification runs open a specific tab:
+        // simctl launch ... -PathivonDebugInitialTab simulator
+        switch UserDefaults.standard.string(forKey: "PathivonDebugInitialTab") {
+        case "explore": return .explore
+        case "simulator": return .simulator
+        case "dm": return .dm
+        case "profile": return .profile
+        default: break
+        }
+        #endif
+        return .home
+    }()
+    @State private var selectedHomeFeedMode: HomeFeedMode = .forYou
     @State private var isShowingSidebar = false
-    @State private var activeSheet: StudentSidebarSheet?
+    @State private var activeDestination: StudentSidebarDestination?
     @State private var activePolicy: PolicyDocumentKind?
     @State private var sidebarDragTranslation: CGFloat = 0
     @State private var isTopAvatarVisible = true
@@ -64,9 +83,10 @@ struct MainTabView: View {
                     geometry.size.width * 0.82,
                     max(0, geometry.size.width - maxVisibleShellWidth)
                 )
-                let homeTopContentInset = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + AppChromeLayout.topBarHeight + 6
+                let homeTopContentInset = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + AppChromeLayout.topBarHeight + 42
                 let exploreTopContentInset = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + AppChromeLayout.topBarHeight + 12
                 let dmTopContentInset = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + AppChromeLayout.topBarHeight + 18
+                let simulatorTopContentInset = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + AppChromeLayout.topBarHeight
                 let shellTravel = shellTravelDistance(
                     containerWidth: geometry.size.width,
                     drawerWidth: drawerWidth,
@@ -85,8 +105,8 @@ struct MainTabView: View {
                             case .home:
                                 HomeView(
                                     session: session,
+                                    selectedFeedMode: $selectedHomeFeedMode,
                                     topContentInset: homeTopContentInset,
-                                    heroTopInset: 56,
                                     onOpenProfile: { selectedTab = .profile },
                                     onTopAvatarVisibilityChange: updateTopAvatarVisibility(_:)
                                 )
@@ -95,6 +115,13 @@ struct MainTabView: View {
                                     session: session,
                                     topContentInset: exploreTopContentInset,
                                     onTopAvatarVisibilityChange: updateTopAvatarVisibility(_:)
+                                )
+                            case .simulator:
+                                SimulatorOverviewView(
+                                    session: session,
+                                    topContentInset: simulatorTopContentInset,
+                                    onOpenProfile: { selectedTab = .profile },
+                                    showsDashboardBackButton: false
                                 )
                             case .dm:
                                 StudentDMView(
@@ -115,13 +142,12 @@ struct MainTabView: View {
                                 avatarOpacity: avatarOpacity(for: drawerWidth),
                                 sidebarProgress: sidebarProgress,
                                 contentOpacity: topChromeContentOpacity,
-                                logoStyle: rootChromeLogoStyle
-                            ,
+                                homeFeedMode: selectedTab == .home ? $selectedHomeFeedMode : nil,
                                 searchText: selectedTab == .dm ? $dmSearchQuery : nil
                             ) {
                                 toggleSidebar()
                             } onOpenNotifications: {
-                                activeSheet = .notifications
+                                activeDestination = .notifications
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             .animation(.easeInOut(duration: 0.18), value: isTopAvatarVisible)
@@ -160,19 +186,27 @@ struct MainTabView: View {
                         session: session,
                         width: drawerWidth,
                         onSelectProfile: {
-                            activeSheet = .publicProfile
+                            activeDestination = .publicProfile
                             closeSidebar()
                         },
                         onSelectPlus: {
-                            activeSheet = .plus
+                            activeDestination = .plus
                             closeSidebar()
                         },
                         onSelectHistory: {
-                            activeSheet = .history
+                            activeDestination = .history
                             closeSidebar()
                         },
                         onSelectFollowedCreators: {
-                            activeSheet = .followedCreators
+                            activeDestination = .followedCreators
+                            closeSidebar()
+                        },
+                        onSelectCompare: {
+                            activeDestination = .compare
+                            closeSidebar()
+                        },
+                        onSelectPlan: {
+                            activeDestination = .plan
                             closeSidebar()
                         },
                         onSelectSettings: {
@@ -184,7 +218,7 @@ struct MainTabView: View {
                             closeSidebar()
                         },
                         onSelectHelp: {
-                            activeSheet = .helpCenter
+                            activeDestination = .helpCenter
                             closeSidebar()
                         }
                     )
@@ -192,53 +226,24 @@ struct MainTabView: View {
                     .animation(sidebarDragTranslation == 0 ? sidebarSettleAnimation : nil, value: isShowingSidebar)
                 }
                 .contentShape(Rectangle())
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 14)
-                        .onChanged { value in
-                            guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                            guard canInteractWithSidebar else { return }
-                            isSidebarShellActive = true
-                            let translation = value.translation.width
-                            if isShowingSidebar {
-                                sidebarDragTranslation = max(-drawerWidth, min(0, translation))
-                            } else {
-                                sidebarDragTranslation = max(0, min(drawerWidth, translation))
-                            }
+                .modifier(
+                    SidebarPanInstaller(
+                        shouldEngage: { canInteractWithSidebar },
+                        isSidebarOpen: { isShowingSidebar },
+                        onChanged: { translationX in
+                            handleSidebarPanChanged(translationX: translationX, drawerWidth: drawerWidth)
+                        },
+                        onEnded: { translationX, velocityX in
+                            handleSidebarPanEnded(
+                                translationX: translationX,
+                                velocityX: velocityX,
+                                drawerWidth: drawerWidth
+                            )
                         }
-                        .onEnded { value in
-                            guard abs(value.translation.width) > abs(value.translation.height) else {
-                                sidebarDragTranslation = 0
-                                return
-                            }
-                            guard canInteractWithSidebar else {
-                                sidebarDragTranslation = 0
-                                return
-                            }
-
-                            let translation = value.translation.width
-                            let threshold = drawerWidth * 0.22
-                            let wasShowingSidebar = isShowingSidebar
-
-                            withAnimation(sidebarSettleAnimation) {
-                                if isShowingSidebar {
-                                    isShowingSidebar = translation > -threshold
-                                } else {
-                                    isShowingSidebar = translation > threshold
-                                }
-                                sidebarDragTranslation = 0
-                            }
-
-                            if wasShowingSidebar != isShowingSidebar {
-                                triggerSidebarHaptic()
-                            }
-
-                            if !isShowingSidebar {
-                                scheduleSidebarShellDeactivation()
-                            }
-                        }
+                    )
                 )
-                .navigationDestination(item: $activeSheet) { sheet in
-                    switch sheet {
+                .navigationDestination(item: $activeDestination) { destination in
+                    switch destination {
                     case .publicProfile:
                         if let authUserID = session.currentAuthUserID {
                             PublicStudentProfileView(session: session, authUserID: authUserID)
@@ -253,6 +258,10 @@ struct MainTabView: View {
                         StudentHelpCenterView()
                     case .notifications:
                         StudentNotificationsView()
+                    case .compare:
+                        CompareView(session: session, showsDashboardBackButton: true)
+                    case .plan:
+                        PlanView(session: session, showsDashboardBackButton: true)
                     }
                 }
                 .navigationDestination(item: $activePolicy) { policy in
@@ -263,7 +272,7 @@ struct MainTabView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: selectedTab) { _, newTab in
-            isTopAvatarVisible = newTab == .home || newTab == .explore || newTab == .dm || newTab == .profile
+            isTopAvatarVisible = newTab == .home || newTab == .explore || newTab == .simulator || newTab == .dm || newTab == .profile
             if newTab == .profile {
                 isShowingSidebar = false
                 sidebarDragTranslation = 0
@@ -301,6 +310,47 @@ struct MainTabView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
             guard !isShowingSidebar, abs(sidebarDragTranslation) < 0.5 else { return }
             isSidebarShellActive = false
+        }
+    }
+
+    private func handleSidebarPanChanged(translationX: CGFloat, drawerWidth: CGFloat) {
+        guard canInteractWithSidebar, drawerWidth > 0 else { return }
+        isSidebarShellActive = true
+        if isShowingSidebar {
+            sidebarDragTranslation = max(-drawerWidth, min(0, translationX))
+        } else {
+            sidebarDragTranslation = max(0, min(drawerWidth, translationX))
+        }
+    }
+
+    private func handleSidebarPanEnded(translationX: CGFloat, velocityX: CGFloat, drawerWidth: CGFloat) {
+        guard canInteractWithSidebar, drawerWidth > 0 else {
+            sidebarDragTranslation = 0
+            return
+        }
+
+        let threshold = drawerWidth * 0.22
+        let flickVelocity: CGFloat = 600
+        let wasShowingSidebar = isShowingSidebar
+
+        withAnimation(sidebarSettleAnimation) {
+            if isShowingSidebar {
+                // Stay open unless dragged or flicked left past the threshold.
+                let shouldClose = translationX < -threshold || velocityX < -flickVelocity
+                isShowingSidebar = !shouldClose
+            } else {
+                // Open when dragged or flicked right past the threshold.
+                isShowingSidebar = translationX > threshold || velocityX > flickVelocity
+            }
+            sidebarDragTranslation = 0
+        }
+
+        if wasShowingSidebar != isShowingSidebar {
+            triggerSidebarHaptic()
+        }
+
+        if !isShowingSidebar {
+            scheduleSidebarShellDeactivation()
         }
     }
 
@@ -348,13 +398,13 @@ struct MainTabView: View {
 
     private var topChromeContentOpacity: Double {
         switch selectedTab {
-        case .home, .explore, .dm, .profile:
+        case .home, .explore, .simulator, .dm, .profile:
             return isTopAvatarVisible ? 1 : 0
         }
     }
 
     private var showsRootChrome: Bool {
-        selectedTab == .home || selectedTab == .explore || selectedTab == .dm || selectedTab == .profile
+        selectedTab == .home || selectedTab == .explore || selectedTab == .simulator || selectedTab == .dm || selectedTab == .profile
     }
 
     private var canInteractWithSidebar: Bool {
@@ -364,8 +414,8 @@ struct MainTabView: View {
     private var rootChromeColor: Color {
         switch selectedTab {
         case .home:
-            return colorScheme == .dark ? AppPalette.homeHeroNavy : AppPalette.pageBackground
-        case .explore, .dm, .profile:
+            return AppPalette.homeHeroNavy
+        case .explore, .simulator, .dm, .profile:
             return AppPalette.pageBackground
         }
     }
@@ -373,8 +423,8 @@ struct MainTabView: View {
     private var rootShellBackgroundColor: Color {
         switch selectedTab {
         case .home:
-            return colorScheme == .dark ? AppPalette.homeHeroNavy : AppPalette.pageBackground
-        case .explore, .dm, .profile:
+            return AppPalette.homeHeroNavy
+        case .explore, .simulator, .dm, .profile:
             return AppPalette.pageBackground
         }
     }
@@ -382,26 +432,15 @@ struct MainTabView: View {
     private var rootChromeForegroundColor: Color {
         switch selectedTab {
         case .home:
-            return colorScheme == .dark ? .white : AppPalette.ink
-        case .explore, .dm, .profile:
+            return .white
+        case .explore, .simulator, .dm, .profile:
             return AppPalette.ink
-        }
-    }
-
-    private var rootChromeLogoStyle: AppLogoStyle {
-        switch selectedTab {
-        case .home:
-            return colorScheme == .dark ? .authHero : .adaptive
-        case .explore, .dm:
-            return colorScheme == .dark ? .authHero : .adaptive
-        case .profile:
-            return .adaptive
         }
     }
 
     private var bottomChromeOpacity: Double {
         switch selectedTab {
-        case .home, .explore:
+        case .home, .explore, .simulator:
             return isTopAvatarVisible ? 1 : 0
         case .dm, .profile:
             return 1
@@ -413,7 +452,7 @@ struct MainTabView: View {
     }
 
     private func updateTopAvatarVisibility(_ isVisible: Bool) {
-        guard selectedTab == .home || selectedTab == .explore || selectedTab == .dm || selectedTab == .profile else { return }
+        guard selectedTab == .home || selectedTab == .explore || selectedTab == .simulator || selectedTab == .dm || selectedTab == .profile else { return }
         guard isTopAvatarVisible != isVisible else { return }
         isTopAvatarVisible = isVisible
     }
@@ -497,7 +536,7 @@ private struct StudentShellTopBar: View {
     let avatarOpacity: Double
     let sidebarProgress: Double
     let contentOpacity: Double
-    let logoStyle: AppLogoStyle
+    let homeFeedMode: Binding<HomeFeedMode>?
     let searchText: Binding<String>?
     let onOpenSidebar: () -> Void
     let onOpenNotifications: () -> Void
@@ -506,42 +545,54 @@ private struct StudentShellTopBar: View {
         GeometryReader { geometry in
             let clampedContentOpacity = min(max(contentOpacity, 0), 1)
             let visibleBarHeight = AppChromeLayout.collapsedTopBarHeight + ((AppChromeLayout.topBarHeight - AppChromeLayout.collapsedTopBarHeight) * clampedContentOpacity)
-            let totalHeight = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + visibleBarHeight
+            let selectorHeight: CGFloat = homeFeedMode == nil ? 0 : 30
+            let selectorSpacing: CGFloat = homeFeedMode == nil ? 0 : 10
+            let totalHeight = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + visibleBarHeight + selectorHeight + selectorSpacing
             let clampedAvatarOpacity = sidebarProgress >= 0.98 ? 0 : min(max(avatarOpacity, 0), 1)
             ZStack(alignment: .top) {
                 backgroundColor
                     .frame(height: totalHeight)
                     .overlay(alignment: .bottom) {
                         Rectangle()
-                            .fill(AppPalette.line)
+                            .fill(homeFeedMode == nil ? AppPalette.line : Color.white.opacity(0.08))
                             .frame(height: 1)
                     }
 
-                HStack(spacing: 0) {
-                    StudentShellAvatarButton(session: session, action: onOpenSidebar)
-                        .opacity(clampedAvatarOpacity)
-                        .allowsHitTesting(clampedAvatarOpacity > 0.02)
+                VStack(spacing: selectorSpacing) {
+                    HStack(spacing: 0) {
+                        StudentShellAvatarButton(session: session, action: onOpenSidebar)
+                            .opacity(clampedAvatarOpacity)
+                            .allowsHitTesting(clampedAvatarOpacity > 0.02)
 
-                    Spacer(minLength: 12)
+                        Spacer(minLength: 12)
 
-                    if let searchText {
-                        DMSearchBar(text: searchText)
-                    } else {
-                        AppLogoMark(style: logoStyle)
-                            .frame(width: 146, height: 34)
+                        if let searchText {
+                            DMSearchBar(text: searchText)
+                        } else {
+                            Image("BrandLogo")
+                                .resizable()
+                                .renderingMode(.original)
+                                .scaledToFit()
+                                .frame(width: 188, height: 36)
+                                .accessibilityHidden(true)
+                        }
+
+                        Spacer(minLength: 12)
+
+                        Button(action: onOpenNotifications) {
+                            Image(systemName: "bell")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(foregroundColor)
+                                .frame(width: 38, height: 38)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Notifications")
                     }
 
-                    Spacer(minLength: 12)
-
-                    Button(action: onOpenNotifications) {
-                        Image(systemName: "bell")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(foregroundColor)
-                            .frame(width: 38, height: 38)
-                            .contentShape(Rectangle())
+                    if let homeFeedMode {
+                        HomeFeedModePicker(selection: homeFeedMode)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Notifications")
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + 6)
@@ -553,6 +604,35 @@ private struct StudentShellTopBar: View {
             .ignoresSafeArea(edges: .top)
         }
         .allowsHitTesting(true)
+    }
+}
+
+private struct HomeFeedModePicker: View {
+    @Binding var selection: HomeFeedMode
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(HomeFeedMode.allCases, id: \.self) { mode in
+                Button {
+                    selection = mode
+                } label: {
+                    Text(mode.rawValue)
+                        .font(.system(size: 13, weight: selection == mode ? .semibold : .medium))
+                        .foregroundStyle(selection == mode ? AppPalette.homeHeroNavy : .white.opacity(0.76))
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(
+                            Capsule()
+                                .fill(selection == mode ? Color.white : Color.clear)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(Color.white.opacity(0.08))
+        .clipShape(Capsule())
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 }
 
@@ -589,7 +669,7 @@ private struct BottomNavigationBar: View {
     @State private var poppingTab: AppTab?
     @State private var popResetTask: Task<Void, Never>?
 
-    private let tabs: [AppTab] = [.home, .explore, .dm, .profile]
+    private let tabs: [AppTab] = [.home, .explore, .simulator, .dm, .profile]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -650,6 +730,8 @@ private struct BottomNavigationBar: View {
             return "Home"
         case .explore:
             return "Explore"
+        case .simulator:
+            return "Pathivon Simulator"
         case .dm:
             return "Direct messages"
         case .profile:
@@ -873,6 +955,8 @@ private struct StudentSidebarDrawer: View {
     let onSelectPlus: () -> Void
     let onSelectHistory: () -> Void
     let onSelectFollowedCreators: () -> Void
+    let onSelectCompare: () -> Void
+    let onSelectPlan: () -> Void
     let onSelectSettings: () -> Void
     let onSelectPrivacy: () -> Void
     let onSelectHelp: () -> Void
@@ -940,6 +1024,16 @@ private struct StudentSidebarDrawer: View {
                     systemImage: "person.2",
                     title: "Creators you follow"
                 ) { onSelectFollowedCreators() }
+
+                StudentSidebarRow(
+                    systemImage: "arrow.left.arrow.right",
+                    title: "Compare paths"
+                ) { onSelectCompare() }
+
+                StudentSidebarRow(
+                    systemImage: "list.bullet.rectangle",
+                    title: "Review next-step plan"
+                ) { onSelectPlan() }
             }
             .padding(.horizontal, 12)
             .padding(.top, 6)
@@ -1018,6 +1112,81 @@ private struct StudentSidebarRow: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 15)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct StudentSidebarExpandableRow<Content: View>: View {
+    let systemImage: String
+    let title: String
+    @Binding var isExpanded: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                HStack(alignment: .center, spacing: 12) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(AppPalette.navy)
+                        .frame(width: 24, height: 24)
+
+                    Text(title)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(AppPalette.ink)
+
+                    Spacer()
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 15)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 2) {
+                    content
+                }
+                .padding(.leading, 36)
+                .padding(.bottom, 10)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+}
+
+private struct StudentSidebarSubrow: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1399,28 +1568,18 @@ private struct ExploreView: View {
     @State private var lastScrollDirection: RootChromeScrollDirection?
 
     var body: some View {
-        let topicLabels = DashboardContentStudio.topicLabels(
-            for: session.profile,
-            scenario: session.currentScenario
-        )
-        let feedItems = DashboardContentStudio.exploreFeed(
-            for: session.profile,
-            scenario: session.currentScenario,
-            posts: session.dashboardPosts,
-            creators: session.dashboardCreators,
+        let topicLabels = session.personalizedTopicLabels()
+        let feedItems = session.personalizedExploreFeed(
             selectedTopic: selectedTopic,
             searchText: searchText
         )
-        let featuredCreators = DashboardContentStudio.featuredCreators(
-            for: session.profile,
-            scenario: session.currentScenario,
-            creators: session.dashboardCreators
-        )
-        let newsItems = feedItems.filter { $0.post.kind == .marketUpdate }
-        let voiceItems = feedItems.filter { $0.post.kind != .marketUpdate }
+        let featuredCreators = session.personalizedFeaturedCreators()
+        let visibleFeedItems = selectedMode == .news
+            ? feedItems.filter { $0.post.kind == .marketUpdate }
+            : feedItems.filter { $0.post.kind != .marketUpdate }
 
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
+            LazyVStack(alignment: .leading, spacing: 22) {
                 ExploreHeader(anchorLabel: anchorLabel)
 
                 ExploreModePicker(selectedMode: $selectedMode)
@@ -1449,41 +1608,11 @@ private struct ExploreView: View {
 
                 if selectedMode == .news {
                     ExploreSection(title: "Market updates", eyebrow: "For you") {
-                        VStack(spacing: 0) {
-                            if newsItems.isEmpty {
-                                ExploreEmptyState(
-                                    title: "No news matches yet",
-                                    detail: "Try a broader topic or clear the search to surface more source-backed updates."
-                                )
-                            } else {
-                                ForEach(Array(newsItems.enumerated()), id: \.element.id) { index, item in
-                                    ExploreFeedRow(session: session, item: item)
-
-                                    if index < newsItems.count - 1 {
-                                        ExploreDivider()
-                                    }
-                                }
-                            }
-                        }
+                        feedList(items: visibleFeedItems)
                     }
                 } else {
                     ExploreSection(title: "Trusted voices", eyebrow: "Verified creators") {
-                        VStack(spacing: 0) {
-                            if voiceItems.isEmpty {
-                                ExploreEmptyState(
-                                    title: "No trusted voices match yet",
-                                    detail: "Try a broader topic or clear the search to surface more verified creators and posts."
-                                )
-                            } else {
-                                ForEach(Array(voiceItems.enumerated()), id: \.element.id) { index, item in
-                                    ExploreFeedRow(session: session, item: item)
-
-                                    if index < voiceItems.count - 1 {
-                                        ExploreDivider()
-                                    }
-                                }
-                            }
-                        }
+                        feedList(items: visibleFeedItems)
                     }
 
                     ExploreSection(title: "Recommended creators", eyebrow: "Who to follow") {
@@ -1511,6 +1640,41 @@ private struct ExploreView: View {
         .screenBackground()
         .onAppear {
             onTopAvatarVisibilityChange(true)
+        }
+        .task {
+            await session.ensureDashboardFeedLoaded()
+        }
+        .refreshable {
+            await session.refreshDashboardFeed()
+        }
+    }
+
+    @ViewBuilder
+    private func feedList(items: [DashboardContentMatch]) -> some View {
+        LazyVStack(spacing: 14) {
+            if items.isEmpty {
+                ExploreEmptyState(
+                    title: selectedMode == .news ? "No news matches yet" : "No trusted voices match yet",
+                    detail: selectedMode == .news
+                        ? "Try a broader topic or clear the search to surface more source-backed updates."
+                        : "Try a broader topic or clear the search to surface more verified creators and posts."
+                )
+            } else {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    FeedContentCard(session: session, item: item)
+                        .onAppear {
+                            if index >= max(0, items.count - 3) {
+                                Task { await session.loadMoreDashboardFeedIfNeeded(after: item.post.id) }
+                            }
+                        }
+                }
+
+                if session.isLoadingMoreDashboardFeed {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+            }
         }
     }
 
@@ -1662,6 +1826,7 @@ private struct ExploreTopicChip: View {
 private struct ExploreFeedRow: View {
     @ObservedObject var session: AppSession
     let item: DashboardContentMatch
+    @State private var showingPostDetail = false
     @State private var showingComments = false
     @State private var showingReportSheet = false
     @State private var showingCreatorProfile = false
@@ -1681,20 +1846,28 @@ private struct ExploreFeedRow: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text(item.post.title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(AppPalette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showingPostDetail = true
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.post.title)
+                        .font(AppTypography.bodyStrong)
+                        .foregroundStyle(AppPalette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            Text(item.post.summary)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                    Text(item.post.summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            Text(item.relevanceReason)
-                .font(.caption)
-                .foregroundStyle(AppPalette.navySoft)
-                .fixedSize(horizontal: false, vertical: true)
+                    Text(item.relevanceReason)
+                        .font(.caption)
+                        .foregroundStyle(AppPalette.navySoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
 
             HStack(alignment: .center, spacing: 10) {
                 Button {
@@ -1751,6 +1924,14 @@ private struct ExploreFeedRow: View {
                     ReportIconButton {
                         showingReportSheet = true
                     }
+
+                    BlockIconButton {
+                        if let creatorID = item.creator?.id {
+                            Task { await session.blockCreator(creatorID: creatorID) }
+                        } else {
+                            Task { await session.blockContent(item.post) }
+                        }
+                    }
                 }
 
                 ExploreSaveButton(isSaved: session.isSavedContent(item.post)) {
@@ -1759,6 +1940,9 @@ private struct ExploreFeedRow: View {
             }
         }
         .padding(.vertical, 14)
+        .navigationDestination(isPresented: $showingPostDetail) {
+            FeedPostDetailView(session: session, item: item)
+        }
         .navigationDestination(isPresented: $showingComments) {
             PostCommentsSheet(session: session, post: item.post)
         }
@@ -1819,6 +2003,10 @@ private struct ExploreCreatorRow: View {
                 Text("\(session.followerCount(for: creator.id)) followers")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                BlockIconButton {
+                    Task { await session.blockCreator(creatorID: creator.id) }
+                }
             }
         }
         .padding(.vertical, 14)
@@ -1873,5 +2061,249 @@ private struct ExploreDivider: View {
         Rectangle()
             .fill(AppPalette.line)
             .frame(height: 1)
+    }
+}
+
+// MARK: - Sidebar pan (directional, UIKit-backed)
+
+/// Drives the sidebar with a UIKit pan recognizer.
+///
+/// SwiftUI's `DragGesture` cannot be made directional: `.highPriorityGesture`
+/// claims vertical scrolls (breaking the feed) and `.simultaneousGesture` lets
+/// inner horizontal scroll views (post media, hashtag rows) steal the swipe.
+/// This recognizer only engages for the sidebar's open/close direction, yields
+/// vertical drags to scroll views so the page scrolls from anywhere, and
+/// preempts inner horizontal scroll views so a post picture does not move while
+/// the drawer is pulled over. Touches are scoped to the root content so a
+/// pushed detail screen's back-swipe is left untouched.
+private struct SidebarPanInstaller: ViewModifier {
+    let shouldEngage: () -> Bool
+    let isSidebarOpen: () -> Bool
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (CGFloat, CGFloat) -> Void
+
+    func body(content: Content) -> some View {
+        content.background(
+            SidebarPanRepresentable(
+                shouldEngage: shouldEngage,
+                isSidebarOpen: isSidebarOpen,
+                onChanged: onChanged,
+                onEnded: onEnded
+            )
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+        )
+    }
+}
+
+private struct SidebarPanRepresentable: UIViewRepresentable {
+    let shouldEngage: () -> Bool
+    let isSidebarOpen: () -> Bool
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            shouldEngage: shouldEngage,
+            isSidebarOpen: isSidebarOpen,
+            onChanged: onChanged,
+            onEnded: onEnded
+        )
+    }
+
+    func makeUIView(context: Context) -> SidebarPanAnchorView {
+        let view = SidebarPanAnchorView()
+        view.onMoveToWindow = { [weak view] in
+            context.coordinator.install(anchor: view)
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: SidebarPanAnchorView, context: Context) {
+        context.coordinator.shouldEngage = shouldEngage
+        context.coordinator.isSidebarOpen = isSidebarOpen
+        context.coordinator.onChanged = onChanged
+        context.coordinator.onEnded = onEnded
+        context.coordinator.install(anchor: uiView)
+    }
+
+    static func dismantleUIView(_ uiView: SidebarPanAnchorView, coordinator: Coordinator) {
+        coordinator.uninstall()
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var shouldEngage: () -> Bool
+        var isSidebarOpen: () -> Bool
+        var onChanged: (CGFloat) -> Void
+        var onEnded: (CGFloat, CGFloat) -> Void
+
+        private weak var installedWindow: UIWindow?
+        private var recognizer: DirectionalSidebarPanRecognizer?
+
+        init(
+            shouldEngage: @escaping () -> Bool,
+            isSidebarOpen: @escaping () -> Bool,
+            onChanged: @escaping (CGFloat) -> Void,
+            onEnded: @escaping (CGFloat, CGFloat) -> Void
+        ) {
+            self.shouldEngage = shouldEngage
+            self.isSidebarOpen = isSidebarOpen
+            self.onChanged = onChanged
+            self.onEnded = onEnded
+        }
+
+        func install(anchor: SidebarPanAnchorView?) {
+            guard let window = anchor?.window else { return }
+            guard installedWindow !== window else {
+                recognizer?.anchorView = anchor
+                return
+            }
+            uninstall()
+
+            let recognizer = DirectionalSidebarPanRecognizer(target: self, action: #selector(handlePan(_:)))
+            recognizer.delegate = self
+            recognizer.anchorView = anchor
+            recognizer.shouldEngage = { [weak self] in self?.shouldEngage() ?? false }
+            recognizer.isSidebarOpen = { [weak self] in self?.isSidebarOpen() ?? false }
+            window.addGestureRecognizer(recognizer)
+
+            self.recognizer = recognizer
+            self.installedWindow = window
+        }
+
+        func uninstall() {
+            if let recognizer {
+                recognizer.view?.removeGestureRecognizer(recognizer)
+            }
+            recognizer = nil
+            installedWindow = nil
+        }
+
+        @objc func handlePan(_ gesture: DirectionalSidebarPanRecognizer) {
+            guard let view = gesture.view else { return }
+            switch gesture.state {
+            case .began, .changed:
+                onChanged(gesture.translation(in: view).x)
+            case .ended, .cancelled, .failed:
+                onEnded(gesture.translation(in: view).x, gesture.velocity(in: view).x)
+            default:
+                break
+            }
+        }
+
+        // Run simultaneously with vertical scroll views so the feed scrolls
+        // freely no matter where the finger starts (text, photos, empty space).
+        // Block horizontal scroll views: we settle direction first, then either
+        // we fail (photo strip scrolls) or we activate (sidebar opens, strip stays).
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            if let scrollView = other.view as? UIScrollView {
+                return !scrollView.alwaysBounceHorizontal
+            }
+            return true
+        }
+
+        // Horizontal scroll views must wait for our direction decision (8 pt).
+        // After that: if we fail, they scroll; if we activate, sidebar wins.
+        // Vertical scroll views never wait — they scroll the instant UIKit lets them.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            if let scrollView = other.view as? UIScrollView {
+                return scrollView.alwaysBounceHorizontal
+            }
+            return false
+        }
+    }
+}
+
+private final class SidebarPanAnchorView: UIView {
+    var onMoveToWindow: (() -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        onMoveToWindow?()
+    }
+}
+
+private final class DirectionalSidebarPanRecognizer: UIPanGestureRecognizer {
+    var shouldEngage: () -> Bool = { true }
+    var isSidebarOpen: () -> Bool = { false }
+    weak var anchorView: UIView?
+
+    private var startLocation: CGPoint = .zero
+    private var hasDecided = false
+    private let decisionThreshold: CGFloat = 8
+
+    override func reset() {
+        super.reset()
+        hasDecided = false
+        startLocation = .zero
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        guard let touch = touches.first else { return }
+        startLocation = touch.location(in: view)
+
+        // Only act when interaction is allowed and the touch is on the root
+        // content (not a pushed detail screen sitting on top of it).
+        if !shouldEngage() || !isWithinRootContent(touch: touch, event: event) {
+            state = .failed
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesMoved(touches, with: event)
+        guard !hasDecided, let touch = touches.first else { return }
+
+        let current = touch.location(in: view)
+        let dx = current.x - startLocation.x
+        let dy = current.y - startLocation.y
+
+        guard abs(dx) + abs(dy) >= decisionThreshold else { return }
+        hasDecided = true
+
+        // Vertical movement belongs to the scroll views — let the page scroll.
+        guard abs(dx) > abs(dy) else {
+            state = .failed
+            return
+        }
+
+        guard shouldEngage() else {
+            state = .failed
+            return
+        }
+
+        // Engage only in the direction that drives the drawer: open on a
+        // rightward swipe, close on a leftward swipe. The opposite horizontal
+        // direction is handed back to inner scroll views.
+        if isSidebarOpen() {
+            if dx > 0 { state = .failed }
+        } else {
+            if dx < 0 { state = .failed }
+        }
+    }
+
+    private func isWithinRootContent(touch: UITouch, event: UIEvent?) -> Bool {
+        guard let window = view as? UIWindow ?? view?.window,
+              let root = rootContentView() else { return true }
+        let point = touch.location(in: window)
+        guard let hit = window.hitTest(point, with: event) else { return false }
+        return hit === root || hit.isDescendant(of: root)
+    }
+
+    private func rootContentView() -> UIView? {
+        var responder: UIResponder? = anchorView
+        while let current = responder {
+            if let viewController = current as? UIViewController {
+                return viewController.view
+            }
+            responder = current.next
+        }
+        return nil
     }
 }

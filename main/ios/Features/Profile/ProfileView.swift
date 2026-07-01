@@ -863,6 +863,13 @@ private struct CreatorStudioView: View {
                         title: "Post details",
                         fields: {
                             creatorField("Title", text: $draft.title)
+                            creatorMenuField("Format", currentValue: draft.contentFormat.title) {
+                                ForEach(FeedContentFormat.allCases, id: \.self) { format in
+                                    Button(format.title) {
+                                        draft.contentFormat = format
+                                    }
+                                }
+                            }
                             creatorMenuField("Post type", currentValue: draft.postType.title) {
                                 ForEach(CreatorPostType.allCases, id: \.self) { type in
                                     Button(type.title) {
@@ -894,6 +901,11 @@ private struct CreatorStudioView: View {
                                 "Topic tags",
                                 text: $draft.tagsText,
                                 prompt: "Comma-separated tags such as planning, job-market, engineering, graduate-school."
+                            )
+                            creatorTextEditor(
+                                "Media attachments",
+                                text: $draft.mediaAttachmentsText,
+                                prompt: "One per line: image|https://..., gif|https://..., or video|https://...|thumbnail-url"
                             )
                         }
                     )

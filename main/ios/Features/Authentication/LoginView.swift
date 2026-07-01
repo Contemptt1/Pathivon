@@ -1,4 +1,7 @@
 import SwiftUI
+import OSLog
+
+private let authUILogger = Logger(subsystem: "com.projectgrad.pathivon", category: "AuthUI")
 
 private enum AuthMode: String, CaseIterable {
     case signUp = "Sign up"
@@ -20,6 +23,7 @@ struct LoginView: View {
     @State private var schoolQuery: String
     @State private var password = ""
     @State private var isSubmitting = false
+    @State private var activeSubmissionID: UUID?
     @State private var hasLeftEmailField = false
     @State private var acceptedPolicies = false
     @State private var activePolicy: PolicyDocumentKind?
@@ -160,29 +164,57 @@ struct LoginView: View {
 
                             Button(isSubmitting ? "Working..." : (mode == .signUp ? "Create account" : "Log in")) {
                                 focusedField = nil
-                                isSubmitting = true
                                 session.setAuthError(nil)
+                                let submitMode = mode
+                                let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let normalizedSchool = SchoolDirectory.normalizedSchoolName(schoolQuery)
+                                let submittedDateOfBirth = dateOfBirth
+                                let submissionID = UUID()
+                                authUILogger.log("submit.tap mode=\(submitMode.rawValue) email=\(trimmedEmail) submission=\(submissionID.uuidString)")
+                                activeSubmissionID = submissionID
+                                isSubmitting = true
+
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+                                    guard activeSubmissionID == submissionID else { return }
+                                    authUILogger.error("submit.timeout submission=\(submissionID.uuidString)")
+                                    isSubmitting = false
+                                    activeSubmissionID = nil
+                                    session.setAuthError("Pathivon could not complete authentication in time. Check your connection and try again.")
+                                }
 
                                 Task {
-                                    do {
-                                        if mode == .signUp {
-                                            try await session.signUp(
-                                                email: email.trimmingCharacters(in: .whitespacesAndNewlines),
-                                                password: password.trimmingCharacters(in: .whitespacesAndNewlines),
-                                                schoolName: SchoolDirectory.normalizedSchoolName(schoolQuery),
-                                                dateOfBirth: dateOfBirth
-                                            )
-                                        } else {
-                                            try await session.logIn(
-                                                email: email.trimmingCharacters(in: .whitespacesAndNewlines),
-                                                password: password.trimmingCharacters(in: .whitespacesAndNewlines)
-                                            )
+                                    defer {
+                                        if activeSubmissionID == submissionID {
+                                            authUILogger.log("submit.defer.clear submission=\(submissionID.uuidString)")
+                                            activeSubmissionID = nil
+                                            isSubmitting = false
                                         }
-                                    } catch {
-                                        session.setAuthError(error.localizedDescription)
                                     }
 
-                                    isSubmitting = false
+                                    do {
+                                        if submitMode == .signUp {
+                                            try await submitWithTimeout(seconds: 20) {
+                                                try await session.signUp(
+                                                    email: trimmedEmail,
+                                                    password: trimmedPassword,
+                                                    schoolName: normalizedSchool,
+                                                    dateOfBirth: submittedDateOfBirth
+                                                )
+                                            }
+                                        } else {
+                                            try await submitWithTimeout(seconds: 20) {
+                                                try await session.performStudentLogin(
+                                                    email: trimmedEmail,
+                                                    password: trimmedPassword
+                                                )
+                                            }
+                                        }
+                                        authUILogger.log("submit.success mode=\(submitMode.rawValue) submission=\(submissionID.uuidString)")
+                                    } catch {
+                                        authUILogger.error("submit.failure mode=\(submitMode.rawValue) submission=\(submissionID.uuidString) error=\(error.localizedDescription)")
+                                        session.setAuthError(error.localizedDescription)
+                                    }
                                 }
                             }
                             .buttonStyle(.borderedProminent)
@@ -380,6 +412,26 @@ struct LoginView: View {
     }
 }
 
+private func submitWithTimeout(
+    seconds: Double,
+    operation: @escaping @Sendable () async throws -> Void
+) async throws {
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        group.addTask {
+            try await operation()
+        }
+
+        group.addTask {
+            try await Task.sleep(for: .seconds(seconds))
+            throw AuthServiceError.remote("Pathivon could not complete authentication in time. Check your connection and try again.")
+        }
+
+        let result = try await group.next()
+        group.cancelAll()
+        _ = result
+    }
+}
+
 private struct NonStudentLoginView: View {
     private enum Field: Hashable {
         case email
@@ -393,7 +445,6 @@ private struct NonStudentLoginView: View {
     @State private var activePolicy: PolicyDocumentKind?
     @State private var email = ""
     @State private var password = ""
-    @State private var isSubmitting = false
     @FocusState private var focusedField: Field?
 
     private var canContinue: Bool {
@@ -473,29 +524,19 @@ private struct NonStudentLoginView: View {
                                     .foregroundStyle(.orange)
                             }
 
-                            Button(isSubmitting ? "Working..." : "Sign in") {
+                            Button(session.isPerformingNonStudentLogin ? "Working..." : "Sign in") {
                                 focusedField = nil
-                                isSubmitting = true
                                 session.setAuthError(nil)
-
-                                Task {
-                                    do {
-                                        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        try await session.logInNonStudent(
-                                            email: trimmedEmail,
-                                            password: password.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        )
-                                        dismiss()
-                                    } catch {
-                                        session.setAuthError(error.localizedDescription)
-                                    }
-
-                                    isSubmitting = false
-                                }
+                                let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+                                session.submitNonStudentLogin(
+                                    email: trimmedEmail,
+                                    password: trimmedPassword
+                                )
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(AppPalette.navy)
-                            .disabled(!canContinue || isSubmitting)
+                            .disabled(!canContinue || session.isPerformingNonStudentLogin)
 
                             Button("Back to student sign up") {
                                 dismiss()
@@ -531,9 +572,7 @@ private struct NonStudentLoginView: View {
             NonStudentAccessRequestView(session: session)
         }
         .fullScreenCover(isPresented: $showingClaimAccess) {
-            NonStudentClaimAccessView(session: session) {
-                dismiss()
-            }
+            NonStudentClaimAccessView(session: session)
         }
         .fullScreenCover(item: $activePolicy) { policy in
             NavigationStack {
@@ -772,11 +811,9 @@ private struct NonStudentClaimAccessView: View {
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var session: AppSession
-    let onSuccess: () -> Void
     @State private var email = ""
     @State private var password = ""
     @State private var confirmPassword = ""
-    @State private var isSubmitting = false
     @FocusState private var focusedField: Field?
 
     private var passwordsMatch: Bool {
@@ -846,30 +883,19 @@ private struct NonStudentClaimAccessView: View {
                                     .foregroundStyle(.orange)
                             }
 
-                            Button(isSubmitting ? "Working..." : "Create non-student account") {
+                            Button(session.isPerformingNonStudentClaim ? "Working..." : "Create non-student account") {
                                 focusedField = nil
-                                isSubmitting = true
                                 session.setAuthError(nil)
-
-                                Task {
-                                    do {
-                                        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        try await session.signUpNonStudent(
-                                            email: trimmedEmail,
-                                            password: password.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        )
-
-                                        onSuccess()
-                                    } catch {
-                                        session.setAuthError(error.localizedDescription)
-                                    }
-
-                                    isSubmitting = false
-                                }
+                                let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+                                session.submitNonStudentClaim(
+                                    email: trimmedEmail,
+                                    password: trimmedPassword
+                                )
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(AppPalette.navy)
-                            .disabled(!canSubmit || isSubmitting)
+                            .disabled(!canSubmit || session.isPerformingNonStudentClaim)
 
                             Text("If your request was approved but email confirmation is enabled, confirm the email first and then use non-student sign in.")
                                 .font(.caption)

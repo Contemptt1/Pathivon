@@ -1,0 +1,566 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Pathivon Design System (PDS)
+//
+// Structural design tokens + reusable components for the Pathivon revamp.
+// Color is sourced from `AppPalette` (the established brand truth) so there is
+// one palette, not two. This file adds the spacing / radius / border / motion /
+// type scales and the component library the screens compose from.
+//
+// Design direction: dark, near-black or deep-navy canvases, white primary text,
+// muted cool-gray secondary, thin separators instead of heavy containers,
+// rounded pill controls, big-number hierarchy, restrained accent (navy).
+// Cards only where grouping/interaction warrants it.
+
+enum PDS {
+
+    // MARK: Spacing — 8pt foundation, 4pt half-steps where needed
+    enum Space {
+        static let xxs: CGFloat = 2
+        static let xs: CGFloat = 4
+        static let sm: CGFloat = 8
+        static let md: CGFloat = 12
+        static let lg: CGFloat = 16
+        static let xl: CGFloat = 20
+        static let xxl: CGFloat = 24
+        static let xxxl: CGFloat = 32
+        static let huge: CGFloat = 44
+
+        /// Standard horizontal screen margin.
+        static let screenH: CGFloat = 20
+        /// Standard bottom inset to clear the tab bar.
+        static let bottomChrome: CGFloat = 108
+    }
+
+    // MARK: Radius
+    enum Radius {
+        static let sm: CGFloat = 10
+        static let md: CGFloat = 14
+        static let lg: CGFloat = 18
+        static let xl: CGFloat = 24
+        static let pill: CGFloat = 999
+    }
+
+    // MARK: Borders / hairlines
+    enum Border {
+        static let hairline: CGFloat = 1
+        static let strong: CGFloat = 1.5
+    }
+
+    // MARK: Motion — single source for durations; respects Reduce Motion at call sites
+    enum Motion {
+        static let quick: Double = 0.16
+        static let base: Double = 0.22
+        static let settle: Double = 0.30
+
+        static var reveal: Animation { .easeOut(duration: settle) }
+        static var press: Animation { .easeOut(duration: quick) }
+        static var expand: Animation { .easeInOut(duration: base) }
+    }
+
+    // MARK: Type scale — system font, Dynamic Type friendly
+    enum TypeScale {
+        /// Big hero metric (e.g. composite score, dollar totals).
+        static let displayXL = Font.system(size: 40, weight: .bold, design: .default)
+        static let display = Font.system(size: 32, weight: .bold, design: .default)
+        static let screenTitle = Font.system(size: 26, weight: .semibold)
+        static let sectionTitle = Font.system(size: 19, weight: .semibold)
+        static let bodyStrong = Font.system(size: 15, weight: .semibold)
+        static let body = Font.system(size: 15, weight: .regular)
+        static let callout = Font.system(size: 14, weight: .regular)
+        static let label = Font.system(size: 12, weight: .semibold)
+        static let mono = Font.system(size: 15, weight: .semibold, design: .rounded)
+
+        /// Eyebrow tracking for uppercase labels.
+        static let eyebrowTracking: CGFloat = 1.4
+    }
+
+    // MARK: Semantic color — derived from the brand palette, meaning only
+    enum Semantic {
+        static let positive = AppPalette.success
+        static let negative = Color(
+            light: UIColor(red: 188 / 255, green: 58 / 255, blue: 47 / 255, alpha: 1),
+            dark: UIColor(red: 240 / 255, green: 124 / 255, blue: 112 / 255, alpha: 1)
+        )
+        static let warning = Color(
+            light: UIColor(red: 168 / 255, green: 118 / 255, blue: 24 / 255, alpha: 1),
+            dark: UIColor(red: 226 / 255, green: 184 / 255, blue: 92 / 255, alpha: 1)
+        )
+        static let accent = AppPalette.navy
+
+        /// Neutral fill for inactive controls / skeletons.
+        static let neutralFill = AppPalette.line
+    }
+}
+
+// Local light/dark color initializer (mirrors AppTheme's private one).
+private extension Color {
+    init(light: UIColor, dark: UIColor) {
+        self.init(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        })
+    }
+}
+
+// MARK: - Buttons
+
+enum PDSButtonKind {
+    case primary   // filled navy, white label — the one obvious action
+    case secondary // bordered, ink label
+    case ghost     // text-only, navy label
+    case destructive
+}
+
+struct PDSButtonStyle: ButtonStyle {
+    var kind: PDSButtonKind = .primary
+    var fullWidth: Bool = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(PDS.TypeScale.bodyStrong)
+            .foregroundStyle(foreground)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .padding(.vertical, 14)
+            .padding(.horizontal, fullWidth ? 16 : 22)
+            .background(background(pressed: configuration.isPressed))
+            .overlay(
+                RoundedRectangle(cornerRadius: PDS.Radius.pill, style: .continuous)
+                    .stroke(borderColor, lineWidth: kind == .secondary ? PDS.Border.hairline : 0)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.pill, style: .continuous))
+            .opacity(isEnabled ? 1 : 0.45)
+            .contentShape(RoundedRectangle(cornerRadius: PDS.Radius.pill, style: .continuous))
+            .animation(PDS.Motion.press, value: configuration.isPressed)
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .primary, .destructive: return .white
+        case .secondary: return AppPalette.ink
+        case .ghost: return AppPalette.navy
+        }
+    }
+
+    private func background(pressed: Bool) -> some View {
+        let base: Color
+        switch kind {
+        case .primary: base = AppPalette.navy
+        case .destructive: base = PDS.Semantic.negative
+        case .secondary, .ghost: base = .clear
+        }
+        return base.opacity(pressed ? 0.82 : 1)
+    }
+
+    private var borderColor: Color {
+        kind == .secondary ? AppPalette.line.opacity(2) : .clear
+    }
+}
+
+extension View {
+    /// Apply a Pathivon button style. Use on a `Button`'s label.
+    func pdsButton(_ kind: PDSButtonKind = .primary, fullWidth: Bool = true) -> some View {
+        buttonStyle(PDSButtonStyle(kind: kind, fullWidth: fullWidth))
+    }
+}
+
+// MARK: - Segmented filter (pill row)
+
+struct PDSSegmentedControl<Value: Hashable>: View {
+    let options: [Value]
+    @Binding var selection: Value
+    let title: (Value) -> String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var ns
+
+    var body: some View {
+        HStack(spacing: PDS.Space.xs) {
+            ForEach(options, id: \.self) { option in
+                let isSelected = option == selection
+                Button {
+                    selection = option
+                } label: {
+                    Text(title(option))
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? AppPalette.ink : Color.secondary)
+                        .padding(.horizontal, PDS.Space.md)
+                        .padding(.vertical, PDS.Space.sm)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(AppPalette.surfaceRaised)
+                                    .matchedGeometryEffect(id: "pdsSeg", in: ns)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            }
+        }
+        .padding(PDS.Space.xs)
+        .background(Capsule().fill(AppPalette.line.opacity(1.4)))
+        .animation(reduceMotion ? nil : PDS.Motion.expand, value: selection)
+    }
+}
+
+// MARK: - Filter pill (standalone, toggle)
+
+struct PDSFilterPill: View {
+    let label: String
+    var isOn: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isOn ? .white : AppPalette.ink)
+                .padding(.horizontal, PDS.Space.lg)
+                .padding(.vertical, PDS.Space.sm)
+                .background(
+                    Capsule().fill(isOn ? AppPalette.navy : AppPalette.surfaceRaised)
+                )
+                .overlay(
+                    Capsule().stroke(AppPalette.line, lineWidth: isOn ? 0 : PDS.Border.hairline)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Section header
+
+struct PDSSectionHeader: View {
+    let title: String
+    var eyebrow: String? = nil
+    var trailingLabel: String? = nil
+    var onTrailingTap: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .lastTextBaseline) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxs) {
+                if let eyebrow {
+                    Text(eyebrow.uppercased())
+                        .font(PDS.TypeScale.label)
+                        .tracking(PDS.TypeScale.eyebrowTracking)
+                        .foregroundStyle(.secondary)
+                }
+                Text(title)
+                    .font(PDS.TypeScale.sectionTitle)
+                    .foregroundStyle(AppPalette.ink)
+            }
+            Spacer(minLength: PDS.Space.md)
+            if let trailingLabel {
+                Button {
+                    onTrailingTap?()
+                } label: {
+                    HStack(spacing: 2) {
+                        Text(trailingLabel)
+                            .font(PDS.TypeScale.label)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(AppPalette.navy)
+                }
+                .buttonStyle(.plain)
+                .disabled(onTrailingTap == nil)
+            }
+        }
+    }
+}
+
+// MARK: - Stat block (big-number hierarchy)
+
+struct PDSStatBlock: View {
+    let value: String
+    let label: String
+    var delta: String? = nil
+    var deltaDirection: PDSDeltaDirection = .neutral
+    var alignment: HorizontalAlignment = .leading
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: PDS.Space.xxs) {
+            Text(label.uppercased())
+                .font(PDS.TypeScale.label)
+                .tracking(PDS.TypeScale.eyebrowTracking)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(PDS.TypeScale.display)
+                .foregroundStyle(AppPalette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if let delta {
+                HStack(spacing: 3) {
+                    if let symbol = deltaDirection.symbol {
+                        Image(systemName: symbol)
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    Text(delta)
+                        .font(PDS.TypeScale.callout.weight(.semibold))
+                }
+                .foregroundStyle(deltaDirection.color)
+            }
+        }
+        .frame(maxWidth: alignment == .center ? .infinity : nil, alignment: frameAlignment)
+    }
+
+    private var frameAlignment: Alignment {
+        switch alignment {
+        case .center: return .center
+        case .trailing: return .trailing
+        default: return .leading
+        }
+    }
+}
+
+enum PDSDeltaDirection {
+    case up, down, neutral
+
+    var color: Color {
+        switch self {
+        case .up: return PDS.Semantic.positive
+        case .down: return PDS.Semantic.negative
+        case .neutral: return .secondary
+        }
+    }
+
+    var symbol: String? {
+        switch self {
+        case .up: return "arrow.up.right"
+        case .down: return "arrow.down.right"
+        case .neutral: return nil
+        }
+    }
+}
+
+// MARK: - Scannable data row (thin separators, not cards)
+
+struct PDSDataRow<Trailing: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    var systemImage: String? = nil
+    var showsChevron: Bool = false
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: PDS.Space.md) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(AppPalette.navy)
+                    .frame(width: 28, height: 28)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: PDS.Space.sm)
+            trailing()
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.vertical, 14)
+        .contentShape(Rectangle())
+    }
+}
+
+extension PDSDataRow where Trailing == EmptyView {
+    init(title: String, subtitle: String? = nil, systemImage: String? = nil, showsChevron: Bool = false) {
+        self.init(title: title, subtitle: subtitle, systemImage: systemImage, showsChevron: showsChevron) { EmptyView() }
+    }
+}
+
+// MARK: - Hairline divider
+
+struct PDSDivider: View {
+    var inset: CGFloat = 0
+    var body: some View {
+        Rectangle()
+            .fill(AppPalette.line)
+            .frame(height: PDS.Border.hairline)
+            .padding(.leading, inset)
+    }
+}
+
+// MARK: - Card (use sparingly, only when grouping/interaction warrants)
+
+struct PDSCard<Content: View>: View {
+    var padding: CGFloat = PDS.Space.lg
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        content()
+            .padding(padding)
+            .background(AppPalette.surfaceRaised)
+            .overlay(
+                RoundedRectangle(cornerRadius: PDS.Radius.lg, style: .continuous)
+                    .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.lg, style: .continuous))
+    }
+}
+
+// MARK: - Skeleton loader
+
+struct PDSSkeleton: View {
+    var width: CGFloat? = nil
+    var height: CGFloat = 14
+    var cornerRadius: CGFloat = PDS.Radius.sm
+    @State private var shimmer = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(AppPalette.line.opacity(1.2))
+            .frame(width: width, height: height)
+            .opacity(reduceMotion ? 0.7 : (shimmer ? 0.45 : 0.9))
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                    shimmer = true
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A stack of skeleton lines for list-style loading.
+struct PDSSkeletonRows: View {
+    var count: Int = 4
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.xl) {
+            ForEach(0..<count, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                    PDSSkeleton(width: 140, height: 16)
+                    PDSSkeleton(height: 12)
+                    PDSSkeleton(width: 220, height: 12)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Empty / error states
+
+struct PDSEmptyState: View {
+    let title: String
+    let message: String
+    var systemImage: String = "tray"
+    var actionLabel: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: PDS.Space.md) {
+            Image(systemName: systemImage)
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(.tertiary)
+            Text(title)
+                .font(PDS.TypeScale.sectionTitle)
+                .foregroundStyle(AppPalette.ink)
+                .multilineTextAlignment(.center)
+            Text(message)
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let actionLabel, let action {
+                Button(actionLabel, action: action)
+                    .pdsButton(.secondary, fullWidth: false)
+                    .padding(.top, PDS.Space.xs)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, PDS.Space.xxxl)
+        .padding(.horizontal, PDS.Space.xl)
+    }
+}
+
+struct PDSErrorState: View {
+    let message: String
+    var onRetry: (() -> Void)? = nil
+
+    var body: some View {
+        PDSEmptyState(
+            title: "Something went wrong",
+            message: message,
+            systemImage: "exclamationmark.triangle",
+            actionLabel: onRetry == nil ? nil : "Try again",
+            action: onRetry
+        )
+    }
+}
+
+// MARK: - Status badge (color-independent: icon + text)
+
+struct PDSStatusBadge: View {
+    enum Tone { case positive, negative, warning, neutral }
+    let label: String
+    var tone: Tone = .neutral
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .bold))
+            Text(label)
+                .font(PDS.TypeScale.label)
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, PDS.Space.sm)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(color.opacity(0.12)))
+    }
+
+    private var color: Color {
+        switch tone {
+        case .positive: return PDS.Semantic.positive
+        case .negative: return PDS.Semantic.negative
+        case .warning: return PDS.Semantic.warning
+        case .neutral: return AppPalette.navy
+        }
+    }
+
+    private var icon: String {
+        switch tone {
+        case .positive: return "checkmark"
+        case .negative: return "xmark"
+        case .warning: return "exclamationmark"
+        case .neutral: return "circle.fill"
+        }
+    }
+}
+
+// MARK: - Confidence / progress meter (honest, labeled)
+
+struct PDSMeter: View {
+    let value: Int            // 0...100
+    var trackHeight: CGFloat = 8
+    var accent: Color = AppPalette.navy
+
+    private var clamped: CGFloat { CGFloat(min(max(value, 0), 100)) / 100 }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(AppPalette.line.opacity(1.4))
+                Capsule()
+                    .fill(accent)
+                    .frame(width: max(trackHeight, geo.size.width * clamped))
+            }
+        }
+        .frame(height: trackHeight)
+        .accessibilityElement()
+        .accessibilityLabel("Score")
+        .accessibilityValue("\(value) out of 100")
+    }
+}

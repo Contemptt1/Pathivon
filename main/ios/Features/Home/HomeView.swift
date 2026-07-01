@@ -1,138 +1,121 @@
 import SwiftUI
+import UIKit
+
+enum HomeFeedMode: String, CaseIterable {
+    case forYou = "For You"
+    case following = "Following"
+}
 
 struct HomeView: View {
     @ObservedObject var session: AppSession
+    @Binding var selectedFeedMode: HomeFeedMode
     let topContentInset: CGFloat
-    let heroTopInset: CGFloat
     let onOpenProfile: () -> Void
     let onTopAvatarVisibilityChange: (Bool) -> Void
     @State private var lastScrollDirection: RootChromeScrollDirection?
+    @State private var pullDistance: CGFloat = 0
 
     var body: some View {
-        let marketUpdates = DashboardContentStudio.marketUpdates(
-            for: session.profile,
-            scenario: session.currentScenario,
-            posts: session.dashboardPosts,
-            creators: session.dashboardCreators
-        )
-        let trustedVoices = DashboardContentStudio.trustedVoices(
-            for: session.profile,
-            scenario: session.currentScenario,
-            posts: session.dashboardPosts,
-            creators: session.dashboardCreators
-        )
+        let feedItems = displayedFeedItems
 
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
-                DashboardGreetingHeader(
-                    greeting: greetingLine,
-                    name: greetingName,
-                    hasScenario: session.currentScenario != nil,
-                    topInset: heroTopInset
-                )
-                .padding(.horizontal, -20)
-
-                HomeSection(title: "What's changing", eyebrow: "Market updates") {
-                    DashboardUpdateRail(session: session, items: marketUpdates)
+        ZStack(alignment: .top) {
+            ScrollView(showsIndicators: false) {
+                GeometryReader { proxy in
+                    Color.clear
+                        .preference(
+                            key: HomePullDistancePreferenceKey.self,
+                            value: max(proxy.frame(in: .named("homeFeedScroll")).minY, 0)
+                        )
                 }
+                .frame(height: 0)
 
-                HomeSection(title: "Trusted voices", eyebrow: "Suggested for you") {
-                    DashboardFollowingPanel(session: session, items: trustedVoices)
-                }
-
-                HomeSection(title: "Continue your journey", eyebrow: "Next up") {
-                    VStack(spacing: 0) {
-                        NavigationLink {
-                            SimulatorOverviewView(
-                                session: session,
-                                onOpenProfile: onOpenProfile,
-                                showsDashboardBackButton: true
-                            )
-                        } label: {
-                            DashboardActionRow(
-                                systemImage: "point.3.connected.trianglepath.dotted",
-                                title: "Open Pathivon Simulator",
-                                subtitle: simulatorSubtitle
-                            )
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if feedItems.isEmpty && session.isLoadingDashboardFeed {
+                        ProgressView()
+                            .tint(.white.opacity(0.92))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 36)
+                    } else if feedItems.isEmpty {
+                        HomeFeedEmptyState(
+                            title: selectedFeedMode == .following ? "No followed posts yet" : "No feed content yet",
+                            detail: selectedFeedMode == .following
+                                ? "Follow creators to build a tighter stream here."
+                                : "Pull to refresh or keep exploring. New posts, articles, and market updates will appear here."
+                        )
+                    } else {
+                        ForEach(Array(feedItems.enumerated()), id: \.element.id) { index, item in
+                            FeedContentCard(session: session, item: item)
+                                .onAppear {
+                                    if index >= max(0, feedItems.count - 3) {
+                                        Task { await session.loadMoreDashboardFeedIfNeeded(after: item.post.id) }
+                                    }
+                                }
                         }
-                        .buttonStyle(.plain)
 
-                        DashboardDivider()
-
-                        NavigationLink {
-                            CompareView(session: session, showsDashboardBackButton: true)
-                        } label: {
-                            DashboardActionRow(
-                                systemImage: "arrow.left.arrow.right",
-                                title: "Compare paths",
-                                subtitle: "Review the current path against an alternate and see the tradeoffs."
-                            )
+                        if session.isLoadingMoreDashboardFeed {
+                            ProgressView()
+                                .tint(.white.opacity(0.92))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 16)
                         }
-                        .buttonStyle(.plain)
-
-                        DashboardDivider()
-
-                        NavigationLink {
-                            PlanView(session: session, showsDashboardBackButton: true)
-                        } label: {
-                            DashboardActionRow(
-                                systemImage: "list.bullet.rectangle",
-                                title: "Review your next-step plan",
-                                subtitle: "Turn the current recommendation into a short validation and action sequence."
-                            )
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
-
-                HomeSection(title: "Saved and recommended", eyebrow: "Snapshot") {
-                    DashboardSnapshotPanel(
-                        scenario: session.currentScenario,
-                        savedScenarioCount: session.savedScenarios.count,
-                        recommendationRunCount: session.recommendationRuns.count
-                    )
-                }
+                .padding(.horizontal, 16)
+                .padding(.top, topContentInset + 8)
+                .padding(.bottom, 108)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, topContentInset)
-            .padding(.bottom, 108)
+            .coordinateSpace(name: "homeFeedScroll")
+
+            HomePullRefreshIndicator(
+                progress: pullProgress,
+                isRefreshing: session.isRefreshingDashboardFeed
+            )
+            .padding(.top, max(10, topContentInset - 26))
+            .offset(y: min(pullDistance * 0.38, 26))
+            .allowsHitTesting(false)
         }
         .rootChromeVisibilityDrag(
             lastDirection: $lastScrollDirection,
             onVisibilityChange: onTopAvatarVisibilityChange
         )
         .toolbar(.hidden, for: .navigationBar)
-        .screenBackground()
+        .background(AppPalette.homeHeroNavy)
         .onAppear {
             onTopAvatarVisibilityChange(true)
         }
+        .task {
+            await session.ensureDashboardFeedLoaded()
+        }
+        .onPreferenceChange(HomePullDistancePreferenceKey.self) { value in
+            pullDistance = value
+        }
+        .refreshable {
+            triggerRefreshHaptic()
+            await session.refreshDashboardFeed()
+        }
     }
 
-    private var greetingName: String {
-        let trimmedPreferred = session.profile.preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedPreferred.isEmpty {
-            return trimmedPreferred
+    private var displayedFeedItems: [DashboardContentMatch] {
+        let items = session.personalizedHomeFeed()
+        switch selectedFeedMode {
+        case .forYou:
+            return items
+        case .following:
+            return items.filter { item in
+                guard let creator = item.creator else { return false }
+                return session.isFollowingCreator(creator.id)
+            }
         }
-
-        let trimmedFirst = session.profile.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedFirst.isEmpty {
-            return trimmedFirst
-        }
-
-        return "there"
     }
 
-    private var greetingLine: String {
-        let hour = Calendar.current.component(.hour, from: Date())
+    private var pullProgress: CGFloat {
+        min(max(pullDistance / 88, 0), 1.15)
+    }
 
-        switch hour {
-        case 5..<12:
-            return "Good morning"
-        case 12..<17:
-            return "Good afternoon"
-        default:
-            return "Good evening"
-        }
+    private func triggerRefreshHaptic() {
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.prepare()
+        generator.impactOccurred(intensity: 0.95)
     }
 
     private var simulatorSubtitle: String {
@@ -144,12 +127,81 @@ struct HomeView: View {
     }
 }
 
+private struct HomePullRefreshIndicator: View {
+    let progress: CGFloat
+    let isRefreshing: Bool
+
+    private var displayedProgress: CGFloat {
+        isRefreshing ? 1 : min(progress, 1)
+    }
+
+    var body: some View {
+        let shouldShow = isRefreshing || progress > 0.02
+
+        ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.18), lineWidth: 3)
+
+            Circle()
+                .trim(from: 0, to: max(0.06, displayedProgress * 0.92))
+                .stroke(
+                    Color.white,
+                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                )
+                .rotationEffect(.degrees(rotationAngle))
+        }
+        .frame(width: 26, height: 26)
+        .scaleEffect(0.76 + min(progress, 1) * 0.3)
+        .opacity(shouldShow ? min(1, max(progress * 1.4, isRefreshing ? 1 : 0.18)) : 0)
+        .animation(.easeOut(duration: 0.16), value: progress)
+        .animation(.easeOut(duration: 0.16), value: isRefreshing)
+    }
+
+    private var rotationAngle: Double {
+        if isRefreshing {
+            return 360
+        }
+        return Double(progress) * 300
+    }
+}
+
+private struct HomePullDistancePreferenceKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+private struct HomeFeedEmptyState: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(AppTypography.bodyStrong)
+                .foregroundStyle(.white)
+
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.72))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 18)
+    }
+}
+
+private enum SimulatorSaveState { case idle, saving, saved, failed }
+
 struct SimulatorOverviewView: View {
     @ObservedObject var session: AppSession
+    var topContentInset: CGFloat = 56
     let onOpenProfile: () -> Void
     let showsDashboardBackButton: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var showsPlusOffer = true
+    @State private var scenarioSaveState: SimulatorSaveState = .idle
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -169,18 +221,15 @@ struct SimulatorOverviewView: View {
 
                     if let scenario = session.currentScenario {
                         HomeHeroDashboard(
-                            scenario: scenario
+                            scenario: scenario,
+                            topInset: showsDashboardBackButton ? 56 : topContentInset
                         )
                         .padding(.horizontal, -20)
 
-                        if showsPlusOffer {
-                            PathivonPlusOffer {
-                                withAnimation(.easeInOut(duration: 0.22)) {
-                                    showsPlusOffer = false
-                                }
-                            }
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                        }
+                        SimulatorSaveActionRow(
+                            saveState: scenarioSaveState,
+                            onSave: saveScenario
+                        )
 
                         HomeSection(title: "Score drivers", eyebrow: "Signals") {
                             ScoreSignalPanel(scores: scenario.primaryRecommendation.scores)
@@ -210,6 +259,15 @@ struct SimulatorOverviewView: View {
 
                         HomeSection(title: "Next moves", eyebrow: "Actions") {
                             NextMoveRail(nextSteps: Array(scenario.primaryRecommendation.nextSteps.prefix(3)))
+                        }
+
+                        if showsPlusOffer {
+                            PathivonPlusOffer {
+                                withAnimation(.easeInOut(duration: 0.22)) {
+                                    showsPlusOffer = false
+                                }
+                            }
+                            .transition(.opacity)
                         }
                     } else {
                         EmptyHomePanel(onOpenProfile: onOpenProfile)
@@ -260,69 +318,74 @@ struct SimulatorOverviewView: View {
         }
         return id
     }
+
+    private func saveScenario() {
+        guard scenarioSaveState != .saving else { return }
+        scenarioSaveState = .saving
+        Task {
+            await session.saveCurrentScenario()
+            await MainActor.run {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    let succeeded = session.syncStatusMessage?.contains("Scenario saved") == true
+                    scenarioSaveState = succeeded ? .saved : .failed
+                }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(3))
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        scenarioSaveState = .idle
+                    }
+                }
+            }
+        }
+    }
 }
 
-private struct DashboardGreetingHeader: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let greeting: String
-    let name: String
-    let hasScenario: Bool
-    let topInset: CGFloat
+private struct SimulatorSaveActionRow: View {
+    let saveState: SimulatorSaveState
+    let onSave: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(greeting)
+        rowContent
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 2)
+    }
+
+    @ViewBuilder private var rowContent: some View {
+        switch saveState {
+        case .idle:
+            Button(action: onSave) {
+                Label("Save this scenario", systemImage: "bookmark")
                     .font(AppTypography.label)
-                    .tracking(1.2)
-                    .foregroundStyle(eyebrowColor)
-
-                Text(name)
-                    .font(.system(size: 34, weight: .bold))
-                    .foregroundStyle(titleColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(AppPalette.navy)
             }
-
-            Text(headerSummary)
-                .font(.subheadline)
-                .foregroundStyle(summaryColor)
-                .fixedSize(horizontal: false, vertical: true)
+            .buttonStyle(.plain)
+        case .saving:
+            HStack(spacing: 8) {
+                ProgressView()
+                    .tint(AppPalette.navy)
+                    .scaleEffect(0.8)
+                Text("Saving...")
+                    .font(AppTypography.label)
+                    .foregroundStyle(.secondary)
+            }
+        case .saved:
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(AppPalette.success)
+                Text("Scenario saved")
+                    .font(AppTypography.label)
+                    .foregroundStyle(.secondary)
+            }
+        case .failed:
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.circle")
+                    .foregroundStyle(.secondary)
+                Text("Could not save — sign in to use this feature.")
+                    .font(AppTypography.label)
+                    .foregroundStyle(.secondary)
+            }
         }
-        .padding(.horizontal, 22)
-        .padding(.top, topInset)
-        .padding(.bottom, 26)
-        .background {
-            HeroBackground()
-                .ignoresSafeArea(edges: .top)
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(dividerColor)
-                .frame(height: 1)
-        }
-    }
-
-    private var headerSummary: String {
-        hasScenario
-            ? "Here are the updates, voices, and recommended moves most relevant to where your path is leaning."
-            : "Here are the updates, voices, and recommended moves Pathivon will use to keep your direction in view."
-    }
-
-    private var titleColor: Color {
-        colorScheme == .dark ? .white : AppPalette.ink
-    }
-
-    private var summaryColor: Color {
-        colorScheme == .dark ? .white.opacity(0.84) : AppPalette.ink.opacity(0.78)
-    }
-
-    private var eyebrowColor: Color {
-        colorScheme == .dark ? .white.opacity(0.72) : AppPalette.ink.opacity(0.58)
-    }
-
-    private var dividerColor: Color {
-        colorScheme == .dark ? Color.white.opacity(0.12) : AppPalette.line
     }
 }
 
@@ -344,6 +407,7 @@ private struct DashboardUpdateRail: View {
 private struct DashboardUpdateCard: View {
     @ObservedObject var session: AppSession
     let item: DashboardContentMatch
+    @State private var showingPostDetail = false
     @State private var showingCreatorProfile = false
 
     var body: some View {
@@ -353,24 +417,32 @@ private struct DashboardUpdateCard: View {
                 .tracking(1.0)
                 .foregroundStyle(AppPalette.navy)
 
-            Text(item.post.title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(AppPalette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showingPostDetail = true
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(item.post.title)
+                        .font(AppTypography.bodyStrong)
+                        .foregroundStyle(AppPalette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            Text(item.post.summary)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                    Text(item.post.summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            Text("\(item.post.sourceLabel) • \(item.post.timestampLabel)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                    Text("\(item.post.sourceLabel) • \(item.post.timestampLabel)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
 
-            Text(item.relevanceReason)
-                .font(.caption)
-                .foregroundStyle(AppPalette.navySoft)
-                .fixedSize(horizontal: false, vertical: true)
+                    Text(item.relevanceReason)
+                        .font(.caption)
+                        .foregroundStyle(AppPalette.navySoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
 
             HStack(spacing: 10) {
                 if let creator = item.creator {
@@ -390,6 +462,12 @@ private struct DashboardUpdateCard: View {
 
                 Spacer()
 
+                if item.post.kind == .marketUpdate {
+                    BlockIconButton {
+                        Task { await session.blockContent(item.post) }
+                    }
+                }
+
                 SaveIconButton(isSaved: session.isSavedContent(item.post)) {
                     Task { await session.toggleSavedContent(item.post) }
                 }
@@ -397,6 +475,9 @@ private struct DashboardUpdateCard: View {
         }
         .frame(width: 272, alignment: .leading)
         .padding(.vertical, 8)
+        .navigationDestination(isPresented: $showingPostDetail) {
+            FeedPostDetailView(session: session, item: item)
+        }
         .navigationDestination(isPresented: $showingCreatorProfile) {
             if let creator = item.creator {
                 PublicCreatorProfileView(session: session, creator: creator)
@@ -425,6 +506,7 @@ private struct DashboardFollowingPanel: View {
 private struct DashboardVoiceRow: View {
     @ObservedObject var session: AppSession
     let item: DashboardContentMatch
+    @State private var showingPostDetail = false
     @State private var showingComments = false
     @State private var showingReportSheet = false
     @State private var showingCreatorProfile = false
@@ -462,20 +544,28 @@ private struct DashboardVoiceRow: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text(item.post.title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(AppPalette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showingPostDetail = true
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.post.title)
+                        .font(AppTypography.bodyStrong)
+                        .foregroundStyle(AppPalette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            Text(item.post.summary)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                    Text(item.post.summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            Text(item.relevanceReason)
-                .font(.caption)
-                .foregroundStyle(AppPalette.navySoft)
-                .fixedSize(horizontal: false, vertical: true)
+                    Text(item.relevanceReason)
+                        .font(.caption)
+                        .foregroundStyle(AppPalette.navySoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
 
             HStack(spacing: 10) {
                 if let creator = item.creator {
@@ -523,6 +613,14 @@ private struct DashboardVoiceRow: View {
                     ReportIconButton {
                         showingReportSheet = true
                     }
+
+                    BlockIconButton {
+                        if let creatorID = item.creator?.id {
+                            Task { await session.blockCreator(creatorID: creatorID) }
+                        } else {
+                            Task { await session.blockContent(item.post) }
+                        }
+                    }
                 }
 
                 SaveIconButton(isSaved: session.isSavedContent(item.post)) {
@@ -531,6 +629,9 @@ private struct DashboardVoiceRow: View {
             }
         }
         .padding(.vertical, 14)
+        .navigationDestination(isPresented: $showingPostDetail) {
+            FeedPostDetailView(session: session, item: item)
+        }
         .navigationDestination(isPresented: $showingComments) {
             PostCommentsSheet(session: session, post: item.post)
         }
@@ -548,10 +649,11 @@ private struct DashboardVoiceRow: View {
 private struct FollowPillButton: View {
     let isFollowing: Bool
     let count: Int
+    var interactionLocked: Bool = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        PreciseTapButton(interactionLocked: interactionLocked, action: action) {
             HStack(spacing: 6) {
                 Text(isFollowing ? "Following" : "Follow")
                     .font(.caption.weight(.semibold))
@@ -564,16 +666,16 @@ private struct FollowPillButton: View {
             .background(isFollowing ? AppPalette.navy.opacity(0.12) : AppPalette.surfaceRaised)
             .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
     }
 }
 
 private struct SaveIconButton: View {
     let isSaved: Bool
+    var interactionLocked: Bool = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        PreciseTapButton(interactionLocked: interactionLocked, action: action) {
             Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(isSaved ? AppPalette.navy : .secondary)
@@ -581,16 +683,16 @@ private struct SaveIconButton: View {
                 .background(AppPalette.surfaceRaised)
                 .clipShape(Circle())
         }
-        .buttonStyle(.plain)
     }
 }
 
 struct CommentsPillButton: View {
     let count: Int
+    var interactionLocked: Bool = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        PreciseTapButton(interactionLocked: interactionLocked, action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "bubble.right")
                     .font(.system(size: 12, weight: .semibold))
@@ -603,7 +705,6 @@ struct CommentsPillButton: View {
             .background(AppPalette.surfaceRaised)
             .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -611,10 +712,11 @@ struct ReactionPillButton: View {
     let systemImage: String
     let count: Int
     let isSelected: Bool
+    var interactionLocked: Bool = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        PreciseTapButton(interactionLocked: interactionLocked, action: action) {
             HStack(spacing: 6) {
                 Image(systemName: isSelected ? "\(systemImage).fill" : systemImage)
                     .font(.system(size: 12, weight: .semibold))
@@ -627,7 +729,406 @@ struct ReactionPillButton: View {
             .background(isSelected ? AppPalette.navy.opacity(0.12) : AppPalette.surfaceRaised)
             .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+    }
+}
+
+struct BlockIconButton: View {
+    var interactionLocked: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        PreciseTapButton(interactionLocked: interactionLocked, action: action) {
+            Image(systemName: "hand.raised.slash")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 30, height: 30)
+                .background(AppPalette.surfaceRaised)
+                .clipShape(Circle())
+        }
+    }
+}
+
+private struct PreciseTapButton<Label: View>: View {
+    let interactionLocked: Bool
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        label()
+            .contentShape(Rectangle())
+            .accessibilityAddTraits(.isButton)
+            .onTapGesture {
+                guard !interactionLocked else { return }
+                action()
+            }
+    }
+}
+
+struct FeedContentCard: View {
+    @ObservedObject var session: AppSession
+    let item: DashboardContentMatch
+    var interactionLocked: Bool = false
+    @State private var showingPostDetail = false
+    @State private var showingComments = false
+    @State private var showingReportSheet = false
+    @State private var showingCreatorProfile = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Text(item.post.contentFormat.title.uppercased())
+                    .font(AppTypography.label)
+                    .tracking(1.0)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(Capsule())
+
+                if let creator = item.creator, creator.isVerified {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+
+                Spacer()
+
+                Text(item.post.timestampLabel)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.56))
+            }
+
+            if let creator = item.creator {
+                PreciseTapButton(interactionLocked: interactionLocked) {
+                    showingCreatorProfile = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(creator.displayName)
+                            .font(AppTypography.bodyStrong)
+                            .foregroundStyle(.white)
+                        Text("\(creator.roleTitle) • \(creator.organization)")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.64))
+                    }
+                }
+            } else {
+                Text(item.post.sourceLabel)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.64))
+            }
+
+            PreciseTapButton(interactionLocked: interactionLocked) {
+                showingPostDetail = true
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(item.post.headline)
+                        .font(item.post.isArticle ? AppTypography.sectionTitle : AppTypography.bodyStrong)
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(item.post.summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.72))
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if item.post.hasMedia {
+                        FeedMediaAttachmentStrip(attachments: item.post.mediaAttachments)
+                    }
+
+                    if !item.post.hashtags.isEmpty {
+                        HashtagRowView(tags: item.post.hashtags)
+                    }
+
+                    Text(item.relevanceReason)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.58))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            HStack(spacing: 10) {
+                if let creator = item.creator {
+                    FollowPillButton(
+                        isFollowing: session.isFollowingCreator(creator.id),
+                        count: session.followerCount(for: creator.id),
+                        interactionLocked: interactionLocked
+                    ) {
+                        Task { await session.toggleCreatorFollow(creatorID: creator.id) }
+                    }
+                }
+
+                Spacer()
+
+                if item.post.kind != .marketUpdate {
+                    ReactionPillButton(
+                        systemImage: "hand.thumbsup",
+                        count: session.likeCount(for: item.post.id),
+                        isSelected: session.currentReaction(for: item.post.id) == .like,
+                        interactionLocked: interactionLocked
+                    ) {
+                        Task { await session.toggleReaction(.like, for: item.post) }
+                    }
+
+                    ReactionPillButton(
+                        systemImage: "hand.thumbsdown",
+                        count: session.dislikeCount(for: item.post.id),
+                        isSelected: session.currentReaction(for: item.post.id) == .dislike,
+                        interactionLocked: interactionLocked
+                    ) {
+                        Task { await session.toggleReaction(.dislike, for: item.post) }
+                    }
+
+                    CommentsPillButton(
+                        count: session.commentCount(for: item.post.id),
+                        interactionLocked: interactionLocked
+                    ) {
+                        showingComments = true
+                    }
+
+                    ReportIconButton(interactionLocked: interactionLocked) {
+                        showingReportSheet = true
+                    }
+                }
+
+                BlockIconButton(interactionLocked: interactionLocked) {
+                    if let creatorID = item.creator?.id, item.post.kind != .marketUpdate {
+                        Task { await session.blockCreator(creatorID: creatorID) }
+                    } else {
+                        Task { await session.blockContent(item.post) }
+                    }
+                }
+
+                SaveIconButton(
+                    isSaved: session.isSavedContent(item.post),
+                    interactionLocked: interactionLocked
+                ) {
+                    Task { await session.toggleSavedContent(item.post) }
+                }
+            }
+        }
+        .padding(.horizontal, 2)
+        .padding(.vertical, 18)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+        }
+        .navigationDestination(isPresented: $showingPostDetail) {
+            FeedPostDetailView(session: session, item: item)
+        }
+        .navigationDestination(isPresented: $showingComments) {
+            PostCommentsSheet(session: session, post: item.post)
+        }
+        .navigationDestination(isPresented: $showingReportSheet) {
+            ReportContentSheet(session: session, post: item.post, comment: nil)
+        }
+        .navigationDestination(isPresented: $showingCreatorProfile) {
+            if let creator = item.creator {
+                PublicCreatorProfileView(session: session, creator: creator)
+            }
+        }
+    }
+}
+
+struct HashtagRowView: View {
+    let tags: [String]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(tags, id: \.self) { tag in
+                    Text("#\(normalizedHashtag(tag))")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppPalette.navy)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(AppPalette.navy.opacity(0.10))
+                        .clipShape(Capsule())
+                }
+            }
+        }
+    }
+
+    private func normalizedHashtag(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "#", with: "")
+    }
+}
+
+struct FeedMediaAttachmentStrip: View {
+    let attachments: [FeedMediaAttachment]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(attachments) { attachment in
+                    FeedMediaAttachmentCard(attachment: attachment)
+                }
+            }
+        }
+    }
+}
+
+private struct FeedMediaAttachmentCard: View {
+    let attachment: FeedMediaAttachment
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if attachment.mediaType == .image || attachment.mediaType == .gif,
+               let url = URL(string: attachment.url) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .empty:
+                        placeholder
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    case .failure:
+                        placeholder
+                    @unknown default:
+                        placeholder
+                    }
+                }
+            } else {
+                placeholder
+            }
+
+            Text(attachment.mediaType.title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.black.opacity(0.55))
+                .clipShape(Capsule())
+                .padding(10)
+        }
+        .frame(width: 220, height: 150)
+        .background(AppPalette.surfaceRaised)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var placeholder: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(AppPalette.navy.opacity(0.15))
+
+            Image(systemName: attachment.mediaType == .video ? "play.rectangle.fill" : "photo")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(AppPalette.navy)
+        }
+    }
+}
+
+struct FeedPostDetailView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var session: AppSession
+    let item: DashboardContentMatch
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 10) {
+                    Text(item.post.contentFormat.title.uppercased())
+                        .font(AppTypography.label)
+                        .tracking(1.0)
+                        .foregroundStyle(AppPalette.navy)
+
+                    Text(item.post.headline)
+                        .font(AppTypography.screenTitle)
+                        .foregroundStyle(AppPalette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text("\(item.post.sourceLabel) • \(item.post.timestampLabel)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Text(item.post.summary)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if item.post.hasMedia {
+                    FeedMediaAttachmentStrip(attachments: item.post.mediaAttachments)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Why this is here")
+                        .font(AppTypography.label)
+                        .foregroundStyle(.secondary)
+
+                    Text(item.relevanceReason)
+                        .font(.subheadline)
+                        .foregroundStyle(AppPalette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !item.post.tags.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Hashtags")
+                            .font(AppTypography.label)
+                            .foregroundStyle(.secondary)
+
+                        HashtagRowView(tags: item.post.hashtags)
+                    }
+                }
+
+                if item.post.body != item.post.summary {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Full text")
+                            .font(AppTypography.label)
+                            .foregroundStyle(.secondary)
+
+                        Text(item.post.body)
+                            .font(.body)
+                            .foregroundStyle(AppPalette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                if let sourceURL = item.post.sourceURL,
+                   let url = URL(string: sourceURL) {
+                    Link(destination: url) {
+                        Text("Open source")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppPalette.navy)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 32)
+        }
+        .navigationBarBackButtonHidden()
+        .enablesInteractivePopGesture()
+        .directoryBackButton(color: AppPalette.ink) { dismiss() }
+        .screenBackground()
+        .task {
+            await session.logContentOpen(item.post)
+        }
+    }
+}
+
+struct FlexibleTagList: View {
+    let tags: [String]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(tags, id: \.self) { tag in
+                    Text(DashboardContentStudio.topicDisplayLabel(for: tag))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppPalette.navy)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(AppPalette.navy.opacity(0.12))
+                        .clipShape(Capsule())
+                }
+            }
+        }
     }
 }
 
@@ -944,23 +1445,13 @@ struct PublicCreatorProfileView: View {
     @State private var activeFollowList: FollowListPresentation?
 
     private var creatorPosts: [DashboardContentMatch] {
-        DashboardContentStudio.trustedVoices(
-            for: session.profile,
-            scenario: session.currentScenario,
-            posts: session.dashboardPosts,
-            creators: session.dashboardCreators
-        )
-        .filter { $0.post.creatorID == creator.id }
+        session.personalizedTrustedVoices()
+            .filter { $0.post.creatorID == creator.id }
     }
 
     private var creatorReposts: [DashboardContentMatch] {
-        DashboardContentStudio.trustedVoices(
-            for: session.profile,
-            scenario: session.currentScenario,
-            posts: session.dashboardPosts,
-            creators: session.dashboardCreators
-        )
-        .filter { session.hasReposted($0.post.id) && $0.post.creatorID == creator.id }
+        session.personalizedTrustedVoices()
+            .filter { session.hasReposted($0.post.id) && $0.post.creatorID == creator.id }
     }
 
     var body: some View {
@@ -1080,6 +1571,10 @@ struct PublicCreatorProfileView: View {
                         count: session.followerCount(for: creator.id)
                     ) {
                         Task { await session.toggleCreatorFollow(creatorID: creator.id) }
+                    }
+
+                    BlockIconButton {
+                        Task { await session.blockCreator(creatorID: creator.id) }
                     }
                 }
 
@@ -2015,10 +2510,11 @@ private struct PublicCreatorPostRow: View {
 }
 
 struct ReportIconButton: View {
+    var interactionLocked: Bool = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        PreciseTapButton(interactionLocked: interactionLocked, action: action) {
             Image(systemName: "flag")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.secondary)
@@ -2026,7 +2522,6 @@ struct ReportIconButton: View {
                 .background(AppPalette.surfaceRaised)
                 .clipShape(Circle())
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -2266,6 +2761,7 @@ private struct HomeSection<Content: View>: View {
 
 private struct HomeHeroDashboard: View {
     let scenario: PathScenario
+    var topInset: CGFloat = 56
 
     var body: some View {
         VStack(alignment: .center, spacing: 18) {
@@ -2301,7 +2797,7 @@ private struct HomeHeroDashboard: View {
             .minimumScaleFactor(0.82)
         }
         .padding(.horizontal, 22)
-        .padding(.top, 56)
+        .padding(.top, topInset)
         .padding(.bottom, 22)
         .background {
             HeroBackground()
@@ -2441,12 +2937,12 @@ private struct ScoreSignalPanel: View {
     let scores: RecommendationScores
 
     var body: some View {
-        VStack(spacing: 12) {
-            SignalRow(label: "Fit", value: scores.fit, accent: AppPalette.navy)
-            SignalRow(label: "Efficiency", value: scores.efficiency, accent: AppPalette.success)
-            SignalRow(label: "Outcome", value: scores.outcome, accent: AppPalette.navySoft)
-            SignalRow(label: "Flexibility", value: scores.flexibility, accent: AppPalette.navy)
-            SignalRow(label: "Switching friction", value: 100 - scores.switchingFriction, accent: AppPalette.success)
+        VStack(spacing: PDS.Space.lg) {
+            SignalRow(label: "Fit", value: scores.fit)
+            SignalRow(label: "Efficiency", value: scores.efficiency)
+            SignalRow(label: "Outcome", value: scores.outcome)
+            SignalRow(label: "Flexibility", value: scores.flexibility)
+            SignalRow(label: "Low switching friction", value: 100 - scores.switchingFriction)
         }
     }
 }
@@ -2454,22 +2950,24 @@ private struct ScoreSignalPanel: View {
 private struct SignalRow: View {
     let label: String
     let value: Int
-    let accent: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text(label)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(PDS.TypeScale.callout.weight(.semibold))
+                    .foregroundStyle(AppPalette.ink)
                 Spacer()
                 Text("\(value)")
-                    .font(.caption.weight(.semibold))
+                    .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(AppPalette.ink)
+                    .monospacedDigit()
             }
-
-            ScoreBar(value: value, accent: accent)
+            PDSMeter(value: value)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(label)
+        .accessibilityValue("\(value) out of 100")
     }
 }
 
@@ -2553,7 +3051,7 @@ private struct ConfidenceEvidencePanel: View {
                 .foregroundStyle(.secondary)
 
             ForEach(reasons, id: \.self) { reason in
-                CompactBullet(text: reason, accent: AppPalette.success, textColor: AppPalette.ink)
+                CompactBullet(text: reason, accent: AppPalette.navy, textColor: AppPalette.ink)
             }
         }
     }

@@ -723,6 +723,14 @@ private struct CreatorStudioScreen: View {
                         VStack(alignment: .leading, spacing: 12) {
                             creatorField("Title", text: $draft.title)
 
+                            creatorMenuField("Format", currentValue: draft.contentFormat.title) {
+                                ForEach(FeedContentFormat.allCases, id: \.self) { format in
+                                    Button(format.title) {
+                                        draft.contentFormat = format
+                                    }
+                                }
+                            }
+
                             creatorMenuField("Post type", currentValue: draft.postType.title) {
                                 ForEach(CreatorPostType.allCases, id: \.self) { type in
                                     Button(type.title) {
@@ -737,6 +745,7 @@ private struct CreatorStudioScreen: View {
                             creatorTextEditor("Feed summary", text: $draft.excerpt, prompt: "Short summary students should see in the Trusted voices feed.")
                             creatorTextEditor("Body", text: $draft.body, prompt: "Write the full post content for Pathivon review.")
                             creatorTextEditor("Topic tags", text: $draft.tagsText, prompt: "Comma-separated tags like engineering, internships, planning.")
+                            creatorTextEditor("Media attachments", text: $draft.mediaAttachmentsText, prompt: "One per line: image|https://..., gif|https://..., or video|https://...|thumbnail-url")
                         }
                     }
 

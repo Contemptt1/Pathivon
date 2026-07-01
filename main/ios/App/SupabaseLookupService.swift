@@ -28,6 +28,8 @@ struct ContentInteractionState {
     let followedStudentIDs: Set<String>
     let savedMarketUpdateIDs: Set<String>
     let savedCreatorPostIDs: Set<String>
+    let blockedCreatorIDs: Set<String>
+    let blockedPostIDs: Set<String>
     let followerCountsByCreatorID: [String: Int]
     let followerCountsByStudentID: [String: Int]
     let followingCountsByUserID: [String: Int]
@@ -37,6 +39,7 @@ struct ContentInteractionState {
     let currentUserReactionsByPostID: [String: PostReactionType]
     let repostCountsByPostID: [String: Int]
     let currentUserRepostedPostIDs: Set<String>
+    let interactions: [UserContentInteraction]
 }
 
 struct PublicStudentProfile: Identifiable, Equatable {
@@ -311,6 +314,7 @@ struct CreatorProfileDraft: Equatable {
 
 struct CreatorPostDraft: Equatable {
     var title: String = ""
+    var contentFormat: FeedContentFormat = .post
     var postType: CreatorPostType = .insight
     var excerpt: String = ""
     var body: String = ""
@@ -318,12 +322,41 @@ struct CreatorPostDraft: Equatable {
     var linkedStudyTitle: String = ""
     var linkedStudyURL: String = ""
     var tagsText: String = ""
+    var mediaAttachmentsText: String = ""
 
     var tags: [String] {
         tagsText
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+    }
+
+    var mediaAttachments: [FeedMediaAttachment] {
+        mediaAttachmentsText
+            .split(whereSeparator: \.isNewline)
+            .compactMap { line in
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return nil }
+
+                let components = trimmed.split(separator: "|", maxSplits: 2).map {
+                    $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+
+                guard components.count >= 2,
+                      let mediaType = FeedMediaType(rawValue: components[0].lowercased()) else {
+                    return nil
+                }
+
+                let url = components[1]
+                let thumbnailURL = components.count == 3 ? components[2] : nil
+                guard !url.isEmpty else { return nil }
+
+                return FeedMediaAttachment(
+                    mediaType: mediaType,
+                    url: url,
+                    thumbnailURL: thumbnailURL?.isEmpty == false ? thumbnailURL : nil
+                )
+            }
     }
 }
 
@@ -370,6 +403,8 @@ protocol LookupServicing {
 @MainActor
 protocol ContentServicing {
     func fetchDashboardContent() async throws -> DashboardContentPayload
+    func fetchFeedPage(limit: Int, publishedBefore: Date?) async throws -> FeedPageResult
+    func fetchFeedRefresh(limit: Int, publishedAfter: Date?) async throws -> FeedPageResult
     func fetchInteractionState() async throws -> ContentInteractionState
     func fetchComments(for creatorPostID: UUID) async throws -> [PostComment]
     func fetchPublicStudentProfile(authUserID: UUID) async throws -> PublicStudentProfile?
@@ -397,7 +432,16 @@ protocol ContentServicing {
     func updateCreatorProfile(_ draft: CreatorProfileDraft, creatorProfileID: UUID) async throws -> CreatorApplicationSummary
     func setCreatorFollow(creatorProfileID: UUID, shouldFollow: Bool) async throws
     func setStudentFollow(targetUserID: UUID, shouldFollow: Bool) async throws
-    func setSavedContent(contentType: String, targetID: UUID, shouldSave: Bool) async throws
+    func setSavedContent(contentType: FeedContentType, targetID: UUID, shouldSave: Bool) async throws
+    func setBlockedContent(contentType: FeedContentType, targetID: UUID, shouldBlock: Bool) async throws
+    func setBlockedCreator(creatorProfileID: UUID, shouldBlock: Bool) async throws
+    func logContentInteraction(
+        type: ContentInteractionType,
+        contentType: FeedContentType,
+        targetID: UUID,
+        creatorProfileID: UUID?,
+        tags: [String]
+    ) async throws
 }
 
 @MainActor
@@ -621,54 +665,155 @@ final class DemoLookupService: LookupServicing {
 @MainActor
 final class SupabaseContentService: ContentServicing {
     private let client: SupabaseClient
+    private enum FeedWindowDirection {
+        case older
+        case newer
+    }
 
     init(client: SupabaseClient) {
         self.client = client
     }
 
     func fetchDashboardContent() async throws -> DashboardContentPayload {
+        let page = try await fetchFeedPage(limit: 48, publishedBefore: nil)
+        return DashboardContentPayload(creators: page.creators, posts: page.posts)
+    }
+
+    func fetchFeedPage(limit: Int, publishedBefore: Date?) async throws -> FeedPageResult {
+        try await fetchFeedWindow(limit: limit, comparisonDate: publishedBefore, direction: .older)
+    }
+
+    func fetchFeedRefresh(limit: Int, publishedAfter: Date?) async throws -> FeedPageResult {
+        try await fetchFeedWindow(limit: limit, comparisonDate: publishedAfter, direction: .newer)
+    }
+
+    private func fetchFeedWindow(
+        limit: Int,
+        comparisonDate: Date?,
+        direction: FeedWindowDirection
+    ) async throws -> FeedPageResult {
+        let creatorSelect = "id,auth_user_id,handle,display_name,role_title,organization,bio,creator_type,is_verified,can_publish,topic_summary"
+        let creatorPostSelect = "id,creator_profile_id,post_type,content_format,title,excerpt,body,cover_image_url,source_url,linked_study_url,linked_study_title,published_at"
+        let marketSelect = "id,update_type,source_name,source_url,title,summary,pathivon_takeaway,image_url,published_at"
+
         async let creatorsTask: PostgrestResponse<[CreatorProfileRow]> = client
             .from("creator_profiles")
-            .select("id,display_name,role_title,organization,bio,creator_type,is_verified,can_publish,topic_summary")
+            .select(creatorSelect)
             .eq("is_verified", value: true)
             .eq("can_publish", value: true)
             .order("display_name", ascending: true)
             .execute()
 
-        async let creatorPostsTask: PostgrestResponse<[CreatorPostRow]> = client
-            .from("creator_posts")
-            .select("id,creator_profile_id,post_type,title,excerpt,body,published_at")
-            .eq("publication_status", value: "published")
-            .order("published_at", ascending: false)
-            .limit(100)
-            .execute()
+        let creatorPostsResponse: PostgrestResponse<[CreatorPostRow]>
+        let marketUpdatesResponse: PostgrestResponse<[MarketUpdateRow]>
 
-        async let creatorPostTagsTask: PostgrestResponse<[CreatorPostTagRow]> = client
-            .from("creator_post_tags")
-            .select("creator_post_id,tag_type,tag_value")
-            .execute()
+        switch direction {
+        case .older:
+            let creatorPostsQueryBase = client
+                .from("creator_posts")
+                .select(creatorPostSelect)
+                .eq("publication_status", value: "published")
+            let marketUpdatesQueryBase = client
+                .from("market_updates")
+                .select(marketSelect)
+                .eq("is_active", value: true)
 
-        async let marketUpdatesTask: PostgrestResponse<[MarketUpdateRow]> = client
-            .from("market_updates")
-            .select("id,update_type,source_name,title,summary,pathivon_takeaway,published_at")
-            .eq("is_active", value: true)
-            .order("published_at", ascending: false)
-            .limit(100)
-            .execute()
+            let creatorPostsFilteredQuery = if let comparisonDate {
+                creatorPostsQueryBase.lt("published_at", value: iso8601Timestamp(comparisonDate))
+            } else {
+                creatorPostsQueryBase
+            }
 
-        async let marketUpdateTagsTask: PostgrestResponse<[MarketUpdateTagRow]> = client
-            .from("market_update_tags")
-            .select("market_update_id,tag_type,tag_value")
-            .execute()
+            let marketUpdatesFilteredQuery = if let comparisonDate {
+                marketUpdatesQueryBase.lt("published_at", value: iso8601Timestamp(comparisonDate))
+            } else {
+                marketUpdatesQueryBase
+            }
+
+            let creatorPostsQuery = creatorPostsFilteredQuery
+                .order("published_at", ascending: false)
+                .limit(limit)
+
+            let marketUpdatesQuery = marketUpdatesFilteredQuery
+                .order("published_at", ascending: false)
+                .limit(limit)
+
+            async let creatorTask: PostgrestResponse<[CreatorPostRow]> = creatorPostsQuery.execute()
+            async let marketTask: PostgrestResponse<[MarketUpdateRow]> = marketUpdatesQuery.execute()
+            creatorPostsResponse = try await creatorTask
+            marketUpdatesResponse = try await marketTask
+        case .newer:
+            guard let comparisonDate else {
+                return FeedPageResult(creators: [], posts: [], hasMore: false)
+            }
+
+            let iso = iso8601Timestamp(comparisonDate)
+            async let creatorTask: PostgrestResponse<[CreatorPostRow]> = client
+                .from("creator_posts")
+                .select(creatorPostSelect)
+                .eq("publication_status", value: "published")
+                .gt("published_at", value: iso)
+                .order("published_at", ascending: false)
+                .limit(limit)
+                .execute()
+
+            async let marketTask: PostgrestResponse<[MarketUpdateRow]> = client
+                .from("market_updates")
+                .select(marketSelect)
+                .eq("is_active", value: true)
+                .gt("published_at", value: iso)
+                .order("published_at", ascending: false)
+                .limit(limit)
+                .execute()
+
+            creatorPostsResponse = try await creatorTask
+            marketUpdatesResponse = try await marketTask
+        }
+
+        let creatorPostIDs = creatorPostsResponse.value.map(\.id)
+        let marketUpdateIDs = marketUpdatesResponse.value.map(\.id)
 
         let creatorsResponse = try await creatorsTask
-        let creatorPostsResponse = try await creatorPostsTask
-        let creatorPostTagsResponse = try await creatorPostTagsTask
-        let marketUpdatesResponse = try await marketUpdatesTask
-        let marketUpdateTagsResponse = try await marketUpdateTagsTask
+        let creatorPostTags: [CreatorPostTagRow]
+        if creatorPostIDs.isEmpty {
+            creatorPostTags = []
+        } else {
+            let response: PostgrestResponse<[CreatorPostTagRow]> = try await client
+                .from("creator_post_tags")
+                .select("creator_post_id,tag_type,tag_value")
+                .in("creator_post_id", values: creatorPostIDs.map(\.uuidString))
+                .execute()
+            creatorPostTags = response.value
+        }
 
-        let creatorTagsByPostID = Dictionary(grouping: creatorPostTagsResponse.value, by: \.creatorPostID)
-        let marketTagsByUpdateID = Dictionary(grouping: marketUpdateTagsResponse.value, by: \.marketUpdateID)
+        let creatorPostMedia: [CreatorPostMediaRow]
+        if creatorPostIDs.isEmpty {
+            creatorPostMedia = []
+        } else {
+            let response: PostgrestResponse<[CreatorPostMediaRow]> = try await client
+                .from("creator_post_media")
+                .select("id,creator_post_id,media_type,url,thumbnail_url,width,height,duration_seconds,sort_order")
+                .in("creator_post_id", values: creatorPostIDs.map(\.uuidString))
+                .order("sort_order", ascending: true)
+                .execute()
+            creatorPostMedia = response.value
+        }
+
+        let marketUpdateTags: [MarketUpdateTagRow]
+        if marketUpdateIDs.isEmpty {
+            marketUpdateTags = []
+        } else {
+            let response: PostgrestResponse<[MarketUpdateTagRow]> = try await client
+                .from("market_update_tags")
+                .select("market_update_id,tag_type,tag_value")
+                .in("market_update_id", values: marketUpdateIDs.map(\.uuidString))
+                .execute()
+            marketUpdateTags = response.value
+        }
+
+        let creatorTagsByPostID = Dictionary(grouping: creatorPostTags, by: \.creatorPostID)
+        let creatorMediaByPostID = Dictionary(grouping: creatorPostMedia, by: \.creatorPostID)
+        let marketTagsByUpdateID = Dictionary(grouping: marketUpdateTags, by: \.marketUpdateID)
 
         let creators = creatorsResponse.value.map { row in
             DashboardCreatorProfile(
@@ -688,37 +833,71 @@ final class SupabaseContentService: ContentServicing {
 
         let creatorPosts = creatorPostsResponse.value.map { row in
             let tags = (creatorTagsByPostID[row.id] ?? []).map(\.tagValue)
+            let media = (creatorMediaByPostID[row.id] ?? []).map(\.attachment)
+            let normalizedExcerpt = row.excerpt.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normalizedBody = row.body.trimmingCharacters(in: .whitespacesAndNewlines)
             return DashboardContentPost(
                 id: row.id.uuidString,
                 kind: row.postType == "update" || row.postType == "guide" ? .pathivonBrief : .educatorNote,
                 title: row.title,
-                summary: !row.excerpt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? row.excerpt : row.body,
+                summary: !normalizedExcerpt.isEmpty ? normalizedExcerpt : normalizedBody,
+                body: normalizedBody.isEmpty ? normalizedExcerpt : normalizedBody,
                 sourceLabel: creatorName(for: row.creatorProfileID, creators: creators) ?? "Trusted voice",
                 timestampLabel: relativeTimestampLabel(for: row.publishedAt),
                 topicLabel: displayTopicLabel(firstTopicLabel(from: creatorTagsByPostID[row.id] ?? [])) ?? "Voices",
                 tags: tags,
-                creatorID: row.creatorProfileID.uuidString
+                hashtags: tags,
+                creatorID: row.creatorProfileID.uuidString,
+                publishedAt: row.publishedAt,
+                contentFormat: row.contentFormat,
+                mediaAttachments: creatorPostMediaAttachments(
+                    mediaRows: creatorMediaByPostID[row.id] ?? [],
+                    coverImageURL: row.coverImageURL
+                ),
+                sourceURL: row.sourceURL,
+                creatorPostType: CreatorPostType(rawValue: row.postType)
             )
         }
 
         let marketPosts = marketUpdatesResponse.value.map { row in
             let tags = (marketTagsByUpdateID[row.id] ?? []).map(\.tagValue)
+            let summary = !row.pathivonTakeaway.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? row.pathivonTakeaway : row.summary
             return DashboardContentPost(
                 id: row.id.uuidString,
                 kind: .marketUpdate,
                 title: row.title,
-                summary: !row.pathivonTakeaway.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? row.pathivonTakeaway : row.summary,
+                summary: summary,
+                body: row.summary,
                 sourceLabel: row.sourceName,
                 timestampLabel: relativeTimestampLabel(for: row.publishedAt),
                 topicLabel: displayTopicLabel(firstTopicLabel(from: marketTagsByUpdateID[row.id] ?? [])) ?? "Job Market",
                 tags: tags,
-                creatorID: nil
+                hashtags: tags,
+                creatorID: nil,
+                publishedAt: row.publishedAt,
+                contentFormat: .article,
+                mediaAttachments: marketUpdateMediaAttachments(from: row),
+                sourceURL: row.sourceURL,
+                creatorPostType: nil
             )
         }
 
-        return DashboardContentPayload(
+        let posts = (marketPosts + creatorPosts).sorted {
+            ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast)
+        }
+
+        let hasMore: Bool
+        switch direction {
+        case .older:
+            hasMore = creatorPostsResponse.value.count == limit || marketUpdatesResponse.value.count == limit
+        case .newer:
+            hasMore = false
+        }
+
+        return FeedPageResult(
             creators: creators,
-            posts: marketPosts + creatorPosts
+            posts: posts,
+            hasMore: hasMore
         )
     }
 
@@ -754,6 +933,23 @@ final class SupabaseContentService: ContentServicing {
             .select("auth_user_id,creator_post_id")
             .execute()
 
+        let blockedContentResponse: PostgrestResponse<[BlockedContentRow]> = try await client
+            .from("user_blocked_content")
+            .select("auth_user_id,content_type,market_update_id,creator_post_id")
+            .execute()
+
+        let blockedCreatorResponse: PostgrestResponse<[BlockedCreatorRow]> = try await client
+            .from("user_blocked_creators")
+            .select("auth_user_id,creator_profile_id")
+            .execute()
+
+        let interactionResponse: PostgrestResponse<[UserContentInteractionRow]> = try await client
+            .from("user_content_interactions")
+            .select("id,auth_user_id,content_type,market_update_id,creator_post_id,creator_profile_id,interaction_type,tag_snapshot,created_at")
+            .order("created_at", ascending: false)
+            .limit(300)
+            .execute()
+
         let currentUserID = try? await client.auth.session.user.id
         let currentUserIDString = currentUserID?.uuidString.lowercased()
 
@@ -785,20 +981,37 @@ final class SupabaseContentService: ContentServicing {
 
         var savedMarketUpdateIDs = Set<String>()
         var savedCreatorPostIDs = Set<String>()
+        var blockedPostIDs = Set<String>()
+        var blockedCreatorIDs = Set<String>()
 
         for savedItem in saveResponse.value where savedItem.authUserID.uuidString.lowercased() == currentUserIDString {
             switch savedItem.contentType {
-            case "market_update":
+            case .marketUpdate:
                 if let marketUpdateID = savedItem.marketUpdateID {
                     savedMarketUpdateIDs.insert(marketUpdateID.uuidString)
                 }
-            case "creator_post":
+            case .creatorPost:
                 if let creatorPostID = savedItem.creatorPostID {
                     savedCreatorPostIDs.insert(creatorPostID.uuidString)
                 }
-            default:
-                continue
             }
+        }
+
+        for blockedItem in blockedContentResponse.value where blockedItem.authUserID.uuidString.lowercased() == currentUserIDString {
+            switch blockedItem.contentType {
+            case .marketUpdate:
+                if let marketUpdateID = blockedItem.marketUpdateID {
+                    blockedPostIDs.insert(marketUpdateID.uuidString)
+                }
+            case .creatorPost:
+                if let creatorPostID = blockedItem.creatorPostID {
+                    blockedPostIDs.insert(creatorPostID.uuidString)
+                }
+            }
+        }
+
+        for blockedCreator in blockedCreatorResponse.value where blockedCreator.authUserID.uuidString.lowercased() == currentUserIDString {
+            blockedCreatorIDs.insert(blockedCreator.creatorProfileID.uuidString)
         }
 
         var commentCountsByPostID: [String: Int] = [:]
@@ -834,11 +1047,40 @@ final class SupabaseContentService: ContentServicing {
             }
         }
 
+        let interactions: [UserContentInteraction] = interactionResponse.value.compactMap { (row: UserContentInteractionRow) -> UserContentInteraction? in
+            guard row.authUserID.uuidString.lowercased() == currentUserIDString else {
+                return nil
+            }
+
+            let contentID: String?
+            switch row.contentType {
+            case .marketUpdate:
+                contentID = row.marketUpdateID?.uuidString
+            case .creatorPost:
+                contentID = row.creatorPostID?.uuidString
+            }
+
+            guard let contentID else { return nil }
+
+            return UserContentInteraction(
+                id: row.id,
+                authUserID: row.authUserID.uuidString,
+                contentID: contentID,
+                contentType: row.contentType,
+                creatorID: row.creatorProfileID?.uuidString,
+                interactionType: row.interactionType,
+                tags: row.tagSnapshot,
+                recordedAt: row.createdAt
+            )
+        }
+
         return ContentInteractionState(
             followedCreatorIDs: followedCreatorIDs,
             followedStudentIDs: followedStudentIDs,
             savedMarketUpdateIDs: savedMarketUpdateIDs,
             savedCreatorPostIDs: savedCreatorPostIDs,
+            blockedCreatorIDs: blockedCreatorIDs,
+            blockedPostIDs: blockedPostIDs,
             followerCountsByCreatorID: followerCountsByCreatorID,
             followerCountsByStudentID: followerCountsByStudentID,
             followingCountsByUserID: followingCountsByUserID,
@@ -847,7 +1089,8 @@ final class SupabaseContentService: ContentServicing {
             dislikeCountsByPostID: dislikeCountsByPostID,
             currentUserReactionsByPostID: currentUserReactionsByPostID,
             repostCountsByPostID: repostCountsByPostID,
-            currentUserRepostedPostIDs: currentUserRepostedPostIDs
+            currentUserRepostedPostIDs: currentUserRepostedPostIDs,
+            interactions: interactions
         )
     }
 
@@ -1279,11 +1522,13 @@ final class SupabaseContentService: ContentServicing {
         let row = CreatorPostUpsertRow(
             creatorProfileID: creatorProfileID,
             postType: draft.postType.rawValue,
+            contentFormat: draft.contentFormat.rawValue,
             publicationStatus: "pending_review",
             title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
             slug: "\(slugBase)-\(UUID().uuidString.prefix(8))",
             excerpt: draft.excerpt.trimmingCharacters(in: .whitespacesAndNewlines),
             body: draft.body.trimmingCharacters(in: .whitespacesAndNewlines),
+            coverImageURL: draft.mediaAttachments.first(where: { $0.mediaType == .image || $0.mediaType == .gif })?.url,
             sourceURL: draft.sourceURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : draft.sourceURL.trimmingCharacters(in: .whitespacesAndNewlines),
             linkedStudyURL: draft.linkedStudyURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : draft.linkedStudyURL.trimmingCharacters(in: .whitespacesAndNewlines),
             linkedStudyTitle: draft.linkedStudyTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : draft.linkedStudyTitle.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1315,6 +1560,26 @@ final class SupabaseContentService: ContentServicing {
                 .from("creator_post_tags")
                 .insert(tagRows)
                 .select()
+                .execute()
+        }
+
+        let mediaRows = draft.mediaAttachments.enumerated().map { index, attachment in
+            CreatorPostMediaInsertRow(
+                creatorPostID: saved.id,
+                mediaType: attachment.mediaType.rawValue,
+                url: attachment.url,
+                thumbnailURL: attachment.thumbnailURL,
+                width: attachment.width,
+                height: attachment.height,
+                durationSeconds: attachment.durationSeconds,
+                sortOrder: index
+            )
+        }
+
+        if !mediaRows.isEmpty {
+            let _: PostgrestResponse<Void> = try await client
+                .from("creator_post_media")
+                .insert(mediaRows)
                 .execute()
         }
 
@@ -1628,22 +1893,25 @@ final class SupabaseContentService: ContentServicing {
         }
     }
 
-    func setSavedContent(contentType: String, targetID: UUID, shouldSave: Bool) async throws {
+    func setSavedContent(contentType: FeedContentType, targetID: UUID, shouldSave: Bool) async throws {
         let currentUserID = try await client.auth.session.user.id
 
         if shouldSave {
             let row = UserSavedContentInsertRow(
                 authUserID: currentUserID,
                 contentType: contentType,
-                marketUpdateID: contentType == "market_update" ? targetID : nil,
-                creatorPostID: contentType == "creator_post" ? targetID : nil
+                marketUpdateID: contentType == .marketUpdate ? targetID : nil,
+                creatorPostID: contentType == .creatorPost ? targetID : nil
             )
+            let conflictTarget = contentType == .marketUpdate
+                ? "auth_user_id,market_update_id"
+                : "auth_user_id,creator_post_id"
 
             let _: PostgrestResponse<Void> = try await client
                 .from("user_saved_content")
-                .upsert(row)
+                .upsert(row, onConflict: conflictTarget)
                 .execute()
-        } else if contentType == "market_update" {
+        } else if contentType == .marketUpdate {
             let _: PostgrestResponse<Void> = try await client
                 .from("user_saved_content")
                 .delete()
@@ -1658,6 +1926,88 @@ final class SupabaseContentService: ContentServicing {
                 .eq("creator_post_id", value: targetID.uuidString)
                 .execute()
         }
+    }
+
+    func setBlockedContent(contentType: FeedContentType, targetID: UUID, shouldBlock: Bool) async throws {
+        let currentUserID = try await client.auth.session.user.id
+
+        if shouldBlock {
+            let row = BlockedContentInsertRow(
+                authUserID: currentUserID,
+                contentType: contentType,
+                marketUpdateID: contentType == .marketUpdate ? targetID : nil,
+                creatorPostID: contentType == .creatorPost ? targetID : nil
+            )
+            let conflictTarget = contentType == .marketUpdate
+                ? "auth_user_id,market_update_id"
+                : "auth_user_id,creator_post_id"
+
+            let _: PostgrestResponse<Void> = try await client
+                .from("user_blocked_content")
+                .upsert(row, onConflict: conflictTarget)
+                .execute()
+        } else if contentType == .marketUpdate {
+            let _: PostgrestResponse<Void> = try await client
+                .from("user_blocked_content")
+                .delete()
+                .eq("auth_user_id", value: currentUserID.uuidString)
+                .eq("market_update_id", value: targetID.uuidString)
+                .execute()
+        } else {
+            let _: PostgrestResponse<Void> = try await client
+                .from("user_blocked_content")
+                .delete()
+                .eq("auth_user_id", value: currentUserID.uuidString)
+                .eq("creator_post_id", value: targetID.uuidString)
+                .execute()
+        }
+    }
+
+    func setBlockedCreator(creatorProfileID: UUID, shouldBlock: Bool) async throws {
+        let currentUserID = try await client.auth.session.user.id
+
+        if shouldBlock {
+            let row = BlockedCreatorInsertRow(
+                authUserID: currentUserID,
+                creatorProfileID: creatorProfileID
+            )
+
+            let _: PostgrestResponse<Void> = try await client
+                .from("user_blocked_creators")
+                .upsert(row, onConflict: "auth_user_id,creator_profile_id")
+                .execute()
+        } else {
+            let _: PostgrestResponse<Void> = try await client
+                .from("user_blocked_creators")
+                .delete()
+                .eq("auth_user_id", value: currentUserID.uuidString)
+                .eq("creator_profile_id", value: creatorProfileID.uuidString)
+                .execute()
+        }
+    }
+
+    func logContentInteraction(
+        type: ContentInteractionType,
+        contentType: FeedContentType,
+        targetID: UUID,
+        creatorProfileID: UUID?,
+        tags: [String]
+    ) async throws {
+        let currentUserID = try await client.auth.session.user.id
+        let row = UserContentInteractionInsertRow(
+            authUserID: currentUserID,
+            contentType: contentType,
+            marketUpdateID: contentType == .marketUpdate ? targetID : nil,
+            creatorPostID: contentType == .creatorPost ? targetID : nil,
+            creatorProfileID: creatorProfileID,
+            interactionType: type,
+            tagSnapshot: Array(Set(tags)).sorted()
+        )
+
+        let _: PostgrestResponse<Void> = try await client
+            .from("user_content_interactions")
+            .insert(row)
+            .execute()
     }
 
     private func firstTopicLabel<T: DashboardTagReadable>(from tags: [T]) -> String? {
@@ -1697,6 +2047,41 @@ final class SupabaseContentService: ContentServicing {
         creators.first(where: { $0.id == creatorProfileID.uuidString })?.displayName
     }
 
+    private func creatorPostMediaAttachments(
+        mediaRows: [CreatorPostMediaRow],
+        coverImageURL: String?
+    ) -> [FeedMediaAttachment] {
+        if !mediaRows.isEmpty {
+            return mediaRows.map(\.attachment)
+        }
+
+        guard let coverImageURL, !coverImageURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return []
+        }
+
+        return [
+            FeedMediaAttachment(
+                id: "cover-\(coverImageURL)",
+                mediaType: .image,
+                url: coverImageURL
+            )
+        ]
+    }
+
+    private func marketUpdateMediaAttachments(from row: MarketUpdateRow) -> [FeedMediaAttachment] {
+        guard let imageURL = row.imageURL?.trimmingCharacters(in: .whitespacesAndNewlines), !imageURL.isEmpty else {
+            return []
+        }
+
+        return [
+            FeedMediaAttachment(
+                id: "market-\(row.id.uuidString)",
+                mediaType: .image,
+                url: imageURL
+            )
+        ]
+    }
+
     private func relativeTimestampLabel(for date: Date?) -> String {
         guard let date else {
             return "Recently"
@@ -1731,6 +2116,12 @@ final class SupabaseContentService: ContentServicing {
                 .joined(separator: " ")
         }
     }
+
+    private func iso8601Timestamp(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
 }
 
 @MainActor
@@ -1740,11 +2131,44 @@ final class DemoContentService: ContentServicing {
     private var followedStudentIDs = Set<String>()
     private var savedMarketUpdateIDs = Set<String>()
     private var savedCreatorPostIDs = Set<String>()
+    private var blockedCreatorIDs = Set<String>()
+    private var blockedPostIDs = Set<String>()
+    private var interactionHistory: [UserContentInteraction] = []
 
     func fetchDashboardContent() async throws -> DashboardContentPayload {
         DashboardContentPayload(
             creators: DashboardContentStudio.seededCreators,
             posts: DashboardContentStudio.seededPosts
+        )
+    }
+
+    func fetchFeedPage(limit: Int, publishedBefore: Date?) async throws -> FeedPageResult {
+        let sorted = DashboardContentStudio.seededPosts
+            .sorted { ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast) }
+        let filtered = sorted.filter { post in
+            guard let publishedBefore else { return true }
+            return (post.publishedAt ?? .distantPast) < publishedBefore
+        }
+        let page = Array(filtered.prefix(limit))
+        let hasMore = filtered.count > page.count
+        return FeedPageResult(
+            creators: DashboardContentStudio.seededCreators,
+            posts: page,
+            hasMore: hasMore
+        )
+    }
+
+    func fetchFeedRefresh(limit: Int, publishedAfter: Date?) async throws -> FeedPageResult {
+        let sorted = DashboardContentStudio.seededPosts
+            .sorted { ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast) }
+        let filtered = sorted.filter { post in
+            guard let publishedAfter else { return false }
+            return (post.publishedAt ?? .distantPast) > publishedAfter
+        }
+        return FeedPageResult(
+            creators: DashboardContentStudio.seededCreators,
+            posts: Array(filtered.prefix(limit)),
+            hasMore: false
         )
     }
 
@@ -1759,6 +2183,8 @@ final class DemoContentService: ContentServicing {
             followedStudentIDs: followedStudentIDs,
             savedMarketUpdateIDs: savedMarketUpdateIDs,
             savedCreatorPostIDs: savedCreatorPostIDs,
+            blockedCreatorIDs: blockedCreatorIDs,
+            blockedPostIDs: blockedPostIDs,
             followerCountsByCreatorID: followerCounts,
             followerCountsByStudentID: [:],
             followingCountsByUserID: [:],
@@ -1767,7 +2193,8 @@ final class DemoContentService: ContentServicing {
             dislikeCountsByPostID: [:],
             currentUserReactionsByPostID: [:],
             repostCountsByPostID: [:],
-            currentUserRepostedPostIDs: []
+            currentUserRepostedPostIDs: [],
+            interactions: interactionHistory
         )
     }
 
@@ -1951,25 +2378,64 @@ final class DemoContentService: ContentServicing {
         }
     }
 
-    func setSavedContent(contentType: String, targetID: UUID, shouldSave: Bool) async throws {
+    func setSavedContent(contentType: FeedContentType, targetID: UUID, shouldSave: Bool) async throws {
         let targetKey = targetID.uuidString
 
         switch contentType {
-        case "market_update":
+        case .marketUpdate:
             if shouldSave {
                 savedMarketUpdateIDs.insert(targetKey)
             } else {
                 savedMarketUpdateIDs.remove(targetKey)
             }
-        case "creator_post":
+        case .creatorPost:
             if shouldSave {
                 savedCreatorPostIDs.insert(targetKey)
             } else {
                 savedCreatorPostIDs.remove(targetKey)
             }
-        default:
-            break
         }
+    }
+
+    func setBlockedContent(contentType: FeedContentType, targetID: UUID, shouldBlock: Bool) async throws {
+        let targetKey = targetID.uuidString
+        if shouldBlock {
+            blockedPostIDs.insert(targetKey)
+        } else {
+            blockedPostIDs.remove(targetKey)
+        }
+    }
+
+    func setBlockedCreator(creatorProfileID: UUID, shouldBlock: Bool) async throws {
+        let creatorKey = creatorProfileID.uuidString
+        if shouldBlock {
+            blockedCreatorIDs.insert(creatorKey)
+        } else {
+            blockedCreatorIDs.remove(creatorKey)
+        }
+    }
+
+    func logContentInteraction(
+        type: ContentInteractionType,
+        contentType: FeedContentType,
+        targetID: UUID,
+        creatorProfileID: UUID?,
+        tags: [String]
+    ) async throws {
+        interactionHistory.insert(
+            UserContentInteraction(
+                id: UUID(),
+                authUserID: nil,
+                contentID: targetID.uuidString,
+                contentType: contentType,
+                creatorID: creatorProfileID?.uuidString,
+                interactionType: type,
+                tags: tags,
+                recordedAt: Date()
+            ),
+            at: 0
+        )
+        interactionHistory = Array(interactionHistory.prefix(300))
     }
 }
 
@@ -2151,11 +2617,13 @@ private struct CreatorVerificationApplicationRow: Decodable {
 private struct CreatorPostUpsertRow: Codable {
     let creatorProfileID: UUID
     let postType: String
+    let contentFormat: String
     let publicationStatus: String
     let title: String
     let slug: String
     let excerpt: String
     let body: String
+    let coverImageURL: String?
     let sourceURL: String?
     let linkedStudyURL: String?
     let linkedStudyTitle: String?
@@ -2165,11 +2633,13 @@ private struct CreatorPostUpsertRow: Codable {
     enum CodingKeys: String, CodingKey {
         case creatorProfileID = "creator_profile_id"
         case postType = "post_type"
+        case contentFormat = "content_format"
         case publicationStatus = "publication_status"
         case title
         case slug
         case excerpt
         case body
+        case coverImageURL = "cover_image_url"
         case sourceURL = "source_url"
         case linkedStudyURL = "linked_study_url"
         case linkedStudyTitle = "linked_study_title"
@@ -2234,7 +2704,7 @@ private struct UserStudentFollowWriteRow: Encodable {
 
 private struct UserSavedContentRow: Decodable {
     let authUserID: UUID
-    let contentType: String
+    let contentType: FeedContentType
     let marketUpdateID: UUID?
     let creatorPostID: UUID?
 
@@ -2248,7 +2718,7 @@ private struct UserSavedContentRow: Decodable {
 
 private struct UserSavedContentInsertRow: Encodable {
     let authUserID: UUID
-    let contentType: String
+    let contentType: FeedContentType
     let marketUpdateID: UUID?
     let creatorPostID: UUID?
 
@@ -2257,6 +2727,98 @@ private struct UserSavedContentInsertRow: Encodable {
         case contentType = "content_type"
         case marketUpdateID = "market_update_id"
         case creatorPostID = "creator_post_id"
+    }
+}
+
+private struct BlockedContentRow: Decodable {
+    let authUserID: UUID
+    let contentType: FeedContentType
+    let marketUpdateID: UUID?
+    let creatorPostID: UUID?
+
+    enum CodingKeys: String, CodingKey {
+        case authUserID = "auth_user_id"
+        case contentType = "content_type"
+        case marketUpdateID = "market_update_id"
+        case creatorPostID = "creator_post_id"
+    }
+}
+
+private struct BlockedContentInsertRow: Encodable {
+    let authUserID: UUID
+    let contentType: FeedContentType
+    let marketUpdateID: UUID?
+    let creatorPostID: UUID?
+
+    enum CodingKeys: String, CodingKey {
+        case authUserID = "auth_user_id"
+        case contentType = "content_type"
+        case marketUpdateID = "market_update_id"
+        case creatorPostID = "creator_post_id"
+    }
+}
+
+private struct BlockedCreatorRow: Decodable {
+    let authUserID: UUID
+    let creatorProfileID: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case authUserID = "auth_user_id"
+        case creatorProfileID = "creator_profile_id"
+    }
+}
+
+private struct BlockedCreatorInsertRow: Encodable {
+    let authUserID: UUID
+    let creatorProfileID: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case authUserID = "auth_user_id"
+        case creatorProfileID = "creator_profile_id"
+    }
+}
+
+private struct UserContentInteractionRow: Decodable {
+    let id: UUID
+    let authUserID: UUID
+    let contentType: FeedContentType
+    let marketUpdateID: UUID?
+    let creatorPostID: UUID?
+    let creatorProfileID: UUID?
+    let interactionType: ContentInteractionType
+    let tagSnapshot: [String]
+    let createdAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case authUserID = "auth_user_id"
+        case contentType = "content_type"
+        case marketUpdateID = "market_update_id"
+        case creatorPostID = "creator_post_id"
+        case creatorProfileID = "creator_profile_id"
+        case interactionType = "interaction_type"
+        case tagSnapshot = "tag_snapshot"
+        case createdAt = "created_at"
+    }
+}
+
+private struct UserContentInteractionInsertRow: Encodable {
+    let authUserID: UUID
+    let contentType: FeedContentType
+    let marketUpdateID: UUID?
+    let creatorPostID: UUID?
+    let creatorProfileID: UUID?
+    let interactionType: ContentInteractionType
+    let tagSnapshot: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case authUserID = "auth_user_id"
+        case contentType = "content_type"
+        case marketUpdateID = "market_update_id"
+        case creatorPostID = "creator_post_id"
+        case creatorProfileID = "creator_profile_id"
+        case interactionType = "interaction_type"
+        case tagSnapshot = "tag_snapshot"
     }
 }
 
@@ -2716,19 +3278,87 @@ private struct CreatorPostRow: Decodable {
     let id: UUID
     let creatorProfileID: UUID
     let postType: String
+    let contentFormat: FeedContentFormat
     let title: String
     let excerpt: String
     let body: String
+    let coverImageURL: String?
+    let sourceURL: String?
+    let linkedStudyURL: String?
+    let linkedStudyTitle: String?
     let publishedAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id
         case creatorProfileID = "creator_profile_id"
         case postType = "post_type"
+        case contentFormat = "content_format"
         case title
         case excerpt
         case body
+        case coverImageURL = "cover_image_url"
+        case sourceURL = "source_url"
+        case linkedStudyURL = "linked_study_url"
+        case linkedStudyTitle = "linked_study_title"
         case publishedAt = "published_at"
+    }
+}
+
+private struct CreatorPostMediaRow: Decodable {
+    let id: UUID
+    let creatorPostID: UUID
+    let mediaType: FeedMediaType
+    let url: String
+    let thumbnailURL: String?
+    let width: Int?
+    let height: Int?
+    let durationSeconds: Double?
+    let sortOrder: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case creatorPostID = "creator_post_id"
+        case mediaType = "media_type"
+        case url
+        case thumbnailURL = "thumbnail_url"
+        case width
+        case height
+        case durationSeconds = "duration_seconds"
+        case sortOrder = "sort_order"
+    }
+
+    var attachment: FeedMediaAttachment {
+        FeedMediaAttachment(
+            id: id.uuidString,
+            mediaType: mediaType,
+            url: url,
+            thumbnailURL: thumbnailURL,
+            width: width,
+            height: height,
+            durationSeconds: durationSeconds
+        )
+    }
+}
+
+private struct CreatorPostMediaInsertRow: Encodable {
+    let creatorPostID: UUID
+    let mediaType: String
+    let url: String
+    let thumbnailURL: String?
+    let width: Int?
+    let height: Int?
+    let durationSeconds: Double?
+    let sortOrder: Int
+
+    enum CodingKeys: String, CodingKey {
+        case creatorPostID = "creator_post_id"
+        case mediaType = "media_type"
+        case url
+        case thumbnailURL = "thumbnail_url"
+        case width
+        case height
+        case durationSeconds = "duration_seconds"
+        case sortOrder = "sort_order"
     }
 }
 
@@ -2748,18 +3378,22 @@ private struct MarketUpdateRow: Decodable {
     let id: UUID
     let updateType: String
     let sourceName: String
+    let sourceURL: String
     let title: String
     let summary: String
     let pathivonTakeaway: String
+    let imageURL: String?
     let publishedAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id
         case updateType = "update_type"
         case sourceName = "source_name"
+        case sourceURL = "source_url"
         case title
         case summary
         case pathivonTakeaway = "pathivon_takeaway"
+        case imageURL = "image_url"
         case publishedAt = "published_at"
     }
 }

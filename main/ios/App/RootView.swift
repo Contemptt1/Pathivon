@@ -1,69 +1,158 @@
 import PhotosUI
 import SwiftUI
 
-struct RootView: View {
-    @ObservedObject var session: AppSession
+private enum AppLaunchState {
+    case checkingSession
+    case unauthenticated
+    case preparingAuthenticatedHome
+    case showingIntro
+    case showingHome
 
-    var body: some View {
-        if !session.isAuthenticated {
-            LoginView(session: session)
-        } else if session.isResolvingRoute {
-            RouteLoadingView()
-        } else {
-            ZStack {
-                AppBackdrop()
-
-                if session.isAdminSession {
-                    AdminRootView(session: session)
-                } else if session.isCreatorSession {
-                    CreatorRootView(session: session)
-                } else if !session.isOnboarded {
-                    OnboardingView(session: session)
-                } else if !session.profile.hasCompletedAccountSetup {
-                    AccountSetupView(session: session)
-                } else {
-                    MainTabView(session: session)
-                }
-            }
+    var resolvedScreenName: String {
+        switch self {
+        case .checkingSession:
+            return "pathivonLoading"
+        case .unauthenticated:
+            return "login"
+        case .preparingAuthenticatedHome:
+            return "pathivonLoading"
+        case .showingIntro:
+            return "pathivonIntro"
+        case .showingHome:
+            return "authenticatedDestination"
         }
     }
 }
 
-private struct RouteLoadingView: View {
-    @Environment(\.colorScheme) private var colorScheme
+struct RootView: View {
+    @ObservedObject var session: AppSession
+    @State private var appLaunchState: AppLaunchState = .checkingSession
+    @State private var shouldPlayIntro = false
+
+    var body: some View {
+        Group {
+            switch appLaunchState {
+            case .checkingSession:
+                PathivonLoadingView(message: "Restoring your session")
+            case .unauthenticated:
+                LoginView(session: session)
+            case .preparingAuthenticatedHome:
+                PathivonLoadingView(message: "Preparing your dashboard")
+            case .showingIntro:
+                PathivonIntroTransitionView(
+                    canStartAnimation: isAuthenticatedDestinationReadyForIntro,
+                    destination: {
+                        AuthenticatedDestinationView(session: session)
+                    },
+                    onFinished: {
+                        shouldPlayIntro = false
+                        syncLaunchState()
+                    }
+                )
+            case .showingHome:
+                AuthenticatedDestinationView(session: session)
+            }
+        }
+        .task {
+            if session.isAuthenticated {
+                shouldPlayIntro = true
+            }
+            syncLaunchState()
+            session.noteResolvedScreen(currentResolvedScreenName)
+        }
+        .onChange(of: session.isAuthenticated) { _, isAuthenticated in
+            if isAuthenticated {
+                shouldPlayIntro = true
+            } else {
+                shouldPlayIntro = false
+            }
+            syncLaunchState()
+            session.noteResolvedScreen(currentResolvedScreenName)
+        }
+        .onChange(of: session.isBootstrappingSession) { _, _ in
+            syncLaunchState()
+            session.noteResolvedScreen(currentResolvedScreenName)
+        }
+        .onChange(of: session.isResolvingRoute) { _, _ in
+            syncLaunchState()
+            session.noteResolvedScreen(currentResolvedScreenName)
+        }
+        .onChange(of: session.isOnboarded) { _, _ in
+            syncLaunchState()
+            session.noteResolvedScreen(currentResolvedScreenName)
+        }
+        .onChange(of: session.profile.hasCompletedAccountSetup) { _, _ in
+            syncLaunchState()
+            session.noteResolvedScreen(currentResolvedScreenName)
+        }
+        .onChange(of: session.adminStatus != nil) { _, _ in
+            syncLaunchState()
+            session.noteResolvedScreen(currentResolvedScreenName)
+        }
+        .onChange(of: session.creatorApplication?.isVerifiedCreator == true) { _, _ in
+            syncLaunchState()
+            session.noteResolvedScreen(currentResolvedScreenName)
+        }
+    }
+
+    private var currentResolvedScreenName: String {
+        switch appLaunchState {
+        case .showingHome:
+            return session.debugResolvedScreenName
+        default:
+            return appLaunchState.resolvedScreenName
+        }
+    }
+
+    private func syncLaunchState() {
+        if session.isBootstrappingSession {
+            appLaunchState = .checkingSession
+        } else if session.isAuthenticated && session.isResolvingRoute {
+            appLaunchState = .preparingAuthenticatedHome
+        } else if session.isAuthenticated && shouldPlayIntro {
+            appLaunchState = .showingIntro
+        } else if !session.isAuthenticated {
+            appLaunchState = .unauthenticated
+        } else {
+            appLaunchState = .showingHome
+        }
+    }
+
+    private var isAuthenticatedDestinationReadyForIntro: Bool {
+        guard session.isAuthenticated, !session.isBootstrappingSession, !session.isResolvingRoute else {
+            return false
+        }
+
+        if session.isAdminSession || session.isCreatorSession {
+            return true
+        }
+
+        if !session.isOnboarded || !session.profile.hasCompletedAccountSetup {
+            return true
+        }
+
+        return session.hasLoadedDashboardFeed && !session.isLoadingDashboardFeed
+    }
+}
+
+private struct AuthenticatedDestinationView: View {
+    @ObservedObject var session: AppSession
 
     var body: some View {
         ZStack {
-            (colorScheme == .dark ? AppPalette.authHeroNavy : Color.white)
-                .ignoresSafeArea()
+            AppBackdrop()
 
-            VStack(spacing: 0) {
-                Spacer()
-                    .frame(height: 72)
-
-                Group {
-                    if colorScheme == .dark {
-                        Image("AuthHeroLogo")
-                            .resizable()
-                            .interpolation(.high)
-                            .antialiased(true)
-                            .aspectRatio(contentMode: .fit)
-                    } else {
-                        AppLogoMark()
-                    }
-                }
-                .frame(width: 120, height: 120)
-                .frame(maxWidth: .infinity, alignment: .center)
-
-                Spacer()
-
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(colorScheme == .dark ? .white : AppPalette.navy)
-                    .scaleEffect(1.2)
-                    .padding(.bottom, 72)
+            if session.isAdminSession {
+                AdminRootView(session: session)
+            } else if session.isCreatorSession {
+                CreatorRootView(session: session)
+            } else if !session.isOnboarded {
+                OnboardingView(session: session)
+            } else if !session.profile.hasCompletedAccountSetup {
+                AccountSetupView(session: session)
+            } else {
+                MainTabView(session: session)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

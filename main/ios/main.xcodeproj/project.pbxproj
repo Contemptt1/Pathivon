@@ -13,17 +13,24 @@
 		1ADD732E4FC60F7653E52997 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79BA57C9F6A6170D33A0D4BC /* RootView.swift */; };
 		25D30C31243EE113B147409C /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D4DA07D99ADD7151E7AC4C37 /* Preview Assets.xcassets */; };
 		279BE82472CD72303F1BCB24 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AAF203D17B89447B60B7328 /* AppTheme.swift */; };
+		A1B2C3D400000000000000A1 /* PathivonDesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400000000000000A2 /* PathivonDesignSystem.swift */; };
 		39080815EE549BCD5B3970FF /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 08B5408DD5118A9FD596F0C5 /* Supabase */; };
 		4B970EDF1796833565CA196A /* CompareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E571E4E3C3CD3B83425F955E /* CompareView.swift */; };
 		4C37A948F614FB505B064EEC /* SupabaseLookupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84240E63CFDDC27CF4C72061 /* SupabaseLookupService.swift */; };
+		4D5E6F708192A3B4C5D6E7F8 /* CreatorRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5E6F708192A3B4C5D6E7F9 /* CreatorRootView.swift */; };
 		54E6F30B8E50065E815518D1 /* InstitutionDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901C740BBF44033D761F4AD9 /* InstitutionDirectory.swift */; };
+		5A1B2C3D4E5F60718293A4B5 /* FeedPersonalizationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1B2C3D4E5F60718293A4B6 /* FeedPersonalizationService.swift */; };
+		6A0B2C8D9E1F23456789ABCD /* PathivonLoadingTransitionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0B2C8D9E1F23456789ABCE /* PathivonLoadingTransitionView.swift */; };
+		6A0B2C8D9E1F23456789ABCF /* PathScenarioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0B2C8D9E1F23456789ABD0 /* PathScenarioEngine.swift */; };
 		79FD133CC88086501A650F3F /* PlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1713C32465B5C2B7D2978C5 /* PlanView.swift */; };
 		7A3A2BCEE7238A2F369021E7 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E8C0CD1CF9F7CC2305D867 /* LoginView.swift */; };
 		823CC606FFB09AFE64F91958 /* StudentModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 215102BD236C625BA2BB78BD /* StudentModels.swift */; };
 		843BC6C81F4CC76955F0B926 /* SupabaseAuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7862125A917D6135795A5CC1 /* SupabaseAuthService.swift */; };
+		8B1C2D3E4F5061728394A5B6 /* SplitVDiagonalMask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B1C2D3E4F5061728394A5B7 /* SplitVDiagonalMask.swift */; };
 		A3214081D981CCD61B0F2EA5 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 758B9D9E1B63D8D989F88253 /* ProfileView.swift */; };
 		A52AE1C98BD8B7DCF29D8CAE /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AAA69A3AEC403330131B41C /* OnboardingView.swift */; };
 		AAF858DF0AF1ACD14D0F6787 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E3ED7FC5278EF3C3DC3E3A /* MainTabView.swift */; };
+		BD09ACE100042800AB8F001B /* ProductBridgeActivation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD09ACE100042800AB8F001A /* ProductBridgeActivation.swift */; };
 		BBDC8E00310DFF08167CDAD8 /* SupabaseProfileService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7AC5B6CDCD5654ED6C9AA0 /* SupabaseProfileService.swift */; };
 		C0D7AEDDE26EF0512018982C /* SupabaseConfig.plist in Resources */ = {isa = PBXBuildFile; fileRef = 8618D9661B843E5FF0C61009 /* SupabaseConfig.plist */; };
 		C592C4188CEBC5C7A6D531AA /* AppSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 290EA6AE700EF5F1CC9EB08A /* AppSession.swift */; };
@@ -34,14 +41,21 @@
 
 /* Begin PBXFileReference section */
 		215102BD236C625BA2BB78BD /* StudentModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudentModels.swift; sourceTree = "<group>"; };
+		BD09ACE100042800AB8F001A /* ProductBridgeActivation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductBridgeActivation.swift; sourceTree = "<group>"; };
 		290EA6AE700EF5F1CC9EB08A /* AppSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSession.swift; sourceTree = "<group>"; };
 		2BFFA925514ED80483B1EA90 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4D5E6F708192A3B4C5D6E7F9 /* CreatorRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatorRootView.swift; sourceTree = "<group>"; };
+		5A1B2C3D4E5F60718293A4B6 /* FeedPersonalizationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedPersonalizationService.swift; sourceTree = "<group>"; };
 		64E1F53845D66A5C6D1150A1 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		67E3ED7FC5278EF3C3DC3E3A /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		6A0B2C8D9E1F23456789ABCE /* PathivonLoadingTransitionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathivonLoadingTransitionView.swift; sourceTree = "<group>"; };
+		6A0B2C8D9E1F23456789ABD0 /* PathScenarioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathScenarioEngine.swift; sourceTree = "<group>"; };
 		6AAF203D17B89447B60B7328 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		A1B2C3D400000000000000A2 /* PathivonDesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathivonDesignSystem.swift; sourceTree = "<group>"; };
 		758B9D9E1B63D8D989F88253 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		7862125A917D6135795A5CC1 /* SupabaseAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAuthService.swift; sourceTree = "<group>"; };
 		79BA57C9F6A6170D33A0D4BC /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		8B1C2D3E4F5061728394A5B7 /* SplitVDiagonalMask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitVDiagonalMask.swift; sourceTree = "<group>"; };
 		84240E63CFDDC27CF4C72061 /* SupabaseLookupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseLookupService.swift; sourceTree = "<group>"; };
 		8618D9661B843E5FF0C61009 /* SupabaseConfig.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = SupabaseConfig.plist; sourceTree = "<group>"; };
 		8AAA69A3AEC403330131B41C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
@@ -83,16 +97,21 @@
 			children = (
 				290EA6AE700EF5F1CC9EB08A /* AppSession.swift */,
 				8CABE0B95FCF1E3151576065 /* CollegeScorecardProgramsService.swift */,
+				5A1B2C3D4E5F60718293A4B6 /* FeedPersonalizationService.swift */,
 				901C740BBF44033D761F4AD9 /* InstitutionDirectory.swift */,
 				F6B2C9F893F52F34DCE211F9 /* mainApp.swift */,
 				67E3ED7FC5278EF3C3DC3E3A /* MainTabView.swift */,
+				6A0B2C8D9E1F23456789ABCE /* PathivonLoadingTransitionView.swift */,
+				6A0B2C8D9E1F23456789ABD0 /* PathScenarioEngine.swift */,
 				79BA57C9F6A6170D33A0D4BC /* RootView.swift */,
+				8B1C2D3E4F5061728394A5B7 /* SplitVDiagonalMask.swift */,
 				215102BD236C625BA2BB78BD /* StudentModels.swift */,
 				C9C0FCECFFAE1D35C59C2E10 /* SuggestionMatcher.swift */,
 				7862125A917D6135795A5CC1 /* SupabaseAuthService.swift */,
 				EAA56DBBA4171619FBF95A7D /* SupabaseConfig.swift */,
 				84240E63CFDDC27CF4C72061 /* SupabaseLookupService.swift */,
 				FC7AC5B6CDCD5654ED6C9AA0 /* SupabaseProfileService.swift */,
+				BD09ACE100042800AB8F001A /* ProductBridgeActivation.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -102,12 +121,21 @@
 			children = (
 				B9D1889E6A0222EC3311DB13 /* Authentication */,
 				787ABE2DF3C8F31824CF4707 /* Compare */,
+				4D5E6F708192A3B4C5D6E7FA /* Creator */,
 				2BA017A6C1C62C2CC2AB8D0E /* Home */,
 				823FF37275BFF877FC669FD2 /* Onboarding */,
 				E66EA0861817BB4D367FD35D /* Plan */,
 				6F28911B3BFDC3727200131E /* Profile */,
 			);
 			path = Features;
+			sourceTree = "<group>";
+		};
+		4D5E6F708192A3B4C5D6E7FA /* Creator */ = {
+			isa = PBXGroup;
+			children = (
+				4D5E6F708192A3B4C5D6E7F9 /* CreatorRootView.swift */,
+			);
+			path = Creator;
 			sourceTree = "<group>";
 		};
 		6E4FF408606F9F47405F913A /* Products */ = {
@@ -163,6 +191,7 @@
 			isa = PBXGroup;
 			children = (
 				6AAF203D17B89447B60B7328 /* AppTheme.swift */,
+				A1B2C3D400000000000000A2 /* PathivonDesignSystem.swift */,
 			);
 			path = Design;
 			sourceTree = "<group>";
@@ -274,22 +303,29 @@
 			files = (
 				C592C4188CEBC5C7A6D531AA /* AppSession.swift in Sources */,
 				279BE82472CD72303F1BCB24 /* AppTheme.swift in Sources */,
+				A1B2C3D400000000000000A1 /* PathivonDesignSystem.swift in Sources */,
 				073961BB9BAB31919085F96D /* CollegeScorecardProgramsService.swift in Sources */,
 				4B970EDF1796833565CA196A /* CompareView.swift in Sources */,
+				4D5E6F708192A3B4C5D6E7F8 /* CreatorRootView.swift in Sources */,
+				5A1B2C3D4E5F60718293A4B5 /* FeedPersonalizationService.swift in Sources */,
 				14494BF22F7ECA8B518423AC /* HomeView.swift in Sources */,
 				54E6F30B8E50065E815518D1 /* InstitutionDirectory.swift in Sources */,
 				7A3A2BCEE7238A2F369021E7 /* LoginView.swift in Sources */,
 				AAF858DF0AF1ACD14D0F6787 /* MainTabView.swift in Sources */,
 				A52AE1C98BD8B7DCF29D8CAE /* OnboardingView.swift in Sources */,
+				6A0B2C8D9E1F23456789ABCD /* PathivonLoadingTransitionView.swift in Sources */,
+				6A0B2C8D9E1F23456789ABCF /* PathScenarioEngine.swift in Sources */,
 				79FD133CC88086501A650F3F /* PlanView.swift in Sources */,
 				A3214081D981CCD61B0F2EA5 /* ProfileView.swift in Sources */,
 				1ADD732E4FC60F7653E52997 /* RootView.swift in Sources */,
+				8B1C2D3E4F5061728394A5B6 /* SplitVDiagonalMask.swift in Sources */,
 				823CC606FFB09AFE64F91958 /* StudentModels.swift in Sources */,
 				E586CD9A0125E99BED7F426E /* SuggestionMatcher.swift in Sources */,
 				843BC6C81F4CC76955F0B926 /* SupabaseAuthService.swift in Sources */,
 				DF1291B3B30D2FDA2D2EEDED /* SupabaseConfig.swift in Sources */,
 				4C37A948F614FB505B064EEC /* SupabaseLookupService.swift in Sources */,
 				BBDC8E00310DFF08167CDAD8 /* SupabaseProfileService.swift in Sources */,
+				BD09ACE100042800AB8F001B /* ProductBridgeActivation.swift in Sources */,
 				075679961D887A28848C0B06 /* mainApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
