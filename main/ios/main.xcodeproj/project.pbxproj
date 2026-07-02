@@ -66,11 +66,24 @@
 		C9C0FCECFFAE1D35C59C2E10 /* SuggestionMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionMatcher.swift; sourceTree = "<group>"; };
 		D4DA07D99ADD7151E7AC4C37 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		D6B9BDF4701216672D8D0EEE /* main.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = main.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7E57000000000000000000A2 /* mainTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = mainTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E571E4E3C3CD3B83425F955E /* CompareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareView.swift; sourceTree = "<group>"; };
 		EAA56DBBA4171619FBF95A7D /* SupabaseConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseConfig.swift; sourceTree = "<group>"; };
 		F6B2C9F893F52F34DCE211F9 /* mainApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = mainApp.swift; sourceTree = "<group>"; };
 		FC7AC5B6CDCD5654ED6C9AA0 /* SupabaseProfileService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseProfileService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		7E57000000000000000000A1 /* mainTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = mainTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		E6FF2894BDD631ED5E48253C /* Frameworks */ = {
@@ -78,6 +91,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				39080815EE549BCD5B3970FF /* Supabase in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7E57000000000000000000A5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -142,6 +162,7 @@
 			isa = PBXGroup;
 			children = (
 				D6B9BDF4701216672D8D0EEE /* main.app */,
+				7E57000000000000000000A2 /* mainTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -220,6 +241,7 @@
 				565A0E5E7E5F7E1126800C35 /* Features */,
 				951EA34D7C73F3279E784BE4 /* Preview Content */,
 				9CC1DDD65A7138FE311F4E86 /* Resources */,
+				7E57000000000000000000A1 /* mainTests */,
 				6E4FF408606F9F47405F913A /* Products */,
 			);
 			sourceTree = "<group>";
@@ -247,7 +269,47 @@
 			productReference = D6B9BDF4701216672D8D0EEE /* main.app */;
 			productType = "com.apple.product-type.application";
 		};
+		7E57000000000000000000A3 /* mainTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7E570000000000000000000A /* Build configuration list for PBXNativeTarget "mainTests" */;
+			buildPhases = (
+				7E57000000000000000000A4 /* Sources */,
+				7E57000000000000000000A5 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7E57000000000000000000A6 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7E57000000000000000000A1 /* mainTests */,
+			);
+			name = mainTests;
+			packageProductDependencies = (
+			);
+			productName = mainTests;
+			productReference = 7E57000000000000000000A2 /* mainTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
+
+/* Begin PBXTargetDependency section */
+		7E57000000000000000000A6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1A28329A8BA58C0B0FF47005 /* main */;
+			targetProxy = 7E57000000000000000000A7 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+		7E57000000000000000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A09EAD39F22472F1A39B7E0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1A28329A8BA58C0B0FF47005;
+			remoteInfo = main;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXProject section */
 		5A09EAD39F22472F1A39B7E0 /* Project object */ = {
@@ -258,6 +320,10 @@
 				TargetAttributes = {
 					1A28329A8BA58C0B0FF47005 = {
 						ProvisioningStyle = Automatic;
+					};
+					7E57000000000000000000A3 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 1A28329A8BA58C0B0FF47005;
 					};
 				};
 			};
@@ -279,6 +345,7 @@
 			projectRoot = "";
 			targets = (
 				1A28329A8BA58C0B0FF47005 /* main */,
+				7E57000000000000000000A3 /* mainTests */,
 			);
 		};
 /* End PBXProject section */
@@ -327,6 +394,13 @@
 				BBDC8E00310DFF08167CDAD8 /* SupabaseProfileService.swift in Sources */,
 				BD09ACE100042800AB8F001B /* ProductBridgeActivation.swift in Sources */,
 				075679961D887A28848C0B06 /* mainApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7E57000000000000000000A4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -510,6 +584,48 @@
 			};
 			name = Release;
 		};
+		7E57000000000000000000A8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.projectgrad.mainTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/main.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/main";
+			};
+			name = Debug;
+		};
+		7E57000000000000000000A9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.projectgrad.mainTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/main.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/main";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -527,6 +643,15 @@
 			buildConfigurations = (
 				B3C698A0235C414F43A52AAC /* Debug */,
 				D6DDA6F71711E3C798B6346F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		7E570000000000000000000A /* Build configuration list for PBXNativeTarget "mainTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7E57000000000000000000A8 /* Debug */,
+				7E57000000000000000000A9 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
