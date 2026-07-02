@@ -1411,6 +1411,14 @@ private struct StudentPlusView: View {
                     Rectangle().fill(AppPalette.line).frame(height: 1).padding(.leading, 36)
                     plusFeatureRow(title: "Deeper evidence layer", detail: "See more structured rationale behind Pathivon recommendations.")
                 }
+
+                NavigationLink {
+                    PaywallView()
+                } label: {
+                    Text("See plans")
+                }
+                .pdsButton(.primary)
+                .padding(.top, 8)
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
