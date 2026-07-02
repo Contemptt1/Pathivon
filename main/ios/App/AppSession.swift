@@ -41,6 +41,9 @@ final class AppSession: ObservableObject {
     private let contentService: ContentServicing
     private let officialProgramsService: OfficialProgramsServicing
     private let scenarioEngine = PathScenarioEngine()
+    // Datacenter "show your work" citations. Fail-closed: empty unless the
+    // bridge artifact exists, passes every gate, and is founder-approved.
+    private let occupationInsights = OccupationInsightService.loadInsights().insights
     private let supabaseProjectHost: String?
     private let supabaseAuthBaseURL: URL?
     private let supabaseAnonKey: String?
@@ -263,6 +266,7 @@ final class AppSession: ObservableObject {
         authDebug("Initialized session.")
         #if DEBUG
         ProductBridgeActivationService.debugDumpIfRequested()
+        OccupationInsightService.debugDumpIfRequested()
         if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAutoLogin") {
             configureDebugAutoLoginSession()
             return
@@ -2501,7 +2505,8 @@ final class AppSession: ObservableObject {
         let generatedScenario = scenarioEngine.generateScenario(
             for: profile,
             availableMajors: majorOptions,
-            availablePaths: pathOptions
+            availablePaths: pathOptions,
+            insights: occupationInsights
         )
         liveScenario = generatedScenario
 

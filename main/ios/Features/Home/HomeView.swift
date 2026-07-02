@@ -237,9 +237,13 @@ struct SimulatorOverviewView: View {
 
                         HomeSection(title: "Why it wins", eyebrow: "Readout") {
                             DecisionReasonPanel(
-                                rationale: Array(scenario.rationale.prefix(2)),
+                                rationale: Array(scenario.rationale.prefix(2))
+                                    + scenario.primaryRecommendation.rationale.filter { $0.hasPrefix("Sourced") },
                                 watchout: scenario.tradeoffs.first
                             )
+                            if !scenario.primaryRecommendation.sources.isEmpty {
+                                SourceCitationFooter(sources: scenario.primaryRecommendation.sources)
+                            }
                         }
 
                         HomeSection(title: "Evidence strength", eyebrow: "Confidence") {
@@ -2997,6 +3001,47 @@ private struct DecisionReasonPanel: View {
                 }
             }
         }
+    }
+}
+
+/// "Show your work" footer — lists the sources behind any cited figures.
+/// Renders only when citations exist; the engine never invents one.
+struct SourceCitationFooter: View {
+    let sources: [SourceCitation]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Sources")
+                .font(AppTypography.label)
+                .foregroundStyle(.secondary)
+            ForEach(Array(Set(sources)).sorted(by: { $0.label < $1.label }), id: \.self) { source in
+                if let url = URL(string: source.url) {
+                    Link(destination: url) {
+                        HStack(spacing: 4) {
+                            Text(source.label)
+                                .font(.footnote)
+                                .foregroundStyle(AppPalette.navy)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    Text(source.label)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let caveat = sources.compactMap(\.caveat).first {
+                Text(caveat)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(.top, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Data sources: \(sources.map(\.label).joined(separator: ", "))")
     }
 }
 

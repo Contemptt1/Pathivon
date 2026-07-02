@@ -149,6 +149,101 @@ final class PathScenarioEngineTests: XCTestCase {
         XCTAssertNotEqual(a.id, b.id)
     }
 
+    // MARK: - "Show your work" citations (Datacenter insights)
+
+    private var csInsight: OccupationInsight {
+        OccupationInsight(
+            cipCode: "11.0701",
+            cipTitle: "Computer Science",
+            occupations: [
+                InsightOccupation(
+                    socCode: "15-1252",
+                    title: "Software Developers",
+                    employment: 1_866_720,
+                    medianWage: InsightWageCitation(
+                        value: 135_980,
+                        vintage: "2025",
+                        sourceId: "bls-oews",
+                        sourceLabel: "BLS OEWS, May 2025",
+                        sourceUrl: "https://www.bls.gov/oes/",
+                        recordId: "wage.bls-oews.15-1252.national-median-annual.2025"
+                    ),
+                    projection: InsightProjection(
+                        growthPct: 15.8,
+                        period: "2024-34",
+                        vintage: "2024",
+                        sourceId: "bls-ooh",
+                        sourceLabel: "BLS Employment Projections, 2024-34",
+                        sourceUrl: "https://www.bls.gov/emp/",
+                        recordId: "projection.bls-ooh.15-1252.2024-34",
+                        requiredCaveat: "Projections are national trends, not guarantees of any individual outcome."
+                    )
+                ),
+            ]
+        )
+    }
+
+    func testMatchingInsightAttachesCitationsAndCaveat() throws {
+        let scenario = try XCTUnwrap(
+            engine.generateScenario(
+                for: onboardedProfile,
+                availableMajors: sampleMajors,
+                availablePaths: samplePaths,
+                insights: [csInsight]
+            )
+        )
+        let recommendations = [scenario.primaryRecommendation, scenario.backupRecommendation].compactMap { $0 }
+        let cs = try XCTUnwrap(recommendations.first { $0.label == "Computer Science" })
+
+        XCTAssertEqual(cs.sources.count, 2, "Wage + projection citations expected")
+        XCTAssertTrue(cs.rationale.contains { $0.contains("135,980") && $0.contains("BLS OEWS, May 2025") })
+        XCTAssertTrue(cs.tradeoffs.contains { $0.contains("not guarantees") }, "Projection caveat must surface")
+        XCTAssertTrue(cs.sources.allSatisfy { !$0.recordId.isEmpty && !$0.url.isEmpty && !$0.vintage.isEmpty })
+    }
+
+    func testNoInsightMeansNoCitationsAndNoNumbers() throws {
+        let scenario = try XCTUnwrap(
+            engine.generateScenario(
+                for: onboardedProfile,
+                availableMajors: sampleMajors,
+                availablePaths: samplePaths,
+                insights: [] // fail closed
+            )
+        )
+        for rec in [scenario.primaryRecommendation, scenario.backupRecommendation].compactMap({ $0 }) {
+            XCTAssertTrue(rec.sources.isEmpty)
+            XCTAssertFalse(rec.rationale.contains { $0.contains("Sourced market context") })
+        }
+    }
+
+    func testUnapprovedInsightsFileIsRefused() {
+        let file = InsightExportFile(
+            exportMetadata: InsightExportMetadata(
+                exportType: "occupation-insights",
+                schemaVersion: 1,
+                exportedAt: "2026-07-02",
+                insightCount: 1,
+                approvedForProduct: false,
+                approvalRecord: "",
+                stagedLocalOnly: true,
+                liveInProduction: false
+            ),
+            insights: [csInsight]
+        )
+        // No -PathivonAllowUnapprovedInsights launch arg in the test runner →
+        // the founder gate must refuse the file.
+        let diagnostics = OccupationInsightService.validate(file: file)
+        XCTAssertTrue(diagnostics.contains { $0.contains("approved_for_product") })
+    }
+
+    func testInsightSubjectMatchingIsFailClosed() {
+        let insights = [csInsight]
+        XCTAssertNotNil(OccupationInsightService.match(subject: "Computer Science", in: insights))
+        XCTAssertNotNil(OccupationInsightService.match(subject: "computer science", in: insights))
+        XCTAssertNil(OccupationInsightService.match(subject: "Underwater Basket Weaving", in: insights))
+        XCTAssertNil(OccupationInsightService.match(subject: "", in: insights))
+    }
+
     // MARK: - Codable round-trip (persistence contract for user_saved_scenarios)
 
     func testScenarioSurvivesCodableRoundTrip() throws {

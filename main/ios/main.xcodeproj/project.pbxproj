@@ -31,6 +31,7 @@
 		A52AE1C98BD8B7DCF29D8CAE /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AAA69A3AEC403330131B41C /* OnboardingView.swift */; };
 		AAF858DF0AF1ACD14D0F6787 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E3ED7FC5278EF3C3DC3E3A /* MainTabView.swift */; };
 		BD09ACE100042800AB8F001B /* ProductBridgeActivation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD09ACE100042800AB8F001A /* ProductBridgeActivation.swift */; };
+		7E57000000000000000000B1 /* OccupationInsightService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57000000000000000000B2 /* OccupationInsightService.swift */; };
 		BBDC8E00310DFF08167CDAD8 /* SupabaseProfileService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7AC5B6CDCD5654ED6C9AA0 /* SupabaseProfileService.swift */; };
 		C0D7AEDDE26EF0512018982C /* SupabaseConfig.plist in Resources */ = {isa = PBXBuildFile; fileRef = 8618D9661B843E5FF0C61009 /* SupabaseConfig.plist */; };
 		C592C4188CEBC5C7A6D531AA /* AppSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 290EA6AE700EF5F1CC9EB08A /* AppSession.swift */; };
@@ -42,6 +43,7 @@
 /* Begin PBXFileReference section */
 		215102BD236C625BA2BB78BD /* StudentModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudentModels.swift; sourceTree = "<group>"; };
 		BD09ACE100042800AB8F001A /* ProductBridgeActivation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductBridgeActivation.swift; sourceTree = "<group>"; };
+		7E57000000000000000000B2 /* OccupationInsightService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OccupationInsightService.swift; sourceTree = "<group>"; };
 		290EA6AE700EF5F1CC9EB08A /* AppSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSession.swift; sourceTree = "<group>"; };
 		2BFFA925514ED80483B1EA90 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4D5E6F708192A3B4C5D6E7F9 /* CreatorRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatorRootView.swift; sourceTree = "<group>"; };
@@ -127,6 +129,7 @@
 				8B1C2D3E4F5061728394A5B7 /* SplitVDiagonalMask.swift */,
 				215102BD236C625BA2BB78BD /* StudentModels.swift */,
 				C9C0FCECFFAE1D35C59C2E10 /* SuggestionMatcher.swift */,
+				7E57000000000000000000B2 /* OccupationInsightService.swift */,
 				7862125A917D6135795A5CC1 /* SupabaseAuthService.swift */,
 				EAA56DBBA4171619FBF95A7D /* SupabaseConfig.swift */,
 				84240E63CFDDC27CF4C72061 /* SupabaseLookupService.swift */,
@@ -388,6 +391,7 @@
 				8B1C2D3E4F5061728394A5B6 /* SplitVDiagonalMask.swift in Sources */,
 				823CC606FFB09AFE64F91958 /* StudentModels.swift in Sources */,
 				E586CD9A0125E99BED7F426E /* SuggestionMatcher.swift in Sources */,
+				7E57000000000000000000B1 /* OccupationInsightService.swift in Sources */,
 				843BC6C81F4CC76955F0B926 /* SupabaseAuthService.swift in Sources */,
 				DF1291B3B30D2FDA2D2EEDED /* SupabaseConfig.swift in Sources */,
 				4C37A948F614FB505B064EEC /* SupabaseLookupService.swift in Sources */,

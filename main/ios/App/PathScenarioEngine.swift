@@ -9,6 +9,16 @@ struct RecommendationScores: Codable, Equatable {
     let total: Int
 }
 
+/// A citation attached to a recommendation — "show your work" data.
+/// Only sourced facts carry one; the engine's own heuristics never do.
+struct SourceCitation: Codable, Equatable, Hashable {
+    let label: String      // e.g. "BLS OEWS, May 2025"
+    let url: String
+    let vintage: String    // data year/period of the underlying source
+    let recordId: String   // Datacenter record id — full traceability chain
+    let caveat: String?    // required caveat for projections; nil for point facts
+}
+
 struct PathRecommendation: Identifiable, Codable, Equatable {
     let id: UUID
     let label: String
@@ -18,6 +28,45 @@ struct PathRecommendation: Identifiable, Codable, Equatable {
     let rationale: [String]
     let tradeoffs: [String]
     let nextSteps: [String]
+    /// Citations for any sourced facts in the rationale. Empty when no
+    /// approved insight matched — the engine never invents a source.
+    let sources: [SourceCitation]
+
+    init(
+        id: UUID,
+        label: String,
+        type: AcademicPathType,
+        summary: String,
+        scores: RecommendationScores,
+        rationale: [String],
+        tradeoffs: [String],
+        nextSteps: [String],
+        sources: [SourceCitation] = []
+    ) {
+        self.id = id
+        self.label = label
+        self.type = type
+        self.summary = summary
+        self.scores = scores
+        self.rationale = rationale
+        self.tradeoffs = tradeoffs
+        self.nextSteps = nextSteps
+        self.sources = sources
+    }
+
+    // Saved scenarios predating citations decode with sources = [].
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        label = try container.decode(String.self, forKey: .label)
+        type = try container.decode(AcademicPathType.self, forKey: .type)
+        summary = try container.decode(String.self, forKey: .summary)
+        scores = try container.decode(RecommendationScores.self, forKey: .scores)
+        rationale = try container.decode([String].self, forKey: .rationale)
+        tradeoffs = try container.decode([String].self, forKey: .tradeoffs)
+        nextSteps = try container.decode([String].self, forKey: .nextSteps)
+        sources = try container.decodeIfPresent([SourceCitation].self, forKey: .sources) ?? []
+    }
 }
 
 struct ComparisonRow: Identifiable, Codable, Equatable {
@@ -92,7 +141,8 @@ struct PathScenarioEngine {
     func generateScenario(
         for profile: StudentProfile,
         availableMajors: [String],
-        availablePaths: [AcademicPathOption]
+        availablePaths: [AcademicPathOption],
+        insights: [OccupationInsight] = []
     ) -> PathScenario? {
         guard profile.hasCompletedOnboarding else {
             return nil
@@ -110,7 +160,7 @@ struct PathScenarioEngine {
 
         let scored = candidates
             .map { candidate in
-                scoredRecommendation(for: candidate, profile: profile)
+                scoredRecommendation(for: candidate, profile: profile, insights: insights)
             }
             .sorted { lhs, rhs in
                 if lhs.scores.total == rhs.scores.total {
@@ -288,7 +338,8 @@ struct PathScenarioEngine {
 
     private func scoredRecommendation(
         for candidate: EngineCandidate,
-        profile: StudentProfile
+        profile: StudentProfile,
+        insights: [OccupationInsight] = []
     ) -> PathRecommendation {
         let attributes = attributes(for: candidate)
         let fit = fitScore(for: candidate, profile: profile, attributes: attributes)
@@ -310,6 +361,40 @@ struct PathScenarioEngine {
             )
         )
 
+        // "Show your work": attach sourced market context when an approved
+        // Datacenter insight matches this candidate's subject. Fail closed —
+        // no matching insight means no number and no citation; the heuristic
+        // rationale below is visibly the model's reasoning, not sourced data.
+        var sourcedRationale: [String] = []
+        var sourcedTradeoffs: [String] = []
+        var citations: [SourceCitation] = []
+        if let insight = OccupationInsightService.match(subject: candidate.label, in: insights),
+           let topOccupation = insight.occupations.first {
+            if let wage = topOccupation.medianWage {
+                sourcedRationale.append(
+                    "Sourced market context: the largest related occupation, \(topOccupation.title), had a median annual wage of $\(Int(wage.value).formatted()) (\(wage.sourceLabel))."
+                )
+                citations.append(
+                    SourceCitation(label: wage.sourceLabel, url: wage.sourceUrl, vintage: wage.vintage, recordId: wage.recordId, caveat: nil)
+                )
+            }
+            if let projection = topOccupation.projection, let growth = projection.growthPct {
+                sourcedRationale.append(
+                    "Sourced outlook: \(topOccupation.title) employment is projected to change \(growth >= 0 ? "+" : "")\(growth)% over \(projection.period) (\(projection.sourceLabel))."
+                )
+                sourcedTradeoffs.append(projection.requiredCaveat)
+                citations.append(
+                    SourceCitation(
+                        label: projection.sourceLabel,
+                        url: projection.sourceUrl,
+                        vintage: projection.vintage,
+                        recordId: projection.recordId,
+                        caveat: projection.requiredCaveat
+                    )
+                )
+            }
+        }
+
         return PathRecommendation(
             id: UUID(),
             label: candidate.label,
@@ -323,9 +408,10 @@ struct PathScenarioEngine {
                 switchingFriction: friction,
                 total: total
             ),
-            rationale: rationale(for: candidate, profile: profile, attributes: attributes, total: total),
-            tradeoffs: tradeoffs(for: candidate, profile: profile, attributes: attributes),
-            nextSteps: nextSteps(for: candidate, profile: profile)
+            rationale: rationale(for: candidate, profile: profile, attributes: attributes, total: total) + sourcedRationale,
+            tradeoffs: tradeoffs(for: candidate, profile: profile, attributes: attributes) + sourcedTradeoffs,
+            nextSteps: nextSteps(for: candidate, profile: profile),
+            sources: citations
         )
     }
 
