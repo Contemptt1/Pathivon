@@ -165,15 +165,20 @@ struct OnboardingView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                    HStack(spacing: compactLayout ? 6 : 8) {
+                    HStack(spacing: PDS.Space.xs + 2) {
                         ForEach(Array(steps.enumerated()), id: \.offset) { index, label in
                             Text(label)
-                                .font(.caption.weight(index == stepIndex ? .semibold : .medium))
+                                .font(PDS.TypeScale.label)
                                 .foregroundStyle(index == stepIndex ? .white : AppPalette.ink)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, compactLayout ? 8 : 10)
-                                .background(index == stepIndex ? AppPalette.navy : AppPalette.surfaceRaised)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .background(
+                                    Capsule().fill(index == stepIndex ? AppPalette.navy : AppPalette.surfaceRaised)
+                                )
+                                .overlay(
+                                    Capsule().stroke(AppPalette.line, lineWidth: index == stepIndex ? 0 : PDS.Border.hairline)
+                                )
+                                .accessibilityLabel("\(label), step \(index + 1) of \(steps.count)\(index == stepIndex ? ", current" : "")")
                         }
                     }
 
@@ -186,20 +191,19 @@ struct OnboardingView: View {
                             stepContent
                             if let syncStatusMessage = session.syncStatusMessage,
                                syncStatusMessage.localizedCaseInsensitiveContains("failed") {
-                                Text(syncStatusMessage)
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
+                                PDSInlineNote(text: syncStatusMessage, tone: .error)
                             }
                         }
                     }
 
-                    HStack {
+                    HStack(spacing: PDS.Space.md) {
                         Button("Back") {
                             stepIndex = max(0, stepIndex - 1)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(AppPalette.navy)
+                        .pdsButton(.secondary, fullWidth: false)
                         .disabled(stepIndex == 0)
+                        .opacity(stepIndex == 0 ? 0 : 1)
+                        .accessibilityHidden(stepIndex == 0)
 
                         Spacer()
 
@@ -214,27 +218,34 @@ struct OnboardingView: View {
                                 }
                                 stepIndex = nextStepIndex
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(AppPalette.navy)
+                            .pdsButton(.primary, fullWidth: false)
                             .disabled(!canContinueFromCurrentStep)
                         } else {
-                            Button(isSubmitting ? "Saving..." : "Open dashboard") {
+                            Button {
                                 focusedField = nil
                                 isSubmitting = true
                                 Task {
                                     await session.finishOnboarding(with: draftProfile)
                                     isSubmitting = false
                                 }
+                            } label: {
+                                HStack(spacing: PDS.Space.sm) {
+                                    if isSubmitting {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                            .tint(.white)
+                                    }
+                                    Text(isSubmitting ? "Saving…" : "Open dashboard")
+                                }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(AppPalette.navy)
+                            .pdsButton(.primary, fullWidth: false)
                             .disabled(!canContinueFromCurrentStep || isSubmitting || session.isPersistingProfile)
                         }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, PDS.Space.screenH)
                 .padding(.top, 18)
-                .padding(.bottom, 20)
+                .padding(.bottom, PDS.Space.xl)
                 .frame(maxWidth: .infinity, alignment: .top)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -302,15 +313,15 @@ struct OnboardingView: View {
     }
 
     private var identityStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
             TextField("First name", text: $draftProfile.firstName)
                 .textInputAutocapitalization(.words)
-                .appFieldStyle()
+                .pdsField()
                 .focused($focusedField, equals: .firstName)
 
             TextField("Last name", text: $draftProfile.lastName)
                 .textInputAutocapitalization(.words)
-                .appFieldStyle()
+                .pdsField()
                 .focused($focusedField, equals: .lastName)
 
             TextField(
@@ -321,13 +332,13 @@ struct OnboardingView: View {
                 )
             )
             .textInputAutocapitalization(.characters)
-            .appFieldStyle()
+            .pdsField()
             .focused($focusedField, equals: .middleInitial)
         }
     }
 
     private var academicStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
             suggestionField(
                 title: "Verified school",
                 text: $draftProfile.school,
@@ -372,11 +383,11 @@ struct OnboardingView: View {
 
             if shouldShowCurrentMajor {
                 if session.majorCoverageState == .loading {
-                    HStack(spacing: 10) {
+                    HStack(spacing: PDS.Space.sm) {
                         ProgressView()
                             .tint(AppPalette.navy)
                         Text("Loading majors for \(draftProfile.school)...")
-                            .font(.caption)
+                            .font(PDS.TypeScale.callout)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -393,20 +404,17 @@ struct OnboardingView: View {
 
                 if let majorCoverageSummary = session.majorCoverageSummary,
                    !draftProfile.school.isEmpty {
-                    Text(majorCoverageSummary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    PDSInlineNote(text: majorCoverageSummary, tone: .info)
                 }
 
                 if session.majorCoverageState == .unavailable && !draftProfile.school.isEmpty {
-                    Text("You can still type a major manually and continue.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    PDSInlineNote(text: "You can still type a major manually and continue.", tone: .info)
                 }
             } else if draftProfile.academicStartingPoint == .undecided {
-                Text("Current major is not required for undecided students. Pathivon will use the rest of your profile to guide discovery.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                PDSInlineNote(
+                    text: "Current major is not required for undecided students. Pathivon will use the rest of your profile to guide discovery.",
+                    tone: .info
+                )
             }
 
             if shouldShowAlternatePathControls, showsPrimaryAlternatePath {
@@ -506,7 +514,7 @@ struct OnboardingView: View {
     }
 
     private var decisionStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
             selectionField(
                 title: "Home state",
                 text: $draftProfile.homeState,
@@ -549,24 +557,20 @@ struct OnboardingView: View {
                 )
 
                 if draftProfile.homeState.isEmpty {
-                    Text("Select a state first so Pathivon can narrow city matches.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    PDSInlineNote(text: "Select a state first so Pathivon can narrow city matches.", tone: .info)
                 } else if isLoadingHomeCities {
-                    HStack(spacing: 10) {
+                    HStack(spacing: PDS.Space.sm) {
                         ProgressView()
                             .tint(AppPalette.navy)
                         Text("Loading city matches for \(draftProfile.homeState)...")
-                            .font(.caption)
+                            .font(PDS.TypeScale.callout)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
 
             if isOutOfCountry {
-                Text("Location will be treated as outside the U.S. for matching.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                PDSInlineNote(text: "Location will be treated as outside the U.S. for matching.", tone: .info)
             }
 
             selectionField(
@@ -591,7 +595,7 @@ struct OnboardingView: View {
                     syncPreferredLocationToHome()
                 }
             } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: PDS.Space.md) {
                     Image(systemName: showsSeparatePreferredLocation ? "checkmark.square.fill" : "square")
                         .foregroundStyle(showsSeparatePreferredLocation ? AppPalette.navy : .secondary)
                     Text("Set a preferred location different from home")
@@ -635,28 +639,22 @@ struct OnboardingView: View {
                     )
 
                     if draftProfile.preferredLocationState.isEmpty {
-                        Text("Select a preferred state first.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        PDSInlineNote(text: "Select a preferred state first.", tone: .info)
                     } else if isLoadingPreferredCities {
-                        HStack(spacing: 10) {
+                        HStack(spacing: PDS.Space.sm) {
                             ProgressView()
                                 .tint(AppPalette.navy)
                             Text("Loading city matches for \(draftProfile.preferredLocationState)...")
-                                .font(.caption)
+                                .font(PDS.TypeScale.callout)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
 
                 if draftProfile.isOpenToAnywhereInUS {
-                    Text("Pathivon will treat your target location as flexible across the U.S.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    PDSInlineNote(text: "Pathivon will treat your target location as flexible across the U.S.", tone: .info)
                 } else if draftProfile.isPreferredLocationOutOfCountry {
-                    Text("Pathivon will treat your target location as outside the U.S.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    PDSInlineNote(text: "Pathivon will treat your target location as outside the U.S.", tone: .info)
                 } else {
                     menuField(
                         title: "Willing to relocate",
@@ -939,11 +937,11 @@ struct OnboardingView: View {
         keyboardType: UIKeyboardType = .default,
         onSelect: ((String) -> Void)? = nil
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
             TextField(title, text: text)
                 .keyboardType(keyboardType)
                 .textInputAutocapitalization(.words)
-                .appFieldStyle()
+                .pdsField()
                 .disabled(isDisabled)
                 .focused($focusedField, equals: focusedFieldCase)
                 .opacity(isDisabled ? 0.55 : 1)
@@ -961,17 +959,18 @@ struct OnboardingView: View {
                             } label: {
                                 HStack {
                                     Text(suggestion)
+                                        .font(PDS.TypeScale.body)
                                         .foregroundStyle(AppPalette.ink)
                                     Spacer()
                                 }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12)
+                                .padding(.horizontal, PDS.Space.lg)
+                                .padding(.vertical, PDS.Space.md)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
 
                             if suggestion != suggestions.last {
-                                Divider()
+                                PDSDivider(inset: PDS.Space.lg)
                             }
                         }
                     }
@@ -979,10 +978,10 @@ struct OnboardingView: View {
                 .frame(maxHeight: 220)
                 .background(AppPalette.surfaceRaised)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AppPalette.line, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                        .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
             }
         }
     }
@@ -1009,7 +1008,7 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .appFieldStyle()
+            .pdsField()
             .contentShape(Rectangle())
         }
     }
@@ -1039,7 +1038,7 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .appFieldStyle()
+            .pdsField()
             .contentShape(Rectangle())
         }
     }
@@ -1062,7 +1061,7 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .appFieldStyle()
+            .pdsField()
             .contentShape(Rectangle())
         }
     }
