@@ -5,8 +5,8 @@
     "exported_at": "2026-07-02",
     "export_script": "export-insights.ts v1.0",
     "insight_count": 1922,
-    "approved_for_product": false,
-    "approval_record": "",
+    "approved_for_product": true,
+    "approval_record": "operations/approvals/2026-07-02-datacenter-insights-product-approval.md",
     "staged_local_only": true,
     "live_in_production": false,
     "dataset_lineage": {
