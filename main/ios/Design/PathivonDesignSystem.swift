@@ -165,6 +165,74 @@ extension View {
     }
 }
 
+// MARK: - Input field chrome
+
+/// Standard chrome for text inputs and input-like containers (pickers,
+/// suggestion lists). One radius, one border, one fill — no per-screen
+/// variants.
+struct PDSFieldChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(PDS.TypeScale.body)
+            .padding(.horizontal, PDS.Space.lg)
+            .padding(.vertical, 13)
+            .background(AppPalette.surfaceRaised)
+            .overlay(
+                RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                    .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
+    }
+}
+
+extension View {
+    /// Apply Pathivon input-field chrome to a TextField/SecureField or an
+    /// input-like container.
+    func pdsField() -> some View {
+        modifier(PDSFieldChrome())
+    }
+}
+
+// MARK: - Inline note (semantic helper text under fields / actions)
+
+/// Small semantic message: validation errors, warnings, quiet guidance.
+/// Color-independent (icon + text) so tone survives accessibility settings.
+struct PDSInlineNote: View {
+    enum Tone { case error, warning, info, positive }
+    let text: String
+    var tone: Tone = .info
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: PDS.Space.xs + 2) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+            Text(text)
+                .font(PDS.TypeScale.callout)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(color)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var color: Color {
+        switch tone {
+        case .error: return PDS.Semantic.negative
+        case .warning: return PDS.Semantic.warning
+        case .positive: return PDS.Semantic.positive
+        case .info: return .secondary
+        }
+    }
+
+    private var icon: String {
+        switch tone {
+        case .error: return "exclamationmark.circle"
+        case .warning: return "exclamationmark.triangle"
+        case .positive: return "checkmark.circle"
+        case .info: return "info.circle"
+        }
+    }
+}
+
 // MARK: - Segmented filter (pill row)
 
 struct PDSSegmentedControl<Value: Hashable>: View {

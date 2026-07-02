@@ -8,6 +8,12 @@ private enum AuthMode: String, CaseIterable {
     case logIn = "Log in"
 }
 
+// The auth flow is a deliberate dark-navy entry surface in both system
+// schemes (PDS direction: near-black / deep-navy canvases). Pinning the
+// scheme makes every adaptive token resolve to its dark variant, which is
+// the only combination with correct contrast on the navy canvas.
+private let authCanvasScheme: ColorScheme = .dark
+
 struct LoginView: View {
     private enum Field: Hashable {
         case email
@@ -34,6 +40,13 @@ struct LoginView: View {
         _email = State(initialValue: session.profile.schoolEmail)
         _dateOfBirth = State(initialValue: session.profile.dateOfBirth ?? Self.defaultBirthDate)
         _schoolQuery = State(initialValue: session.profile.school)
+        #if DEBUG
+        // Screenshot/verification hook, same convention as -PathivonDebugInitialTab.
+        // Never ships: DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAuthSignUp") {
+            _mode = State(initialValue: .signUp)
+        }
+        #endif
     }
 
     private static let defaultBirthDate: Date = {
@@ -68,207 +81,51 @@ struct LoginView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 18) {
-                    heroSection
-                        .frame(height: isEditingForm ? 120 : geometry.size.height * 0.32)
-                        .animation(.easeInOut(duration: 0.2), value: isEditingForm)
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: PDS.Space.xxl) {
+                brandHeader
 
-                    AppSurface {
-                        VStack(alignment: .leading, spacing: 18) {
-                            TextField(mode == .signUp ? "School email" : "Email", text: $email)
-                                .textInputAutocapitalization(.never)
-                                .keyboardType(.emailAddress)
-                                .appFieldStyle()
-                                .focused($focusedField, equals: .email)
-
-                            if mode == .signUp {
-                                DatePicker(
-                                    "Date of birth",
-                                    selection: $dateOfBirth,
-                                    in: ...Date.now,
-                                    displayedComponents: .date
-                                )
-                                .datePickerStyle(.compact)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12)
-                                .background(AppPalette.surfaceRaised)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(AppPalette.line, lineWidth: 1)
-                                )
-                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            }
-
-                            if mode == .signUp {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    suggestionField(
-                                        title: "School",
-                                        text: $schoolQuery,
-                                        suggestions: filteredSuggestions(
-                                            query: schoolQuery,
-                                            in: session.schoolOptions
-                                        ),
-                                        focusedFieldCase: .school
-                                    )
-
-                                    schoolVerificationSection
-                                }
-                            }
-
-                            SecureField(mode == .signUp ? "Create password" : "Password", text: $password)
-                                .appFieldStyle()
-                                .focused($focusedField, equals: .password)
-
-                            if mode == .logIn {
-                                Button {
-                                    mode = .signUp
-                                } label: {
-                                    Text("Need an Account?")
-                                        .font(.footnote.weight(.semibold))
-                                        .foregroundStyle(AppPalette.navy)
-                                }
-                                .buttonStyle(.plain)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-
-                            if mode == .signUp {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    PolicyAcknowledgmentToggle(
-                                        isOn: $acceptedPolicies,
-                                        text: "",
-                                        markdownText: "I agree to the [Terms of Service](pathivon://terms) and [Community Guidelines](pathivon://guidelines).",
-                                        onOpenLink: { url in
-                                            guard url.scheme == "pathivon" else { return }
-                                            if url.host == "terms" {
-                                                activePolicy = .termsOfService
-                                            } else if url.host == "guidelines" {
-                                                activePolicy = .communityGuidelines
-                                            }
-                                        }
-                                    )
-
-                                    Text("You must be old enough to use Pathivon under its eligibility rules. Student comments and creator content are subject to moderation.")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-
-                            if let authErrorMessage = session.authErrorMessage {
-                                Text(authErrorMessage)
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
-                            }
-
-                            Button(isSubmitting ? "Working..." : (mode == .signUp ? "Create account" : "Log in")) {
-                                focusedField = nil
-                                session.setAuthError(nil)
-                                let submitMode = mode
-                                let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-                                let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
-                                let normalizedSchool = SchoolDirectory.normalizedSchoolName(schoolQuery)
-                                let submittedDateOfBirth = dateOfBirth
-                                let submissionID = UUID()
-                                authUILogger.log("submit.tap mode=\(submitMode.rawValue) email=\(trimmedEmail) submission=\(submissionID.uuidString)")
-                                activeSubmissionID = submissionID
-                                isSubmitting = true
-
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
-                                    guard activeSubmissionID == submissionID else { return }
-                                    authUILogger.error("submit.timeout submission=\(submissionID.uuidString)")
-                                    isSubmitting = false
-                                    activeSubmissionID = nil
-                                    session.setAuthError("Pathivon could not complete authentication in time. Check your connection and try again.")
-                                }
-
-                                Task {
-                                    defer {
-                                        if activeSubmissionID == submissionID {
-                                            authUILogger.log("submit.defer.clear submission=\(submissionID.uuidString)")
-                                            activeSubmissionID = nil
-                                            isSubmitting = false
-                                        }
-                                    }
-
-                                    do {
-                                        if submitMode == .signUp {
-                                            try await submitWithTimeout(seconds: 20) {
-                                                try await session.signUp(
-                                                    email: trimmedEmail,
-                                                    password: trimmedPassword,
-                                                    schoolName: normalizedSchool,
-                                                    dateOfBirth: submittedDateOfBirth
-                                                )
-                                            }
-                                        } else {
-                                            try await submitWithTimeout(seconds: 20) {
-                                                try await session.performStudentLogin(
-                                                    email: trimmedEmail,
-                                                    password: trimmedPassword
-                                                )
-                                            }
-                                        }
-                                        authUILogger.log("submit.success mode=\(submitMode.rawValue) submission=\(submissionID.uuidString)")
-                                    } catch {
-                                        authUILogger.error("submit.failure mode=\(submitMode.rawValue) submission=\(submissionID.uuidString) error=\(error.localizedDescription)")
-                                        session.setAuthError(error.localizedDescription)
-                                    }
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(AppPalette.navy)
-                            .disabled(!canContinue || isSubmitting)
-
-                            if mode == .signUp {
-                                Button {
-                                    mode = .logIn
-                                } label: {
-                                    Text("Already have an Account?")
-                                        .font(.footnote.weight(.semibold))
-                                        .foregroundStyle(AppPalette.navy)
-                                }
-                                .buttonStyle(.plain)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                                Button("Non-student sign in") {
-                                    focusedField = nil
-                                    showingNonStudentAuth = true
-                                }
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .center)
-                            }
-                        }
-                    }
-                    .padding(.bottom, 24)
+                HStack {
+                    Spacer(minLength: 0)
+                    PDSSegmentedControl(
+                        options: AuthMode.allCases,
+                        selection: $mode,
+                        title: { $0.rawValue }
+                    )
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .frame(maxWidth: .infinity, alignment: .top)
+
+                formSection
+
+                actionSection
             }
-            .scrollDismissesKeyboard(.interactively)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                focusedField = nil
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.xl)
+            .padding(.bottom, PDS.Space.huge)
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focusedField = nil
+        }
+        .onChange(of: focusedField) { _, newValue in
+            if newValue != .email, !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                hasLeftEmailField = true
             }
-            .onChange(of: focusedField) { _, newValue in
-                if newValue != .email, !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    hasLeftEmailField = true
-                }
-            }
-            .background(AppPalette.authHeroNavy.ignoresSafeArea())
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        focusedField = nil
-                    }
+        }
+        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    focusedField = nil
                 }
             }
         }
-        .ignoresSafeArea(edges: .top)
+        .environment(\.colorScheme, authCanvasScheme)
+        .animation(PDS.Motion.expand, value: mode)
+        .animation(PDS.Motion.expand, value: isEditingForm)
         .fullScreenCover(isPresented: $showingNonStudentAuth) {
             NonStudentLoginView(session: session)
         }
@@ -279,43 +136,199 @@ struct LoginView: View {
         }
     }
 
-    private var heroSection: some View {
-        ZStack {
-            AppPalette.authHeroNavy
+    // MARK: Header — compact brand block, not a marketing hero
 
-            Image("AuthHeroLogo")
-                .resizable()
-                .interpolation(.high)
-                .antialiased(true)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 176, height: 176)
+    private var brandHeader: some View {
+        VStack(spacing: PDS.Space.md) {
+            AppLogoMark(style: .authHero)
+                .frame(width: isEditingForm ? 48 : 84, height: isEditingForm ? 48 : 84)
+
+            if !isEditingForm {
+                VStack(spacing: PDS.Space.xs) {
+                    Text("Pathivon")
+                        .font(PDS.TypeScale.screenTitle)
+                        .foregroundStyle(AppPalette.ink)
+                    Text("Stay, switch, or add a path — grounded in data.")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .transition(.opacity)
+            }
         }
         .frame(maxWidth: .infinity)
+        .padding(.top, isEditingForm ? 0 : PDS.Space.xxl)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Pathivon. Stay, switch, or add a path, grounded in data.")
+    }
+
+    // MARK: Form
+
+    private var formSection: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.lg) {
+            TextField(mode == .signUp ? "School email" : "Email", text: $email)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.emailAddress)
+                .pdsField()
+                .focused($focusedField, equals: .email)
+                .accessibilityLabel(mode == .signUp ? "School email" : "Email")
+
+            if mode == .signUp {
+                DatePicker(
+                    "Date of birth",
+                    selection: $dateOfBirth,
+                    in: ...Date.now,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.compact)
+                .pdsField()
+
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    suggestionField(
+                        title: "School",
+                        text: $schoolQuery,
+                        suggestions: filteredSuggestions(
+                            query: schoolQuery,
+                            in: session.schoolOptions
+                        ),
+                        focusedFieldCase: .school
+                    )
+
+                    schoolVerificationSection
+                }
+            }
+
+            SecureField(mode == .signUp ? "Create password" : "Password", text: $password)
+                .pdsField()
+                .focused($focusedField, equals: .password)
+                .accessibilityLabel(mode == .signUp ? "Create password" : "Password")
+
+            if mode == .signUp {
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PolicyAcknowledgmentToggle(
+                        isOn: $acceptedPolicies,
+                        text: "",
+                        markdownText: "I agree to the [Terms of Service](pathivon://terms) and [Community Guidelines](pathivon://guidelines).",
+                        onOpenLink: { url in
+                            guard url.scheme == "pathivon" else { return }
+                            if url.host == "terms" {
+                                activePolicy = .termsOfService
+                            } else if url.host == "guidelines" {
+                                activePolicy = .communityGuidelines
+                            }
+                        }
+                    )
+
+                    Text("You must be old enough to use Pathivon under its eligibility rules. Student comments and creator content are subject to moderation.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            if let authErrorMessage = session.authErrorMessage {
+                PDSInlineNote(text: authErrorMessage, tone: .error)
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private var actionSection: some View {
+        VStack(spacing: PDS.Space.lg) {
+            Button {
+                focusedField = nil
+                session.setAuthError(nil)
+                let submitMode = mode
+                let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+                let normalizedSchool = SchoolDirectory.normalizedSchoolName(schoolQuery)
+                let submittedDateOfBirth = dateOfBirth
+                let submissionID = UUID()
+                authUILogger.log("submit.tap mode=\(submitMode.rawValue) email=\(trimmedEmail) submission=\(submissionID.uuidString)")
+                activeSubmissionID = submissionID
+                isSubmitting = true
+
+                DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+                    guard activeSubmissionID == submissionID else { return }
+                    authUILogger.error("submit.timeout submission=\(submissionID.uuidString)")
+                    isSubmitting = false
+                    activeSubmissionID = nil
+                    session.setAuthError("Pathivon could not complete authentication in time. Check your connection and try again.")
+                }
+
+                Task {
+                    defer {
+                        if activeSubmissionID == submissionID {
+                            authUILogger.log("submit.defer.clear submission=\(submissionID.uuidString)")
+                            activeSubmissionID = nil
+                            isSubmitting = false
+                        }
+                    }
+
+                    do {
+                        if submitMode == .signUp {
+                            try await submitWithTimeout(seconds: 20) {
+                                try await session.signUp(
+                                    email: trimmedEmail,
+                                    password: trimmedPassword,
+                                    schoolName: normalizedSchool,
+                                    dateOfBirth: submittedDateOfBirth
+                                )
+                            }
+                        } else {
+                            try await submitWithTimeout(seconds: 20) {
+                                try await session.performStudentLogin(
+                                    email: trimmedEmail,
+                                    password: trimmedPassword
+                                )
+                            }
+                        }
+                        authUILogger.log("submit.success mode=\(submitMode.rawValue) submission=\(submissionID.uuidString)")
+                    } catch {
+                        authUILogger.error("submit.failure mode=\(submitMode.rawValue) submission=\(submissionID.uuidString) error=\(error.localizedDescription)")
+                        session.setAuthError(error.localizedDescription)
+                    }
+                }
+            } label: {
+                HStack(spacing: PDS.Space.sm) {
+                    if isSubmitting {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.white)
+                    }
+                    Text(isSubmitting ? "Working…" : (mode == .signUp ? "Create account" : "Log in"))
+                }
+            }
+            .pdsButton(.primary)
+            .disabled(!canContinue || isSubmitting)
+
+            if mode == .signUp {
+                Button("Non-student sign in") {
+                    focusedField = nil
+                    showingNonStudentAuth = true
+                }
+                .pdsButton(.ghost, fullWidth: false)
+            }
+        }
     }
 
     @ViewBuilder
     private var schoolVerificationSection: some View {
         if isSchoolVerified {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("School verified", systemImage: "checkmark.seal.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppPalette.navy)
+            VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                PDSStatusBadge(label: "School verified", tone: .positive)
 
                 Text(verificationSuccessText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 4)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(verificationInstructionText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                PDSInlineNote(text: verificationInstructionText, tone: .info)
 
                 if let verificationWarningText {
-                    Text(verificationWarningText)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    PDSInlineNote(text: verificationWarningText, tone: .warning)
                 }
             }
         }
@@ -369,11 +382,12 @@ struct LoginView: View {
         suggestions: [String],
         focusedFieldCase: Field
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
             TextField(title, text: text)
                 .textInputAutocapitalization(.words)
-                .appFieldStyle()
+                .pdsField()
                 .focused($focusedField, equals: focusedFieldCase)
+                .accessibilityLabel(title)
 
             if focusedField == focusedFieldCase && !suggestions.isEmpty {
                 ScrollView {
@@ -385,17 +399,18 @@ struct LoginView: View {
                             } label: {
                                 HStack {
                                     Text(suggestion)
+                                        .font(PDS.TypeScale.body)
                                         .foregroundStyle(AppPalette.ink)
                                     Spacer()
                                 }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12)
+                                .padding(.horizontal, PDS.Space.lg)
+                                .padding(.vertical, PDS.Space.md)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
 
                             if suggestion != suggestions.last {
-                                Divider()
+                                PDSDivider(inset: PDS.Space.lg)
                             }
                         }
                     }
@@ -403,10 +418,10 @@ struct LoginView: View {
                 .frame(maxHeight: 180)
                 .background(AppPalette.surfaceRaised)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AppPalette.line, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                        .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
             }
         }
     }
@@ -453,121 +468,93 @@ private struct NonStudentLoginView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 18) {
-                    ZStack {
-                        AppPalette.authHeroNavy
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: PDS.Space.xxl) {
+                AuthFlowHeader(
+                    title: "Non-student sign in",
+                    subtitle: "For approved publishers, educators, and other trusted voices."
+                )
 
-                        VStack(spacing: 10) {
-                            Image("AuthHeroLogo")
-                                .resizable()
-                                .interpolation(.high)
-                                .antialiased(true)
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 124, height: 124)
+                VStack(alignment: .leading, spacing: PDS.Space.lg) {
+                    TextField("Email", text: $email)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.emailAddress)
+                        .autocorrectionDisabled()
+                        .pdsField()
+                        .focused($focusedField, equals: .email)
 
-                            Text("Non-student sign in")
-                                .font(AppTypography.sectionTitle)
-                                .foregroundStyle(.white)
+                    SecureField("Password", text: $password)
+                        .pdsField()
+                        .focused($focusedField, equals: .password)
 
-                            Text("For approved publishers, educators, and other trusted voices.")
-                                .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.8))
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
-                        }
-                    }
-                    .frame(height: geometry.size.height * 0.3)
+                    Text("This sign-in is for accounts approved to publish or manage trusted-voice content. Student accounts should use the main sign up / log in flow.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
 
-                    AppSurface {
-                        VStack(alignment: .leading, spacing: 18) {
-                            TextField("Email", text: $email)
-                                .textInputAutocapitalization(.never)
-                                .keyboardType(.emailAddress)
-                                .autocorrectionDisabled()
-                                .appFieldStyle()
-                                .focused($focusedField, equals: .email)
+                    PolicyInlineLinks(links: [
+                        (.creatorStandards, { activePolicy = .creatorStandards }),
+                        (.termsOfService, { activePolicy = .termsOfService })
+                    ])
 
-                            SecureField("Password", text: $password)
-                                .appFieldStyle()
-                                .focused($focusedField, equals: .password)
-
-                            Text("This sign-in is for accounts approved to publish or manage trusted-voice content. Student accounts should use the main sign up / log in flow.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-
-                            PolicyInlineLinks(links: [
-                                (.creatorStandards, { activePolicy = .creatorStandards }),
-                                (.termsOfService, { activePolicy = .termsOfService })
-                            ])
-
-                            Button("Apply for access") {
-                                focusedField = nil
-                                showingAccessRequest = true
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(AppPalette.navy)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Button("Claim approved access") {
-                                focusedField = nil
-                                showingClaimAccess = true
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(AppPalette.navy)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            if let authErrorMessage = session.authErrorMessage {
-                                Text(authErrorMessage)
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
-                            }
-
-                            Button(session.isPerformingNonStudentLogin ? "Working..." : "Sign in") {
-                                focusedField = nil
-                                session.setAuthError(nil)
-                                let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-                                let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
-                                session.submitNonStudentLogin(
-                                    email: trimmedEmail,
-                                    password: trimmedPassword
-                                )
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(AppPalette.navy)
-                            .disabled(!canContinue || session.isPerformingNonStudentLogin)
-
-                            Button("Back to student sign up") {
-                                dismiss()
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                        }
-                    }
-                    .padding(.bottom, 24)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .frame(maxWidth: .infinity, alignment: .top)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                focusedField = nil
-            }
-            .background(AppPalette.authHeroNavy.ignoresSafeArea())
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
+                    Button("Apply for access") {
                         focusedField = nil
+                        showingAccessRequest = true
                     }
+                    .pdsButton(.ghost, fullWidth: false)
+
+                    Button("Claim approved access") {
+                        focusedField = nil
+                        showingClaimAccess = true
+                    }
+                    .pdsButton(.ghost, fullWidth: false)
+
+                    if let authErrorMessage = session.authErrorMessage {
+                        PDSInlineNote(text: authErrorMessage, tone: .error)
+                    }
+
+                    Button(session.isPerformingNonStudentLogin ? "Working…" : "Sign in") {
+                        focusedField = nil
+                        session.setAuthError(nil)
+                        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+                        session.submitNonStudentLogin(
+                            email: trimmedEmail,
+                            password: trimmedPassword
+                        )
+                    }
+                    .pdsButton(.primary)
+                    .disabled(!canContinue || session.isPerformingNonStudentLogin)
+
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button("Back to student sign up") {
+                            dismiss()
+                        }
+                        .pdsButton(.ghost, fullWidth: false)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.xl)
+            .padding(.bottom, PDS.Space.huge)
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focusedField = nil
+        }
+        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    focusedField = nil
                 }
             }
         }
-        .ignoresSafeArea(edges: .top)
+        .environment(\.colorScheme, authCanvasScheme)
         .fullScreenCover(isPresented: $showingAccessRequest) {
             NonStudentAccessRequestView(session: session)
         }
@@ -579,6 +566,34 @@ private struct NonStudentLoginView: View {
                 PolicyDocumentView(document: policy)
             }
         }
+    }
+}
+
+/// Shared compact header for the auth sub-flows (non-student, apply, claim).
+private struct AuthFlowHeader: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(spacing: PDS.Space.md) {
+            AppLogoMark(style: .authHero)
+                .frame(width: 64, height: 64)
+
+            VStack(spacing: PDS.Space.xs) {
+                Text(title)
+                    .font(PDS.TypeScale.sectionTitle)
+                    .foregroundStyle(AppPalette.ink)
+                Text(subtitle)
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, PDS.Space.xl)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, PDS.Space.xl)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title). \(subtitle)")
     }
 }
 
@@ -617,183 +632,150 @@ private struct NonStudentAccessRequestView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 18) {
-                    ZStack {
-                        AppPalette.authHeroNavy
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: PDS.Space.xxl) {
+                AuthFlowHeader(
+                    title: "Apply for access",
+                    subtitle: "For publishers, educators, advisors, and other non-student voices who need Pathivon review before account access is created."
+                )
 
-                        VStack(spacing: 10) {
-                            Image("AuthHeroLogo")
-                                .resizable()
-                                .interpolation(.high)
-                                .antialiased(true)
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 112, height: 112)
+                VStack(alignment: .leading, spacing: PDS.Space.lg) {
+                    if didSubmit {
+                        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                            PDSStatusBadge(label: "Application received", tone: .positive)
 
-                            Text("Apply for access")
-                                .font(AppTypography.sectionTitle)
-                                .foregroundStyle(.white)
-
-                            Text("For publishers, educators, advisors, and other non-student voices who need Pathivon review before account access is created.")
-                                .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.8))
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
+                            Text("Pathivon will review your request before creating non-student publishing access.")
+                                .font(PDS.TypeScale.callout)
+                                .foregroundStyle(.secondary)
                         }
-                    }
-                    .frame(height: geometry.size.height * 0.28)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        TextField("Contact email", text: $draft.contactEmail)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.emailAddress)
+                            .autocorrectionDisabled()
+                            .pdsField()
+                            .focused($focusedField, equals: .contactEmail)
 
-                    AppSurface {
-                        VStack(alignment: .leading, spacing: 16) {
-                            if didSubmit {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("Application received")
-                                        .font(.headline)
-                                        .foregroundStyle(AppPalette.ink)
+                        TextField("Requested handle", text: $draft.requestedHandle)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .pdsField()
+                            .focused($focusedField, equals: .requestedHandle)
 
-                                    Text("Pathivon will review your request before creating non-student publishing access.")
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                                TextField("Contact email", text: $draft.contactEmail)
-                                    .textInputAutocapitalization(.never)
-                                    .keyboardType(.emailAddress)
-                                    .autocorrectionDisabled()
-                                    .appFieldStyle()
-                                    .focused($focusedField, equals: .contactEmail)
+                        TextField("Display name", text: $draft.displayName)
+                            .textInputAutocapitalization(.words)
+                            .pdsField()
+                            .focused($focusedField, equals: .displayName)
 
-                                TextField("Requested handle", text: $draft.requestedHandle)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .appFieldStyle()
-                                    .focused($focusedField, equals: .requestedHandle)
+                        TextField("Role title", text: $draft.roleTitle)
+                            .textInputAutocapitalization(.words)
+                            .pdsField()
+                            .focused($focusedField, equals: .roleTitle)
 
-                                TextField("Display name", text: $draft.displayName)
-                                    .textInputAutocapitalization(.words)
-                                    .appFieldStyle()
-                                    .focused($focusedField, equals: .displayName)
+                        TextField("Organization / publication", text: $draft.organization)
+                            .textInputAutocapitalization(.words)
+                            .pdsField()
+                            .focused($focusedField, equals: .organization)
 
-                                TextField("Role title", text: $draft.roleTitle)
-                                    .textInputAutocapitalization(.words)
-                                    .appFieldStyle()
-                                    .focused($focusedField, equals: .roleTitle)
-
-                                TextField("Organization / publication", text: $draft.organization)
-                                    .textInputAutocapitalization(.words)
-                                    .appFieldStyle()
-                                    .focused($focusedField, equals: .organization)
-
-                                Picker("Applicant type", selection: $draft.applicantType) {
-                                    ForEach(CreatorApplicantType.allCases, id: \.self) { type in
-                                        Text(type.title).tag(type)
-                                    }
-                                }
-                                .pickerStyle(.menu)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12)
-                                .background(AppPalette.surfaceRaised)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(AppPalette.line, lineWidth: 1)
-                                )
-                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                                TextField("Website or profile link", text: $draft.websiteURL)
-                                    .textInputAutocapitalization(.never)
-                                    .keyboardType(.URL)
-                                    .autocorrectionDisabled()
-                                    .appFieldStyle()
-                                    .focused($focusedField, equals: .websiteURL)
-
-                                TextField("Why you want to publish on Pathivon", text: $draft.applicationBio, axis: .vertical)
-                                    .lineLimit(4, reservesSpace: true)
-                                    .appFieldStyle()
-                                    .focused($focusedField, equals: .applicationBio)
-
-                                TextField("Credential summary", text: $draft.credentialSummary, axis: .vertical)
-                                    .lineLimit(3, reservesSpace: true)
-                                    .appFieldStyle()
-                                    .focused($focusedField, equals: .credentialSummary)
-
-                                TextField("Evidence links (one per line)", text: $draft.evidenceLinksText, axis: .vertical)
-                                    .lineLimit(4, reservesSpace: true)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .appFieldStyle()
-                                    .focused($focusedField, equals: .evidenceLinks)
-
-                                VStack(alignment: .leading, spacing: 12) {
-                                    PolicyAcknowledgmentToggle(
-                                        isOn: $acceptedCreatorStandards,
-                                        text: "I have read the Creator Standards and understand that publisher or educator access is subject to review, sourcing expectations, and verification rules."
-                                    )
-
-                                    PolicyAcknowledgmentToggle(
-                                        isOn: $acceptedTerms,
-                                        text: "I agree to the Terms of Service and understand that non-student access is discretionary and may be denied, restricted, or revoked."
-                                    )
-
-                                    PolicyInlineLinks(links: [
-                                        (.creatorStandards, { activePolicy = .creatorStandards }),
-                                        (.communityGuidelines, { activePolicy = .communityGuidelines }),
-                                        (.termsOfService, { activePolicy = .termsOfService })
-                                    ])
-                                }
-
-                                if let syncStatusMessage = session.syncStatusMessage,
-                                   syncStatusMessage.contains("request") || syncStatusMessage.contains("Access request") {
-                                    Text(syncStatusMessage)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                Button(session.isSubmittingCreatorAccessRequest ? "Submitting..." : "Send application") {
-                                    focusedField = nil
-                                    Task {
-                                        let didSubmitRequest = await session.submitCreatorAccessRequest(draft)
-                                        if didSubmitRequest {
-                                            didSubmit = true
-                                        }
-                                    }
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(AppPalette.navy)
-                                .disabled(!canSubmit || session.isSubmittingCreatorAccessRequest)
+                        Picker("Applicant type", selection: $draft.applicantType) {
+                            ForEach(CreatorApplicantType.allCases, id: \.self) { type in
+                                Text(type.title).tag(type)
                             }
-
-                            Button(didSubmit ? "Done" : "Back to non-student sign in") {
-                                dismiss()
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
                         }
+                        .pickerStyle(.menu)
+                        .pdsField()
+
+                        TextField("Website or profile link", text: $draft.websiteURL)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            .autocorrectionDisabled()
+                            .pdsField()
+                            .focused($focusedField, equals: .websiteURL)
+
+                        TextField("Why you want to publish on Pathivon", text: $draft.applicationBio, axis: .vertical)
+                            .lineLimit(4, reservesSpace: true)
+                            .pdsField()
+                            .focused($focusedField, equals: .applicationBio)
+
+                        TextField("Credential summary", text: $draft.credentialSummary, axis: .vertical)
+                            .lineLimit(3, reservesSpace: true)
+                            .pdsField()
+                            .focused($focusedField, equals: .credentialSummary)
+
+                        TextField("Evidence links (one per line)", text: $draft.evidenceLinksText, axis: .vertical)
+                            .lineLimit(4, reservesSpace: true)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .pdsField()
+                            .focused($focusedField, equals: .evidenceLinks)
+
+                        VStack(alignment: .leading, spacing: PDS.Space.md) {
+                            PolicyAcknowledgmentToggle(
+                                isOn: $acceptedCreatorStandards,
+                                text: "I have read the Creator Standards and understand that publisher or educator access is subject to review, sourcing expectations, and verification rules."
+                            )
+
+                            PolicyAcknowledgmentToggle(
+                                isOn: $acceptedTerms,
+                                text: "I agree to the Terms of Service and understand that non-student access is discretionary and may be denied, restricted, or revoked."
+                            )
+
+                            PolicyInlineLinks(links: [
+                                (.creatorStandards, { activePolicy = .creatorStandards }),
+                                (.communityGuidelines, { activePolicy = .communityGuidelines }),
+                                (.termsOfService, { activePolicy = .termsOfService })
+                            ])
+                        }
+
+                        if let syncStatusMessage = session.syncStatusMessage,
+                           syncStatusMessage.contains("request") || syncStatusMessage.contains("Access request") {
+                            PDSInlineNote(text: syncStatusMessage, tone: .info)
+                        }
+
+                        Button(session.isSubmittingCreatorAccessRequest ? "Submitting…" : "Send application") {
+                            focusedField = nil
+                            Task {
+                                let didSubmitRequest = await session.submitCreatorAccessRequest(draft)
+                                if didSubmitRequest {
+                                    didSubmit = true
+                                }
+                            }
+                        }
+                        .pdsButton(.primary)
+                        .disabled(!canSubmit || session.isSubmittingCreatorAccessRequest)
                     }
-                    .padding(.bottom, 24)
+
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button(didSubmit ? "Done" : "Back to non-student sign in") {
+                            dismiss()
+                        }
+                        .pdsButton(.ghost, fullWidth: false)
+                        Spacer(minLength: 0)
+                    }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .frame(maxWidth: .infinity, alignment: .top)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                focusedField = nil
-            }
-            .background(AppPalette.authHeroNavy.ignoresSafeArea())
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        focusedField = nil
-                    }
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.xl)
+            .padding(.bottom, PDS.Space.huge)
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focusedField = nil
+        }
+        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    focusedField = nil
                 }
             }
         }
-        .ignoresSafeArea(edges: .top)
+        .environment(\.colorScheme, authCanvasScheme)
         .fullScreenCover(item: $activePolicy) { policy in
             NavigationStack {
                 PolicyDocumentView(document: policy)
@@ -827,110 +809,84 @@ private struct NonStudentClaimAccessView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 18) {
-                    ZStack {
-                        AppPalette.authHeroNavy
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: PDS.Space.xxl) {
+                AuthFlowHeader(
+                    title: "Claim approved access",
+                    subtitle: "Use the email from your approved non-student request to create publishing credentials."
+                )
 
-                        VStack(spacing: 10) {
-                            Image("AuthHeroLogo")
-                                .resizable()
-                                .interpolation(.high)
-                                .antialiased(true)
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 112, height: 112)
+                VStack(alignment: .leading, spacing: PDS.Space.lg) {
+                    TextField("Approved email", text: $email)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.emailAddress)
+                        .autocorrectionDisabled()
+                        .pdsField()
+                        .focused($focusedField, equals: .email)
 
-                            Text("Claim approved access")
-                                .font(AppTypography.sectionTitle)
-                                .foregroundStyle(.white)
+                    SecureField("Create password", text: $password)
+                        .pdsField()
+                        .focused($focusedField, equals: .password)
 
-                            Text("Use the email from your approved non-student request to create publishing credentials.")
-                                .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.8))
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
-                        }
+                    SecureField("Confirm password", text: $confirmPassword)
+                        .pdsField()
+                        .focused($focusedField, equals: .confirmPassword)
+
+                    if !confirmPassword.isEmpty && !passwordsMatch {
+                        PDSInlineNote(text: "Passwords do not match.", tone: .error)
                     }
-                    .frame(height: geometry.size.height * 0.28)
 
-                    AppSurface {
-                        VStack(alignment: .leading, spacing: 16) {
-                            TextField("Approved email", text: $email)
-                                .textInputAutocapitalization(.never)
-                                .keyboardType(.emailAddress)
-                                .autocorrectionDisabled()
-                                .appFieldStyle()
-                                .focused($focusedField, equals: .email)
-
-                            SecureField("Create password", text: $password)
-                                .appFieldStyle()
-                                .focused($focusedField, equals: .password)
-
-                            SecureField("Confirm password", text: $confirmPassword)
-                                .appFieldStyle()
-                                .focused($focusedField, equals: .confirmPassword)
-
-                            if !confirmPassword.isEmpty && !passwordsMatch {
-                                Text("Passwords do not match.")
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
-                            }
-
-                            if let authErrorMessage = session.authErrorMessage {
-                                Text(authErrorMessage)
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
-                            }
-
-                            Button(session.isPerformingNonStudentClaim ? "Working..." : "Create non-student account") {
-                                focusedField = nil
-                                session.setAuthError(nil)
-                                let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-                                let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
-                                session.submitNonStudentClaim(
-                                    email: trimmedEmail,
-                                    password: trimmedPassword
-                                )
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(AppPalette.navy)
-                            .disabled(!canSubmit || session.isPerformingNonStudentClaim)
-
-                            Text("If your request was approved but email confirmation is enabled, confirm the email first and then use non-student sign in.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-
-                            Button("Back to non-student sign in") {
-                                dismiss()
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                        }
+                    if let authErrorMessage = session.authErrorMessage {
+                        PDSInlineNote(text: authErrorMessage, tone: .error)
                     }
-                    .padding(.bottom, 24)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .frame(maxWidth: .infinity, alignment: .top)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                focusedField = nil
-            }
-            .background(AppPalette.authHeroNavy.ignoresSafeArea())
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
+
+                    Button(session.isPerformingNonStudentClaim ? "Working…" : "Create non-student account") {
                         focusedField = nil
+                        session.setAuthError(nil)
+                        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+                        session.submitNonStudentClaim(
+                            email: trimmedEmail,
+                            password: trimmedPassword
+                        )
                     }
+                    .pdsButton(.primary)
+                    .disabled(!canSubmit || session.isPerformingNonStudentClaim)
+
+                    Text("If your request was approved but email confirmation is enabled, confirm the email first and then use non-student sign in.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button("Back to non-student sign in") {
+                            dismiss()
+                        }
+                        .pdsButton(.ghost, fullWidth: false)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.xl)
+            .padding(.bottom, PDS.Space.huge)
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focusedField = nil
+        }
+        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    focusedField = nil
                 }
             }
         }
-        .ignoresSafeArea(edges: .top)
+        .environment(\.colorScheme, authCanvasScheme)
     }
 }
 
