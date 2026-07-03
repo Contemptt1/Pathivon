@@ -555,7 +555,7 @@ private struct StudentShellTopBar: View {
                     .overlay(alignment: .bottom) {
                         Rectangle()
                             .fill(homeFeedMode == nil ? AppPalette.line : Color.white.opacity(0.08))
-                            .frame(height: 1)
+                            .frame(height: PDS.Border.hairline)
                     }
 
                 VStack(spacing: selectorSpacing) {
@@ -564,10 +564,10 @@ private struct StudentShellTopBar: View {
                             .opacity(clampedAvatarOpacity)
                             .allowsHitTesting(clampedAvatarOpacity > 0.02)
 
-                        Spacer(minLength: 12)
+                        Spacer(minLength: PDS.Space.md)
 
                         if let searchText {
-                            DMSearchBar(text: searchText)
+                            PDSSearchBar(text: searchText, placeholder: "Search messages", maxWidth: 214)
                         } else {
                             Image("BrandLogo")
                                 .resizable()
@@ -577,7 +577,7 @@ private struct StudentShellTopBar: View {
                                 .accessibilityHidden(true)
                         }
 
-                        Spacer(minLength: 12)
+                        Spacer(minLength: PDS.Space.md)
 
                         Button(action: onOpenNotifications) {
                             Image(systemName: "bell")
@@ -594,7 +594,7 @@ private struct StudentShellTopBar: View {
                         HomeFeedModePicker(selection: homeFeedMode)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, PDS.Space.lg)
                 .padding(.top, geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + 6)
                 .opacity(clampedContentOpacity)
                 .offset(y: -10 * (1 - clampedContentOpacity))
@@ -636,128 +636,20 @@ private struct HomeFeedModePicker: View {
     }
 }
 
-private struct DMSearchBar: View {
-    @Binding var text: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.secondary)
-
-            TextField("Search messages", text: $text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.subheadline)
-                .foregroundStyle(AppPalette.ink)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 40)
-        .background(AppPalette.surfaceRaised)
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(AppPalette.line, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .frame(maxWidth: 214)
-    }
-}
-
 private struct BottomNavigationBar: View {
     @Binding var selectedTab: AppTab
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var poppingTab: AppTab?
-    @State private var popResetTask: Task<Void, Never>?
 
-    private let tabs: [AppTab] = [.home, .explore, .simulator, .dm, .profile]
+    private let items: [PDSBottomNavItem<AppTab>] = [
+        PDSBottomNavItem(id: .home, systemImage: AppTab.home.iconName, accessibilityLabel: "Home"),
+        PDSBottomNavItem(id: .explore, systemImage: AppTab.explore.iconName, accessibilityLabel: "Explore"),
+        PDSBottomNavItem(id: .simulator, systemImage: AppTab.simulator.iconName, accessibilityLabel: "Pathivon Simulator"),
+        PDSBottomNavItem(id: .dm, systemImage: AppTab.dm.iconName, accessibilityLabel: "Direct messages"),
+        PDSBottomNavItem(id: .profile, systemImage: AppTab.profile.iconName, accessibilityLabel: "Profile"),
+    ]
 
     var body: some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(AppPalette.line)
-                .frame(height: 1)
-
-            HStack(spacing: 0) {
-                ForEach(tabs, id: \.self) { tab in
-                    Button {
-                        selectedTab = tab
-                        triggerTabSelectionHaptic()
-                        triggerTabPop(for: tab)
-                    } label: {
-                        VStack(spacing: 0) {
-                            Capsule()
-                                .fill(selectedTab == tab ? AppPalette.navy : .clear)
-                                .frame(width: 26, height: 3)
-                                .padding(.bottom, 9)
-
-                            Image(systemName: tab.iconName)
-                                .font(.system(size: 20, weight: selectedTab == tab ? .semibold : .medium))
-                                .foregroundStyle(selectedTab == tab ? AppPalette.navy : .secondary)
-                        }
-                        .scaleEffect(poppingTab == tab ? 0.8 : 1)
-                        .animation(
-                            .interactiveSpring(response: 0.32, dampingFraction: 0.46, blendDuration: 0.14),
-                            value: poppingTab == tab
-                        )
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 54)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(accessibilityLabel(for: tab))
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 2)
-            .padding(.bottom, bottomPadding)
-            .background(barBackground)
-        }
-        .offset(y: -18)
-    }
-
-    private var bottomPadding: CGFloat {
-        colorScheme == .dark ? 10 : 8
-    }
-
-    private var barBackground: some View {
-        (colorScheme == .dark ? AppPalette.homeHeroNavy : AppPalette.surfaceSolid)
-            .ignoresSafeArea(edges: .bottom)
-    }
-
-    private func accessibilityLabel(for tab: AppTab) -> String {
-        switch tab {
-        case .home:
-            return "Home"
-        case .explore:
-            return "Explore"
-        case .simulator:
-            return "Pathivon Simulator"
-        case .dm:
-            return "Direct messages"
-        case .profile:
-            return "Profile"
-        }
-    }
-
-    private func triggerTabSelectionHaptic() {
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.prepare()
-        generator.impactOccurred(intensity: 0.9)
-    }
-
-    private func triggerTabPop(for tab: AppTab) {
-        popResetTask?.cancel()
-        poppingTab = tab
-
-        popResetTask = Task {
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                if poppingTab == tab {
-                    poppingTab = nil
-                }
-            }
-        }
+        PDSBottomNavBar(items: items, selection: $selectedTab)
+            .offset(y: -18)
     }
 }
 
@@ -911,27 +803,13 @@ private struct StudentShellAvatarButton: View {
 
     var body: some View {
         Button(action: action) {
-            Group {
-                if let data = session.profile.avatarImageData,
-                   let image = UIImage(data: data) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Text(initials)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(AppPalette.navy)
-                }
-            }
-            .frame(width: 38, height: 38)
-            .clipShape(Circle())
-            .overlay(
-                Circle()
-                    .stroke(Color.white.opacity(0.9), lineWidth: 2)
+            PDSAvatar(
+                imageData: session.profile.avatarImageData,
+                initials: initials,
+                size: .medium,
+                showsBorder: true,
+                showsShadow: true
             )
-            .shadow(color: AppPalette.shadow.opacity(0.22), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
     }
@@ -940,11 +818,7 @@ private struct StudentShellAvatarButton: View {
         let source = session.profile.preferredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? session.profile.displayName
             : session.profile.preferredName
-        let pieces = source
-            .split(whereSeparator: \.isWhitespace)
-            .prefix(2)
-            .map { $0.prefix(1).uppercased() }
-        return pieces.isEmpty ? "P" : pieces.joined()
+        return PDSAvatar.initials(from: source)
     }
 }
 
@@ -964,25 +838,14 @@ private struct StudentSidebarDrawer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 12) {
-                    Group {
-                        if let data = session.profile.avatarImageData,
-                           let image = UIImage(data: data) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
-                        } else {
-                            Text(initials)
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(AppPalette.navy)
-                        }
-                    }
-                    .frame(width: 64, height: 64)
-                    .clipShape(Circle())
+                HStack(alignment: .center, spacing: PDS.Space.md) {
+                    PDSAvatar(
+                        imageData: session.profile.avatarImageData,
+                        initials: initials,
+                        size: .xlarge
+                    )
 
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: PDS.Space.xs) {
                         Text(displayName)
                             .font(.headline.weight(.semibold))
                             .foregroundStyle(AppPalette.ink)
@@ -1002,9 +865,9 @@ private struct StudentSidebarDrawer: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 56)
-            .padding(.bottom, 20)
+            .padding(.bottom, PDS.Space.xl)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: PDS.Space.xs) {
                 StudentSidebarRow(
                     systemImage: "person.crop.circle",
                     title: "Profile"
@@ -1035,18 +898,16 @@ private struct StudentSidebarDrawer: View {
                     title: "Review next-step plan"
                 ) { onSelectPlan() }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, PDS.Space.md)
             .padding(.top, 6)
 
             Spacer(minLength: 0)
 
             VStack(alignment: .leading, spacing: 0) {
-                Rectangle()
-                    .fill(AppPalette.line)
-                    .frame(height: 1)
+                PDSDivider()
                     .padding(.horizontal, 18)
 
-                VStack(spacing: 2) {
+                VStack(spacing: PDS.Space.xxs) {
                     StudentSidebarCompactRow(title: "Settings and activity", systemImage: "gearshape") {
                         onSelectSettings()
                     }
@@ -1057,9 +918,9 @@ private struct StudentSidebarDrawer: View {
                         onSelectHelp()
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, PDS.Space.md)
                 .padding(.top, 10)
-                .padding(.bottom, 24)
+                .padding(.bottom, PDS.Space.xxl)
             }
         }
         .frame(width: width)
@@ -1078,11 +939,7 @@ private struct StudentSidebarDrawer: View {
     }
 
     private var initials: String {
-        let pieces = displayName
-            .split(whereSeparator: \.isWhitespace)
-            .prefix(2)
-            .map { $0.prefix(1).uppercased() }
-        return pieces.isEmpty ? "P" : pieces.joined()
+        PDSAvatar.initials(from: displayName)
     }
 
     private var currentFollowerCount: Int {
@@ -1098,7 +955,7 @@ private struct StudentSidebarRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: PDS.Space.md) {
                 Image(systemName: systemImage)
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(AppPalette.navy)
@@ -1110,7 +967,7 @@ private struct StudentSidebarRow: View {
 
                 Spacer()
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, PDS.Space.md)
             .padding(.vertical, 15)
             .contentShape(Rectangle())
         }
@@ -1212,7 +1069,7 @@ private struct StudentSidebarCompactRow: View {
 
                 Spacer()
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, PDS.Space.md)
             .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
@@ -1222,7 +1079,7 @@ private struct StudentSidebarCompactRow: View {
 
 @ViewBuilder
 private func sidebarMetricInline(value: String, label: String) -> some View {
-    HStack(spacing: 4) {
+    HStack(spacing: PDS.Space.xs) {
         Text(value)
             .font(.headline.weight(.semibold))
             .foregroundStyle(AppPalette.ink)

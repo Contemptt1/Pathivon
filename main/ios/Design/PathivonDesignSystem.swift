@@ -632,3 +632,216 @@ struct PDSMeter: View {
         .accessibilityValue("\(value) out of 100")
     }
 }
+
+// MARK: - Avatar (shell top bar, drawer headers, profile identity)
+
+enum PDSAvatarSize {
+    case small   // 28 — inline rows, list previews
+    case medium  // 38 — shell top bar
+    case large   // 44 — data rows
+    case xlarge  // 64 — drawer / sheet headers
+    case huge    // 108 — profile / account setup
+
+    var dimension: CGFloat {
+        switch self {
+        case .small: return 28
+        case .medium: return 38
+        case .large: return 44
+        case .xlarge: return 64
+        case .huge: return 108
+        }
+    }
+
+    fileprivate var font: Font {
+        switch self {
+        case .small: return .system(size: 11, weight: .bold)
+        case .medium: return .system(size: 15, weight: .bold)
+        case .large: return .system(size: 16, weight: .bold)
+        case .xlarge: return .system(size: 24, weight: .bold)
+        case .huge: return .system(size: 34, weight: .bold)
+        }
+    }
+}
+
+/// Circular identity mark used anywhere a person/account needs a face:
+/// image when available, navy-filled initials otherwise. One shape, one
+/// fallback rule, so avatars never drift into per-surface variants.
+struct PDSAvatar: View {
+    var imageData: Data?
+    let initials: String
+    var size: PDSAvatarSize = .medium
+    var showsBorder: Bool = false
+    var showsShadow: Bool = false
+    var isVerified: Bool = false
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Group {
+                if let imageData, let uiImage = UIImage(data: imageData) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Text(initials)
+                        .font(size.font)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(AppPalette.navy)
+                }
+            }
+            .frame(width: size.dimension, height: size.dimension)
+            .clipShape(Circle())
+            .overlay {
+                if showsBorder {
+                    Circle().stroke(Color.white.opacity(0.9), lineWidth: 2)
+                }
+            }
+            .shadow(color: showsShadow ? AppPalette.shadow.opacity(0.22) : .clear, radius: showsShadow ? 10 : 0, y: showsShadow ? 4 : 0)
+
+            if isVerified {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: max(10, size.dimension * 0.3), weight: .semibold))
+                    .foregroundStyle(AppPalette.navy)
+                    .background(Circle().fill(.white).padding(-1))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Shared initials rule: first letter of up to the first two words.
+    static func initials(from name: String, fallback: String = "P") -> String {
+        let pieces = name
+            .split(whereSeparator: \.isWhitespace)
+            .prefix(2)
+            .map { $0.prefix(1).uppercased() }
+        return pieces.isEmpty ? fallback : pieces.joined()
+    }
+}
+
+// MARK: - Search bar (compact pill, shell + surface search entry points)
+
+struct PDSSearchBar: View {
+    @Binding var text: String
+    var placeholder: String = "Search"
+    var maxWidth: CGFloat? = nil
+
+    var body: some View {
+        HStack(spacing: PDS.Space.sm) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            TextField(placeholder, text: $text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(AppPalette.ink)
+        }
+        .padding(.horizontal, PDS.Space.lg)
+        .frame(height: 40)
+        .background(AppPalette.surfaceRaised)
+        .overlay(
+            RoundedRectangle(cornerRadius: PDS.Radius.pill, style: .continuous)
+                .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.pill, style: .continuous))
+        .frame(maxWidth: maxWidth)
+    }
+}
+
+// MARK: - Bottom navigation (formalized tab bar: tick + icon, haptic pop)
+
+struct PDSBottomNavItem<Selection: Hashable>: Identifiable {
+    let id: Selection
+    let systemImage: String
+    let accessibilityLabel: String
+
+    init(id: Selection, systemImage: String, accessibilityLabel: String) {
+        self.id = id
+        self.systemImage = systemImage
+        self.accessibilityLabel = accessibilityLabel
+    }
+}
+
+/// One tab bar shape for the whole app: navy tick + icon, light haptic and
+/// scale-pop on selection, hairline top divider. Generic over the caller's
+/// own tab enum so shell, admin, and creator navs share one implementation.
+struct PDSBottomNavBar<Selection: Hashable>: View {
+    let items: [PDSBottomNavItem<Selection>]
+    @Binding var selection: Selection
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var poppingID: Selection?
+    @State private var popResetTask: Task<Void, Never>?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PDSDivider()
+
+            HStack(spacing: 0) {
+                ForEach(items) { item in
+                    let isSelected = item.id == selection
+                    Button {
+                        selection = item.id
+                        triggerHaptic()
+                        triggerPop(for: item.id)
+                    } label: {
+                        VStack(spacing: 0) {
+                            Capsule()
+                                .fill(isSelected ? AppPalette.navy : .clear)
+                                .frame(width: 26, height: 3)
+                                .padding(.bottom, 9)
+
+                            Image(systemName: item.systemImage)
+                                .font(.system(size: 20, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? AppPalette.navy : Color.secondary)
+                        }
+                        .scaleEffect(poppingID == item.id ? 0.8 : 1)
+                        .animation(
+                            .interactiveSpring(response: 0.32, dampingFraction: 0.46, blendDuration: 0.14),
+                            value: poppingID == item.id
+                        )
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 54)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.accessibilityLabel)
+                }
+            }
+            .padding(.horizontal, PDS.Space.md)
+            .padding(.top, PDS.Space.xxs)
+            .padding(.bottom, bottomPadding)
+            .background(barBackground)
+        }
+    }
+
+    private var bottomPadding: CGFloat {
+        colorScheme == .dark ? 10 : 8
+    }
+
+    private var barBackground: some View {
+        (colorScheme == .dark ? AppPalette.homeHeroNavy : AppPalette.surfaceSolid)
+            .ignoresSafeArea(edges: .bottom)
+    }
+
+    private func triggerHaptic() {
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.prepare()
+        generator.impactOccurred(intensity: 0.9)
+    }
+
+    private func triggerPop(for id: Selection) {
+        popResetTask?.cancel()
+        poppingID = id
+        popResetTask = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if poppingID == id {
+                    poppingID = nil
+                }
+            }
+        }
+    }
+}
