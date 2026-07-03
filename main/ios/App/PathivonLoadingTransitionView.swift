@@ -94,6 +94,9 @@ struct PathivonLoadingView: View {
                     .resizable()
                     .renderingMode(.original)
                     .scaledToFit()
+                    // The splash canvas is fixed navy in both system schemes —
+                    // always use the white (dark-appearance) wordmark variant.
+                    .environment(\.colorScheme, .dark)
             } else {
                 fallbackWordmark
                     .foregroundStyle(.white)
@@ -195,6 +198,8 @@ struct PathivonIntroTransitionView<Destination: View>: View {
                     .resizable()
                     .renderingMode(.original)
                     .scaledToFit()
+                    // Same fixed-navy canvas as the loading view above.
+                    .environment(\.colorScheme, .dark)
             } else {
                 Text("Pathivon")
                     .font(.system(size: 48, weight: .regular))

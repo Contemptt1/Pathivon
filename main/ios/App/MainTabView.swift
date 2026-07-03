@@ -530,6 +530,7 @@ private struct DeviceScreenPerimeter {
 }
 
 private struct StudentShellTopBar: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var session: AppSession
     let backgroundColor: Color
     let foregroundColor: Color
@@ -574,6 +575,11 @@ private struct StudentShellTopBar: View {
                                 .renderingMode(.original)
                                 .scaledToFit()
                                 .frame(width: 188, height: 36)
+                                // Home's bar is fixed navy in both system schemes, so the
+                                // wordmark must resolve to its white (dark-appearance)
+                                // variant there. Other tabs' bars are adaptive and the
+                                // asset's appearance variants are already correct.
+                                .environment(\.colorScheme, homeFeedMode != nil ? .dark : colorScheme)
                                 .accessibilityHidden(true)
                         }
 
