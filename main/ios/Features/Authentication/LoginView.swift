@@ -368,7 +368,7 @@ struct LoginView: View {
 
         return domain.hasSuffix(".edu")
             ? nil
-            : "Current email domain `\(domain)` is not eligible for U.S. school verification."
+            : "Current email domain \(domain) is not eligible for U.S. school verification."
     }
 
     private func filteredSuggestions(query: String, in values: [String]) -> [String] {
