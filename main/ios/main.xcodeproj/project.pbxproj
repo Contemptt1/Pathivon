@@ -12,6 +12,10 @@
 		14494BF22F7ECA8B518423AC /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64E1F53845D66A5C6D1150A1 /* HomeView.swift */; };
 		7E5700000000000000000D01 /* FeedActionButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C01 /* FeedActionButtons.swift */; };
 		7E5700000000000000000D07 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C07 /* ExploreView.swift */; };
+		7E5700000000000000000D08 /* SettingsComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C08 /* SettingsComponents.swift */; };
+		7E5700000000000000000D09 /* PolicyDocuments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C09 /* PolicyDocuments.swift */; };
+		7E5700000000000000000D0A /* AccountEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C0A /* AccountEditorView.swift */; };
+		7E5700000000000000000D0B /* CreatorSubmissionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C0B /* CreatorSubmissionViews.swift */; };
 		7E5700000000000000000D02 /* FeedContentCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C02 /* FeedContentCard.swift */; };
 		7E5700000000000000000D03 /* FeedPostDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C03 /* FeedPostDetail.swift */; };
 		7E5700000000000000000D04 /* PublicProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C04 /* PublicProfiles.swift */; };
@@ -68,6 +72,10 @@
 		64E1F53845D66A5C6D1150A1 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C01 /* FeedActionButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedActionButtons.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C07 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
+		7E5700000000000000000C08 /* SettingsComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsComponents.swift; sourceTree = "<group>"; };
+		7E5700000000000000000C09 /* PolicyDocuments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyDocuments.swift; sourceTree = "<group>"; };
+		7E5700000000000000000C0A /* AccountEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountEditorView.swift; sourceTree = "<group>"; };
+		7E5700000000000000000C0B /* CreatorSubmissionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatorSubmissionViews.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C02 /* FeedContentCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedContentCard.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C03 /* FeedPostDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedPostDetail.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C04 /* PublicProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicProfiles.swift; sourceTree = "<group>"; };
@@ -163,6 +171,7 @@
 			isa = PBXGroup;
 			children = (
 				4D5E6F708192A3B4C5D6E7F9 /* CreatorRootView.swift */,
+				7E5700000000000000000C0B /* CreatorSubmissionViews.swift */,
 			);
 			path = Creator;
 			sourceTree = "<group>";
@@ -223,6 +232,9 @@
 			isa = PBXGroup;
 			children = (
 				758B9D9E1B63D8D989F88253 /* ProfileView.swift */,
+				7E5700000000000000000C08 /* SettingsComponents.swift */,
+				7E5700000000000000000C09 /* PolicyDocuments.swift */,
+				7E5700000000000000000C0A /* AccountEditorView.swift */,
 			);
 			path = Profile;
 			sourceTree = "<group>";
@@ -420,6 +432,10 @@
 				14494BF22F7ECA8B518423AC /* HomeView.swift in Sources */,
 				7E5700000000000000000D01 /* FeedActionButtons.swift in Sources */,
 				7E5700000000000000000D07 /* ExploreView.swift in Sources */,
+				7E5700000000000000000D08 /* SettingsComponents.swift in Sources */,
+				7E5700000000000000000D09 /* PolicyDocuments.swift in Sources */,
+				7E5700000000000000000D0A /* AccountEditorView.swift in Sources */,
+				7E5700000000000000000D0B /* CreatorSubmissionViews.swift in Sources */,
 				7E5700000000000000000D02 /* FeedContentCard.swift in Sources */,
 				7E5700000000000000000D03 /* FeedPostDetail.swift in Sources */,
 				7E5700000000000000000D04 /* PublicProfiles.swift in Sources */,
