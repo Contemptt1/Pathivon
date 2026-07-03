@@ -11,6 +11,7 @@
 		075679961D887A28848C0B06 /* mainApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6B2C9F893F52F34DCE211F9 /* mainApp.swift */; };
 		14494BF22F7ECA8B518423AC /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64E1F53845D66A5C6D1150A1 /* HomeView.swift */; };
 		7E5700000000000000000D01 /* FeedActionButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C01 /* FeedActionButtons.swift */; };
+		7E5700000000000000000D07 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C07 /* ExploreView.swift */; };
 		7E5700000000000000000D02 /* FeedContentCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C02 /* FeedContentCard.swift */; };
 		7E5700000000000000000D03 /* FeedPostDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C03 /* FeedPostDetail.swift */; };
 		7E5700000000000000000D04 /* PublicProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C04 /* PublicProfiles.swift */; };
@@ -66,6 +67,7 @@
 		5A1B2C3D4E5F60718293A4B6 /* FeedPersonalizationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedPersonalizationService.swift; sourceTree = "<group>"; };
 		64E1F53845D66A5C6D1150A1 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C01 /* FeedActionButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedActionButtons.swift; sourceTree = "<group>"; };
+		7E5700000000000000000C07 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C02 /* FeedContentCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedContentCard.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C03 /* FeedPostDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedPostDetail.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C04 /* PublicProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicProfiles.swift; sourceTree = "<group>"; };
@@ -136,6 +138,14 @@
 			path = Simulator;
 			sourceTree = "<group>";
 		};
+		7E5700000000000000000E02 /* Explore */ = {
+			isa = PBXGroup;
+			children = (
+				7E5700000000000000000C07 /* ExploreView.swift */,
+			);
+			path = Explore;
+			sourceTree = "<group>";
+		};
 		2BA017A6C1C62C2CC2AB8D0E /* Home */ = {
 			isa = PBXGroup;
 			children = (
@@ -189,6 +199,7 @@
 				B9D1889E6A0222EC3311DB13 /* Authentication */,
 				787ABE2DF3C8F31824CF4707 /* Compare */,
 				4D5E6F708192A3B4C5D6E7FA /* Creator */,
+				7E5700000000000000000E02 /* Explore */,
 				2BA017A6C1C62C2CC2AB8D0E /* Home */,
 				823FF37275BFF877FC669FD2 /* Onboarding */,
 				7E5700000000000000000E01 /* Simulator */,
@@ -408,6 +419,7 @@
 				5A1B2C3D4E5F60718293A4B5 /* FeedPersonalizationService.swift in Sources */,
 				14494BF22F7ECA8B518423AC /* HomeView.swift in Sources */,
 				7E5700000000000000000D01 /* FeedActionButtons.swift in Sources */,
+				7E5700000000000000000D07 /* ExploreView.swift in Sources */,
 				7E5700000000000000000D02 /* FeedContentCard.swift in Sources */,
 				7E5700000000000000000D03 /* FeedPostDetail.swift in Sources */,
 				7E5700000000000000000D04 /* PublicProfiles.swift in Sources */,
