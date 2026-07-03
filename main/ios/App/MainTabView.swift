@@ -611,27 +611,11 @@ private struct HomeFeedModePicker: View {
     @Binding var selection: HomeFeedMode
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(HomeFeedMode.allCases, id: \.self) { mode in
-                Button {
-                    selection = mode
-                } label: {
-                    Text(mode.rawValue)
-                        .font(.system(size: 13, weight: selection == mode ? .semibold : .medium))
-                        .foregroundStyle(selection == mode ? AppPalette.homeHeroNavy : .white.opacity(0.76))
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(
-                            Capsule()
-                                .fill(selection == mode ? Color.white : Color.clear)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .background(Color.white.opacity(0.08))
-        .clipShape(Capsule())
+        PDSFeedModeTabs(
+            options: HomeFeedMode.allCases,
+            selection: $selection,
+            title: { $0.rawValue }
+        )
         .frame(maxWidth: .infinity, alignment: .center)
     }
 }

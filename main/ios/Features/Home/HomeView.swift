@@ -31,10 +31,7 @@ struct HomeView: View {
 
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if feedItems.isEmpty && session.isLoadingDashboardFeed {
-                        ProgressView()
-                            .tint(.white.opacity(0.92))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 36)
+                        HomeFeedSkeleton()
                     } else if feedItems.isEmpty {
                         HomeFeedEmptyState(
                             title: selectedFeedMode == .following ? "No followed posts yet" : "No feed content yet",
@@ -173,21 +170,57 @@ private struct HomePullDistancePreferenceKey: PreferenceKey {
     }
 }
 
+// Centered one-liner empty state on the fixed-navy canvas (PDSEmptyState's
+// adaptive ink would lose contrast here in light mode, so colors stay local).
 private struct HomeFeedEmptyState: View {
     let title: String
     let detail: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: PDS.Space.md) {
+            Image(systemName: "square.stack")
+                .font(.system(size: 28, weight: .regular))
+                .foregroundStyle(.white.opacity(0.4))
+
             Text(title)
-                .font(AppTypography.bodyStrong)
+                .font(PDS.TypeScale.sectionTitle)
                 .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
 
             Text(detail)
-                .font(.subheadline)
+                .font(PDS.TypeScale.callout)
                 .foregroundStyle(.white.opacity(0.72))
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, PDS.Space.huge)
+        .padding(.horizontal, PDS.Space.xl)
+    }
+}
+
+/// Skeleton shape of a feed card while the first page loads — white-tinted
+/// because the Home canvas is always navy regardless of system scheme.
+private struct HomeFeedSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.xl) {
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    HStack {
+                        PDSSkeleton(width: 64, height: 10, tint: .white.opacity(0.10))
+                        Spacer()
+                        PDSSkeleton(width: 48, height: 10, tint: .white.opacity(0.10))
+                    }
+                    PDSSkeleton(width: 150, height: 14, tint: .white.opacity(0.10))
+                    PDSSkeleton(height: 16, tint: .white.opacity(0.12))
+                    PDSSkeleton(height: 12, tint: .white.opacity(0.10))
+                    PDSSkeleton(width: 230, height: 12, tint: .white.opacity(0.10))
+                }
+                .padding(.vertical, PDS.Space.lg)
+            }
+        }
+        .padding(.top, PDS.Space.md)
+        .accessibilityElement()
+        .accessibilityLabel("Loading feed")
     }
 }

@@ -485,12 +485,15 @@ struct PDSSkeleton: View {
     var width: CGFloat? = nil
     var height: CGFloat = 14
     var cornerRadius: CGFloat = PDS.Radius.sm
+    /// Override for fixed-color canvases (e.g. the always-navy Home feed,
+    /// where the adaptive line color would vanish in light mode).
+    var tint: Color = AppPalette.line
     @State private var shimmer = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(AppPalette.line.opacity(1.2))
+            .fill(tint.opacity(1.2))
             .frame(width: width, height: height)
             .opacity(reduceMotion ? 0.7 : (shimmer ? 0.45 : 0.9))
             .onAppear {
@@ -843,5 +846,54 @@ struct PDSBottomNavBar<Selection: Hashable>: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Feed mode tabs (underlined text tabs for feed/stream switching)
+
+/// Quiet underlined tabs for switching feed modes (For You / Following).
+/// Text-first with a sliding underline — no pill chrome, so the tabs read as
+/// part of the canvas rather than a control sitting on top of it.
+/// `foreground` defaults to white for the fixed-navy Home canvas; pass
+/// `AppPalette.ink` when hosting on an adaptive surface.
+struct PDSFeedModeTabs<Value: Hashable>: View {
+    let options: [Value]
+    @Binding var selection: Value
+    let title: (Value) -> String
+    var foreground: Color = .white
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var ns
+
+    var body: some View {
+        HStack(spacing: PDS.Space.xxxl) {
+            ForEach(options, id: \.self) { option in
+                let isSelected = option == selection
+                Button {
+                    selection = option
+                } label: {
+                    VStack(spacing: PDS.Space.xs + 2) {
+                        Text(title(option))
+                            .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? foreground : foreground.opacity(0.6))
+
+                        ZStack {
+                            Capsule()
+                                .fill(Color.clear)
+                                .frame(height: 3)
+                            if isSelected {
+                                Capsule()
+                                    .fill(foreground)
+                                    .frame(width: 28, height: 3)
+                                    .matchedGeometryEffect(id: "pdsFeedTab", in: ns)
+                            }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            }
+        }
+        .animation(reduceMotion ? nil : PDS.Motion.expand, value: selection)
     }
 }

@@ -13,16 +13,12 @@ struct FeedContentCard: View {
     @State private var showingCreatorProfile = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            HStack(spacing: PDS.Space.sm) {
                 Text(item.post.contentFormat.title.uppercased())
-                    .font(AppTypography.label)
-                    .tracking(1.0)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(Capsule())
+                    .font(PDS.TypeScale.label)
+                    .tracking(PDS.TypeScale.eyebrowTracking)
+                    .foregroundStyle(.white.opacity(0.62))
 
                 if let creator = item.creator, creator.isVerified {
                     Image(systemName: "checkmark.seal.fill")
@@ -33,7 +29,7 @@ struct FeedContentCard: View {
                 Spacer()
 
                 Text(item.post.timestampLabel)
-                    .font(.caption)
+                    .font(PDS.TypeScale.callout)
                     .foregroundStyle(.white.opacity(0.56))
             }
 
@@ -41,32 +37,32 @@ struct FeedContentCard: View {
                 PreciseTapButton(interactionLocked: interactionLocked) {
                     showingCreatorProfile = true
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: PDS.Space.xxs) {
                         Text(creator.displayName)
-                            .font(AppTypography.bodyStrong)
+                            .font(PDS.TypeScale.bodyStrong)
                             .foregroundStyle(.white)
                         Text("\(creator.roleTitle) • \(creator.organization)")
-                            .font(.caption)
+                            .font(PDS.TypeScale.callout)
                             .foregroundStyle(.white.opacity(0.64))
                     }
                 }
             } else {
                 Text(item.post.sourceLabel)
-                    .font(.caption.weight(.semibold))
+                    .font(PDS.TypeScale.callout.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.64))
             }
 
             PreciseTapButton(interactionLocked: interactionLocked) {
                 showingPostDetail = true
             } label: {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
                     Text(item.post.headline)
-                        .font(item.post.isArticle ? AppTypography.sectionTitle : AppTypography.bodyStrong)
+                        .font(item.post.isArticle ? PDS.TypeScale.sectionTitle : PDS.TypeScale.bodyStrong)
                         .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(item.post.summary)
-                        .font(.subheadline)
+                        .font(PDS.TypeScale.body)
                         .foregroundStyle(.white.opacity(0.72))
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -75,18 +71,22 @@ struct FeedContentCard: View {
                     }
 
                     if !item.post.hashtags.isEmpty {
-                        HashtagRowView(tags: item.post.hashtags)
+                        HashtagRowView(
+                            tags: item.post.hashtags,
+                            foreground: .white.opacity(0.85),
+                            background: .white.opacity(0.08)
+                        )
                     }
 
                     Text(item.relevanceReason)
-                        .font(.caption)
+                        .font(PDS.TypeScale.callout)
                         .foregroundStyle(.white.opacity(0.58))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: PDS.Space.sm + 2) {
                 if let creator = item.creator {
                     FollowPillButton(
                         isFollowing: session.isFollowingCreator(creator.id),
@@ -146,12 +146,12 @@ struct FeedContentCard: View {
                 }
             }
         }
-        .padding(.horizontal, 2)
-        .padding(.vertical, 18)
+        .padding(.horizontal, PDS.Space.xxs)
+        .padding(.vertical, PDS.Space.xl)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color.white.opacity(0.08))
-                .frame(height: 1)
+                .frame(height: PDS.Border.hairline)
         }
         .navigationDestination(isPresented: $showingPostDetail) {
             FeedPostDetailView(session: session, item: item)
@@ -172,17 +172,22 @@ struct FeedContentCard: View {
 
 struct HashtagRowView: View {
     let tags: [String]
+    /// Defaults are the adaptive treatment for standard surfaces (post
+    /// detail). The Home card overrides with fixed white styling because its
+    /// canvas is always navy — adaptive navy vanishes there in light mode.
+    var foreground: Color = AppPalette.navy
+    var background: Color = AppPalette.navy.opacity(0.10)
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: PDS.Space.sm) {
                 ForEach(tags, id: \.self) { tag in
                     Text("#\(normalizedHashtag(tag))")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppPalette.navy)
+                        .font(PDS.TypeScale.label)
+                        .foregroundStyle(foreground)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(AppPalette.navy.opacity(0.10))
+                        .background(background)
                         .clipShape(Capsule())
                 }
             }
