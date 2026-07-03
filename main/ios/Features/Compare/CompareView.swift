@@ -4,6 +4,7 @@ struct CompareView: View {
     @ObservedObject var session: AppSession
     var showsDashboardBackButton = false
     @Environment(\.dismiss) private var dismiss
+    @State private var debugShowWorkbench = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -96,6 +97,18 @@ struct CompareView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .screenBackground()
+        .navigationDestination(isPresented: $debugShowWorkbench) {
+            ComparisonWorkbenchView(session: session, showsDashboardBackButton: true)
+        }
+        .onAppear {
+            #if DEBUG
+            // Screenshot hook (same convention as -PathivonDebugInitialTab):
+            // jumps straight to the workbench. Never ships: DEBUG-only.
+            if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOpenWorkbench") {
+                debugShowWorkbench = true
+            }
+            #endif
+        }
     }
 }
 
@@ -109,156 +122,116 @@ private struct ComparisonWorkbenchView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     if let historicalComparison = historicalComparison {
-                        AppSurface {
-                            HistoricalRecommendationComparePanel(comparison: historicalComparison)
-                        }
+                        HistoricalRecommendationComparePanel(comparison: historicalComparison)
                     }
 
                     if case .saved(let savedID) = session.scenarioDisplayMode,
                        let savedScenario = session.savedScenarios.first(where: { $0.id == savedID }) {
-                        AppSurface {
-                            SavedScenarioModeBanner(
-                                scenario: savedScenario,
-                                onReturnToLive: {
-                                    session.returnToLiveScenario()
-                                }
-                            )
-                        }
+                        SavedScenarioModeBanner(
+                            scenario: savedScenario,
+                            onReturnToLive: {
+                                session.returnToLiveScenario()
+                            }
+                        )
                     }
 
                     if let comparison = session.currentScenario?.comparison {
                         if let scenario = session.currentScenario {
-                            AppSurface {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    SectionEyebrow(text: "Confidence")
-                                    Text("How reliable this comparison is")
-                                        .font(AppTypography.sectionTitle)
-                                    Text(scenario.confidenceSummary)
-                                        .foregroundStyle(.secondary)
-                                    HStack(spacing: 10) {
-                                        MetricPill(title: "Confidence", value: scenario.confidenceLabel)
-                                        MetricPill(title: "Signal", value: "\(scenario.confidenceValue)")
-                                    }
-                                    ForEach(scenario.confidenceReasons, id: \.self) { item in
-                                        CompareBullet(text: item, accent: AppPalette.success)
-                                    }
-                                }
-                            }
-                        }
-
-                        AppSurface {
-                            VStack(alignment: .leading, spacing: 12) {
-                                SectionEyebrow(text: "Tradeoffs")
-                                Text("Decision gap")
-                                    .font(AppTypography.sectionTitle)
-                                Text(comparison.summary)
+                            CompareSection(title: "How reliable this comparison is", eyebrow: "Confidence") {
+                                PDSMeter(value: scenario.confidenceValue)
+                                    .accessibilityLabel("Confidence")
+                                    .accessibilityValue("\(scenario.confidenceLabel), \(scenario.confidenceValue) out of 100")
+                                Text(scenario.confidenceSummary)
                                     .foregroundStyle(.secondary)
                                 HStack(spacing: 10) {
-                                    MetricPill(title: "Leaning toward", value: comparison.winnerLabel)
-                                    MetricPill(title: "Frame", value: "Path vs path")
+                                    MetricPill(title: "Confidence", value: scenario.confidenceLabel)
+                                    MetricPill(title: "Signal", value: "\(scenario.confidenceValue)")
+                                }
+                                ForEach(scenario.confidenceReasons, id: \.self) { item in
+                                    CompareBullet(text: item, accent: AppPalette.success)
                                 }
                             }
                         }
 
-                        AppSurface {
-                            VStack(alignment: .leading, spacing: 12) {
-                                SectionEyebrow(text: "Why the edge exists")
-                                Text("What is doing the work")
-                                    .font(AppTypography.sectionTitle)
-                                ForEach(comparison.rationale.prefix(2), id: \.self) { item in
-                                    CompareBullet(text: item, accent: AppPalette.navy)
-                                }
+                        CompareSection(title: "Decision gap", eyebrow: "Tradeoffs") {
+                            Text(comparison.summary)
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 10) {
+                                MetricPill(title: "Leaning toward", value: comparison.winnerLabel)
+                                MetricPill(title: "Frame", value: "Path vs path")
                             }
                         }
 
-                        AppSurface {
-                            VStack(alignment: .leading, spacing: 14) {
-                                SectionEyebrow(text: "Gain vs give-up")
-                                Text("What improves and what gets weaker")
-                                    .font(AppTypography.sectionTitle)
+                        CompareSection(title: "What is doing the work", eyebrow: "Why the edge exists") {
+                            ForEach(comparison.rationale.prefix(2), id: \.self) { item in
+                                CompareBullet(text: item, accent: AppPalette.navy)
+                            }
+                            if let sources = session.currentScenario?.primaryRecommendation.sources, !sources.isEmpty {
+                                SourceCitationFooter(sources: sources)
+                            }
+                        }
 
-                                if !winningRows(comparison).isEmpty {
-                                    CompareSummaryGroup(
-                                        title: "What gets better",
-                                        items: winningRows(comparison).map { gainText(for: $0, comparison: comparison) },
-                                        accent: AppPalette.success
+                        CompareSection(title: "What improves and what gets weaker", eyebrow: "Gain vs give-up") {
+                            if !winningRows(comparison).isEmpty {
+                                CompareSummaryGroup(
+                                    title: "What gets better",
+                                    items: winningRows(comparison).map { gainText(for: $0, comparison: comparison) },
+                                    accent: AppPalette.success
+                                )
+                            }
+
+                            if !losingRows(comparison).isEmpty {
+                                CompareSummaryGroup(
+                                    title: "What gets weaker",
+                                    items: losingRows(comparison).map { giveUpText(for: $0, comparison: comparison) },
+                                    accent: AppPalette.navy
+                                )
+                            }
+                        }
+
+                        CompareSection(title: "Dimension by dimension", eyebrow: "Breakdown") {
+                            VStack(spacing: 0) {
+                                ForEach(Array(comparison.rows.enumerated()), id: \.element.id) { index, row in
+                                    PDSCompareRow(
+                                        title: row.title,
+                                        leftLabel: comparison.currentLabel,
+                                        leftValue: row.currentValue,
+                                        rightLabel: comparison.alternateLabel,
+                                        rightValue: row.alternateValue,
+                                        leadingSide: row.winner == comparison.currentLabel ? .left : .right,
+                                        leadingBadgeLabel: row.winner,
+                                        readout: dimensionReadout(for: row, comparison: comparison)
                                     )
-                                }
 
-                                if !losingRows(comparison).isEmpty {
-                                    CompareSummaryGroup(
-                                        title: "What gets weaker",
-                                        items: losingRows(comparison).map { giveUpText(for: $0, comparison: comparison) },
-                                        accent: AppPalette.navy
-                                    )
-                                }
-                            }
-                        }
-
-                        ForEach(comparison.rows) { row in
-                            AppSurface {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    HStack {
-                                        Text(row.title)
-                                            .font(.headline)
-                                        Spacer()
-                                        Text(row.winner)
-                                            .font(AppTypography.label)
-                                            .foregroundStyle(AppPalette.navy)
+                                    if index < comparison.rows.count - 1 {
+                                        PDSDivider()
                                     }
-
-                                    HStack(alignment: .top, spacing: 16) {
-                                        VStack(alignment: .leading, spacing: 8) {
-                                            Text(comparison.currentLabel)
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(.secondary)
-                                            Text("\(row.currentValue)")
-                                                .font(AppTypography.sectionTitle)
-                                            ScoreBar(value: row.currentValue, accent: AppPalette.ink.opacity(0.75))
-                                        }
-
-                                        Spacer()
-
-                                        VStack(alignment: .leading, spacing: 8) {
-                                            Text(comparison.alternateLabel)
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(.secondary)
-                                            Text("\(row.alternateValue)")
-                                                .font(AppTypography.sectionTitle)
-                                                .foregroundStyle(AppPalette.navy)
-                                            ScoreBar(value: row.alternateValue, accent: AppPalette.navy)
-                                        }
-                                    }
-
-                                    TradeoffCallout(
-                                        text: dimensionReadout(for: row, comparison: comparison)
-                                    )
                                 }
                             }
                         }
 
                         if let scenario = session.currentScenario {
-                            AppSurface {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    SectionEyebrow(text: "Pressure points")
-                                    Text("What could change the call")
-                                        .font(AppTypography.sectionTitle)
-                                    ForEach(scenario.tradeoffs.prefix(3), id: \.self) { item in
-                                        CompareBullet(text: item, accent: AppPalette.success)
-                                    }
+                            CompareSection(title: "What could change the call", eyebrow: "Pressure points") {
+                                ForEach(scenario.tradeoffs.prefix(3), id: \.self) { item in
+                                    CompareBullet(text: item, accent: AppPalette.success)
                                 }
                             }
                         }
+
+                        // Honest free-state note reserving the Plus depth seam
+                        // (blueprint §3.9). Nothing is locked today — copy must
+                        // never imply otherwise while purchases are disabled.
+                        Text("You're seeing the full comparison. Deeper tradeoff breakdowns are planned for Pathivon Plus — the recommendation itself always stays free.")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 4)
                     } else {
-                        AppSurface {
-                            VStack(alignment: .leading, spacing: 12) {
-                                SectionEyebrow(text: "Tradeoffs")
-                                Text("Complete onboarding to generate tradeoff analysis.")
-                                    .font(AppTypography.sectionTitle)
-                                Text("This is where Pathivon explains what gets better, what gets weaker, and why one path currently leads.")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                        PDSEmptyState(
+                            title: "Complete onboarding to generate tradeoff analysis.",
+                            message: "This is where Pathivon explains what gets better, what gets weaker, and why one path currently leads.",
+                            systemImage: "arrow.left.arrow.right"
+                        )
                     }
                 }
                 .padding(.horizontal, 20)
@@ -492,17 +465,40 @@ private struct ComparisonRowShift: Identifiable {
     }
 }
 
+/// Section shell for both Compare screens: PDSSectionHeader + content.
+/// Mirrors the Simulator's HomeSection so the decision surfaces read as one
+/// system — sections over cards.
+private struct CompareSection<Content: View>: View {
+    let title: String
+    let eyebrow: String
+    private let content: Content
+
+    init(title: String, eyebrow: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.eyebrow = eyebrow
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            PDSSectionHeader(title: title, eyebrow: eyebrow)
+            content
+        }
+        .padding(.top, 6)
+    }
+}
+
 private struct CompareHubHeader: View {
     let hasScenario: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
             Text("Compare")
-                .font(.system(size: 32, weight: .bold))
+                .font(PDS.TypeScale.display)
                 .foregroundStyle(AppPalette.ink)
 
             Text(summaryLine)
-                .font(.subheadline)
+                .font(PDS.TypeScale.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -527,11 +523,8 @@ private struct CompareHubSection<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionEyebrow(text: eyebrow)
-            Text(title)
-                .font(AppTypography.sectionTitle)
-                .foregroundStyle(AppPalette.ink)
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            PDSSectionHeader(title: title, eyebrow: eyebrow)
             content
         }
     }
@@ -552,7 +545,7 @@ private struct CompareHubActionRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(AppTypography.bodyStrong)
+                    .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(AppPalette.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -575,10 +568,7 @@ private struct CompareHubActionRow: View {
 
 private struct CompareHubDivider: View {
     var body: some View {
-        Rectangle()
-            .fill(AppPalette.line)
-            .frame(height: 1)
-            .padding(.leading, 36)
+        PDSDivider(inset: 36)
     }
 }
 
@@ -619,13 +609,13 @@ private struct CompareHubSnapshotRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
-                .font(AppTypography.label)
+                .font(PDS.TypeScale.label)
                 .foregroundStyle(.secondary)
 
             Spacer()
 
             Text(value)
-                .font(AppTypography.bodyStrong)
+                .font(PDS.TypeScale.bodyStrong)
                 .foregroundStyle(AppPalette.ink)
                 .multilineTextAlignment(.trailing)
         }
@@ -640,7 +630,7 @@ private struct CompareHubFeedRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(AppTypography.bodyStrong)
+                .font(PDS.TypeScale.bodyStrong)
                 .foregroundStyle(AppPalette.ink)
 
             Text(detail)
@@ -656,10 +646,8 @@ private struct HistoricalRecommendationComparePanel: View {
     let comparison: HistoricalRecommendationComparison
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionEyebrow(text: "Run history")
-            Text(comparison.title)
-                .font(AppTypography.sectionTitle)
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            PDSSectionHeader(title: comparison.title, eyebrow: "Run history")
             Text(comparison.summary)
                 .foregroundStyle(.secondary)
 
@@ -680,7 +668,7 @@ private struct HistoricalRecommendationComparePanel: View {
             if !comparison.shiftedDimensions.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Which scoring dimensions moved")
-                        .font(AppTypography.label)
+                        .font(PDS.TypeScale.label)
                         .foregroundStyle(.secondary)
 
                     ForEach(comparison.shiftedDimensions.prefix(3)) { shift in
@@ -692,7 +680,7 @@ private struct HistoricalRecommendationComparePanel: View {
             if !comparison.comparisonRowShifts.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Which tradeoff edges changed")
-                        .font(AppTypography.label)
+                        .font(PDS.TypeScale.label)
                         .foregroundStyle(.secondary)
 
                     ForEach(comparison.comparisonRowShifts.prefix(3)) { shift in
@@ -704,7 +692,7 @@ private struct HistoricalRecommendationComparePanel: View {
             if !comparison.driverBullets.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Why the engine likely moved")
-                        .font(AppTypography.label)
+                        .font(PDS.TypeScale.label)
                         .foregroundStyle(.secondary)
 
                     ForEach(comparison.driverBullets, id: \.self) { item in
@@ -721,10 +709,8 @@ private struct SavedScenarioModeBanner: View {
     let onReturnToLive: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionEyebrow(text: "Saved scenario mode")
-            Text("You are comparing a saved snapshot.")
-                .font(AppTypography.sectionTitle)
+        VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+            PDSSectionHeader(title: "You are comparing a saved snapshot.", eyebrow: "Saved scenario mode")
             Text("This view is showing the saved recommendation for \(scenario.primaryPathLabel), not your current live recommendation.")
                 .foregroundStyle(.secondary)
 
@@ -736,8 +722,7 @@ private struct SavedScenarioModeBanner: View {
             Button("Return to live recommendation") {
                 onReturnToLive()
             }
-            .buttonStyle(.bordered)
-            .tint(AppPalette.navy)
+            .pdsButton(.secondary, fullWidth: false)
         }
     }
 
@@ -795,7 +780,7 @@ private struct CompareSummaryGroup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(AppTypography.label)
+                .font(PDS.TypeScale.label)
                 .foregroundStyle(.secondary)
 
             ForEach(items, id: \.self) { item in

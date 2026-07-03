@@ -11,22 +11,17 @@ struct PlanView: View {
             VStack(alignment: .leading, spacing: 18) {
                 if case .saved(let savedID) = session.scenarioDisplayMode,
                    let savedScenario = session.savedScenarios.first(where: { $0.id == savedID }) {
-                    AppSurface {
-                        SavedPlanScenarioModeBanner(
-                            scenario: savedScenario,
-                            onReturnToLive: {
-                                session.returnToLiveScenario()
-                            }
-                        )
-                    }
+                    SavedPlanScenarioModeBanner(
+                        scenario: savedScenario,
+                        onReturnToLive: {
+                            session.returnToLiveScenario()
+                        }
+                    )
                 }
 
                 if let plan = session.currentScenario?.plan {
-                    AppSurface {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SectionEyebrow(text: "Next steps")
-                            Text("Validation before commitment")
-                                .font(AppTypography.sectionTitle)
+                    PlanSection(title: "Validation before commitment", eyebrow: "Next steps") {
+                        Group {
                             Text(plan.summary)
                                 .foregroundStyle(.secondary)
                             HStack(spacing: 10) {
@@ -36,22 +31,16 @@ struct PlanView: View {
                         }
                     }
 
-                    AppSurface {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SectionEyebrow(text: "How to use this")
-                            Text("Treat this like a proof sequence")
-                                .font(AppTypography.sectionTitle)
+                    PlanSection(title: "Treat this like a proof sequence", eyebrow: "How to use this") {
+                        Group {
                             PlanSummaryBullet(text: "Do not treat the recommendation as final just because it is leading right now.")
                             PlanSummaryBullet(text: "Use advising, sequencing, and one real-world signal to test whether the path still holds up.")
                             PlanSummaryBullet(text: "Only commit harder after the first validation moves still point in the same direction.")
                         }
                     }
 
-                    AppSurface {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SectionEyebrow(text: "What you are proving")
-                            Text("The real job of this plan")
-                                .font(AppTypography.sectionTitle)
+                    PlanSection(title: "The real job of this plan", eyebrow: "What you are proving") {
+                        Group {
                             PlanSummaryBullet(text: provingStatement(for: session))
                             PlanSummaryBullet(text: "The goal is not to do everything now. The goal is to remove the biggest uncertainty first.")
                             PlanSummaryBullet(text: "If the early signals break against the recommendation, change course early instead of defending a weak path.")
@@ -59,11 +48,8 @@ struct PlanView: View {
                     }
 
                     if !validationActions(plan).isEmpty {
-                        AppSurface {
-                            VStack(alignment: .leading, spacing: 12) {
-                                SectionEyebrow(text: "Stage 1")
-                                Text("Validate first")
-                                    .font(AppTypography.sectionTitle)
+                        PlanSection(title: "Validate first", eyebrow: "Stage 1") {
+                            Group {
                                 Text("These steps are meant to reduce the biggest risk before you commit more time, credits, or identity to the path.")
                                     .foregroundStyle(.secondary)
 
@@ -78,11 +64,8 @@ struct PlanView: View {
                     }
 
                     if !commitmentActions(plan).isEmpty {
-                        AppSurface {
-                            VStack(alignment: .leading, spacing: 12) {
-                                SectionEyebrow(text: "Stage 2")
-                                Text("Commit next")
-                                    .font(AppTypography.sectionTitle)
+                        PlanSection(title: "Commit next", eyebrow: "Stage 2") {
+                            Group {
                                 Text("These steps turn the recommendation into traction once the early signals still hold and the path is worth backing harder.")
                                     .foregroundStyle(.secondary)
 
@@ -96,15 +79,11 @@ struct PlanView: View {
                         }
                     }
                 } else {
-                    AppSurface {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SectionEyebrow(text: "Next steps")
-                            Text("Complete onboarding to generate an action plan.")
-                                .font(AppTypography.sectionTitle)
-                            Text("The plan turns the recommendation into a short sequence of validation steps and follow-through.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    PDSEmptyState(
+                        title: "Complete onboarding to generate an action plan.",
+                        message: "The plan turns the recommendation into a short sequence of validation steps and follow-through.",
+                        systemImage: "list.bullet.rectangle"
+                    )
                 }
             }
             .padding(.horizontal, 20)
@@ -125,15 +104,34 @@ struct PlanView: View {
     }
 }
 
+/// Section shell matching the Simulator/Compare treatment — sections over cards.
+private struct PlanSection<Content: View>: View {
+    let title: String
+    let eyebrow: String
+    private let content: Content
+
+    init(title: String, eyebrow: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.eyebrow = eyebrow
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            PDSSectionHeader(title: title, eyebrow: eyebrow)
+            content
+        }
+        .padding(.top, 6)
+    }
+}
+
 private struct SavedPlanScenarioModeBanner: View {
     let scenario: SavedPathScenario
     let onReturnToLive: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionEyebrow(text: "Saved scenario mode")
-            Text("You are viewing a saved action plan.")
-                .font(AppTypography.sectionTitle)
+        VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+            PDSSectionHeader(title: "You are viewing a saved action plan.", eyebrow: "Saved scenario mode")
             Text("This plan is tied to the saved recommendation for \(scenario.primaryPathLabel), not the current live recommendation.")
                 .foregroundStyle(.secondary)
 
@@ -145,8 +143,7 @@ private struct SavedPlanScenarioModeBanner: View {
             Button("Return to live recommendation") {
                 onReturnToLive()
             }
-            .buttonStyle(.bordered)
-            .tint(AppPalette.navy)
+            .pdsButton(.secondary, fullWidth: false)
         }
     }
 
@@ -188,7 +185,7 @@ private struct TimelineActionCard: View {
             HStack(alignment: .top, spacing: 14) {
                 VStack(spacing: 0) {
                     Text("\(index)")
-                        .font(AppTypography.bodyStrong)
+                        .font(PDS.TypeScale.bodyStrong)
                         .foregroundStyle(AppPalette.navy)
                         .frame(width: 28, height: 28)
 
@@ -199,13 +196,11 @@ private struct TimelineActionCard: View {
                         .padding(.top, 6)
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(timingLabel)
-                        .font(AppTypography.label)
-                        .foregroundStyle(timingAccent)
+                VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                    PDSStatusBadge(label: timingLabel, tone: timingTone)
 
                     Text(action.title)
-                        .font(AppTypography.sectionTitle)
+                        .font(PDS.TypeScale.sectionTitle)
                     Text(action.detail)
                         .foregroundStyle(.secondary)
                 }
@@ -218,14 +213,14 @@ private struct TimelineActionCard: View {
         normalizedTiming.uppercased()
     }
 
-    private var timingAccent: Color {
+    private var timingTone: PDSStatusBadge.Tone {
         switch normalizedTiming {
         case "this week", "before registration":
-            return AppPalette.navy
+            return .neutral
         case "this semester", "next":
-            return AppPalette.success
+            return .positive
         default:
-            return AppPalette.ink.opacity(0.75)
+            return .neutral
         }
     }
 

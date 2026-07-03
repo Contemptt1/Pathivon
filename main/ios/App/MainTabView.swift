@@ -56,7 +56,19 @@ struct MainTabView: View {
     }()
     @State private var selectedHomeFeedMode: HomeFeedMode = .forYou
     @State private var isShowingSidebar = false
-    @State private var activeDestination: StudentSidebarDestination?
+    @State private var activeDestination: StudentSidebarDestination? = {
+        #if DEBUG
+        // Same convention as -PathivonDebugInitialTab: lets simulator
+        // verification runs open a drawer destination directly.
+        // Never ships: DEBUG-only.
+        switch UserDefaults.standard.string(forKey: "PathivonDebugInitialDestination") {
+        case "compare": return .compare
+        case "plan": return .plan
+        default: break
+        }
+        #endif
+        return nil
+    }()
     @State private var activePolicy: PolicyDocumentKind?
     @State private var sidebarDragTranslation: CGFloat = 0
     @State private var isTopAvatarVisible = true

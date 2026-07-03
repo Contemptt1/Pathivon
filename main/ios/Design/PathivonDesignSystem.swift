@@ -852,6 +852,79 @@ struct PDSBottomNavBar<Selection: Hashable>: View {
     }
 }
 
+// MARK: - Compare row (path-vs-path dimension readout)
+
+/// One decision dimension compared across two paths: title, quiet winner
+/// badge, both values with meters (navy accent on the leading side), and an
+/// optional plain-language readout. Rows stack with hairline dividers — a
+/// section of data, not a card grid.
+struct PDSCompareRow: View {
+    enum Side { case left, right }
+
+    let title: String
+    let leftLabel: String
+    let leftValue: Int
+    let rightLabel: String
+    let rightValue: Int
+    /// Which side currently leads on this dimension (drives the navy accent).
+    let leadingSide: Side
+    /// Text for the quiet badge (typically the leading path's label).
+    var leadingBadgeLabel: String? = nil
+    /// Plain-language explanation rendered under the meters.
+    var readout: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+                Spacer(minLength: PDS.Space.sm)
+                if let leadingBadgeLabel {
+                    PDSStatusBadge(label: leadingBadgeLabel, tone: .neutral)
+                }
+            }
+
+            HStack(alignment: .top, spacing: PDS.Space.xxl) {
+                column(label: leftLabel, value: leftValue, isLeading: leadingSide == .left)
+                column(label: rightLabel, value: rightValue, isLeading: leadingSide == .right)
+            }
+
+            if let readout {
+                HStack(alignment: .top, spacing: PDS.Space.sm + 2) {
+                    Rectangle()
+                        .fill(AppPalette.navy)
+                        .frame(width: 2)
+                    Text(readout)
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.vertical, PDS.Space.lg)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title). \(leftLabel) \(leftValue), \(rightLabel) \(rightValue) out of 100.\(leadingBadgeLabel.map { " Leads: \($0)." } ?? "")")
+    }
+
+    private func column(label: String, value: Int, isLeading: Bool) -> some View {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+            Text(label)
+                .font(PDS.TypeScale.label)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text("\(value)")
+                .font(PDS.TypeScale.sectionTitle)
+                .foregroundStyle(isLeading ? AppPalette.navy : AppPalette.ink)
+                .monospacedDigit()
+            PDSMeter(value: value, accent: isLeading ? AppPalette.navy : AppPalette.ink.opacity(0.4))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 // MARK: - Proof block ("show your work" — monospace evidence with sources)
 
 struct PDSProofLine: Identifiable {
