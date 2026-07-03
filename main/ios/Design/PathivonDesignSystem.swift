@@ -71,6 +71,9 @@ enum PDS {
         static let callout = Font.system(size: 14, weight: .regular)
         static let label = Font.system(size: 12, weight: .semibold)
         static let mono = Font.system(size: 15, weight: .semibold, design: .rounded)
+        /// True monospace for evidence/proof text — sourced figures should
+        /// read as data, not prose. (`mono` above is rounded, not monospaced.)
+        static let monoSmall = Font.system(size: 13, weight: .medium, design: .monospaced)
 
         /// Eyebrow tracking for uppercase labels.
         static let eyebrowTracking: CGFloat = 1.4
@@ -845,6 +848,96 @@ struct PDSBottomNavBar<Selection: Hashable>: View {
                     poppingID = nil
                 }
             }
+        }
+    }
+}
+
+// MARK: - Proof block ("show your work" — monospace evidence with sources)
+
+struct PDSProofLine: Identifiable {
+    let id = UUID()
+    /// The evidence statement (e.g. a sourced figure or citation label).
+    let text: String
+    /// Optional sub-line rendered beneath with a └ marker (vintage, caveat).
+    var detail: String? = nil
+    /// Optional source link; when present the line becomes tappable.
+    var url: URL? = nil
+}
+
+/// The evidence treatment behind any sourced claim: quiet chrome, monospace
+/// lines with ✓ markers, └ sub-details, and an optional caveat footer.
+/// Typography carries the "proof" feel — the chrome stays calm (hairline
+/// border, standard surface), per the approved card language.
+struct PDSProofBlock: View {
+    var title: String = "Sources"
+    let lines: [PDSProofLine]
+    var caveat: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            Text(title.uppercased())
+                .font(PDS.TypeScale.label)
+                .tracking(PDS.TypeScale.eyebrowTracking)
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                ForEach(lines) { line in
+                    VStack(alignment: .leading, spacing: PDS.Space.xxs) {
+                        HStack(alignment: .firstTextBaseline, spacing: PDS.Space.sm) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(PDS.Semantic.positive)
+                            proofText(for: line)
+                        }
+                        if let detail = line.detail {
+                            Text("└ \(detail)")
+                                .font(PDS.TypeScale.monoSmall)
+                                .foregroundStyle(.tertiary)
+                                .padding(.leading, 18)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+
+            if let caveat {
+                Text(caveat)
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(PDS.Space.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppPalette.paper)
+        .overlay(
+            RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func proofText(for line: PDSProofLine) -> some View {
+        if let url = line.url {
+            Link(destination: url) {
+                HStack(alignment: .firstTextBaseline, spacing: PDS.Space.xs) {
+                    Text(line.text)
+                        .font(PDS.TypeScale.monoSmall)
+                        .foregroundStyle(AppPalette.navy)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } else {
+            Text(line.text)
+                .font(PDS.TypeScale.monoSmall)
+                .foregroundStyle(AppPalette.ink)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

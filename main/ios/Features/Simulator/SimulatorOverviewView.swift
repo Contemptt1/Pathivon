@@ -42,10 +42,8 @@ struct SimulatorOverviewView: View {
                             onSave: saveScenario
                         )
 
-                        HomeSection(title: "Score drivers", eyebrow: "Signals") {
-                            ScoreSignalPanel(scores: scenario.primaryRecommendation.scores)
-                        }
-
+                        // Blueprint §3.8 order: recommendation → why → proof →
+                        // confidence → signal breakdown.
                         HomeSection(title: "Why it wins", eyebrow: "Readout") {
                             DecisionReasonPanel(
                                 rationale: Array(scenario.rationale.prefix(2))
@@ -64,6 +62,10 @@ struct SimulatorOverviewView: View {
                                 confidenceValue: scenario.confidenceValue,
                                 reasons: scenario.confidenceReasons
                             )
+                        }
+
+                        HomeSection(title: "Score drivers", eyebrow: "Signals") {
+                            ScoreSignalPanel(scores: scenario.primaryRecommendation.scores)
                         }
 
                         if let backup = scenario.backupRecommendation, backup.label != scenario.primaryRecommendation.label {
@@ -171,7 +173,7 @@ private struct SimulatorSaveActionRow: View {
         case .idle:
             Button(action: onSave) {
                 Label("Save this scenario", systemImage: "bookmark")
-                    .font(AppTypography.label)
+                    .font(PDS.TypeScale.label)
                     .foregroundStyle(AppPalette.navy)
             }
             .buttonStyle(.plain)
@@ -181,7 +183,7 @@ private struct SimulatorSaveActionRow: View {
                     .tint(AppPalette.navy)
                     .scaleEffect(0.8)
                 Text("Saving...")
-                    .font(AppTypography.label)
+                    .font(PDS.TypeScale.label)
                     .foregroundStyle(.secondary)
             }
         case .saved:
@@ -189,7 +191,7 @@ private struct SimulatorSaveActionRow: View {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(AppPalette.success)
                 Text("Scenario saved")
-                    .font(AppTypography.label)
+                    .font(PDS.TypeScale.label)
                     .foregroundStyle(.secondary)
             }
         case .failed:
@@ -197,7 +199,7 @@ private struct SimulatorSaveActionRow: View {
                 Image(systemName: "exclamationmark.circle")
                     .foregroundStyle(.secondary)
                 Text("Could not save — sign in to use this feature.")
-                    .font(AppTypography.label)
+                    .font(PDS.TypeScale.label)
                     .foregroundStyle(.secondary)
             }
         }
@@ -211,7 +213,7 @@ private struct PathivonPlusOffer: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Pathivon Plus")
-                    .font(AppTypography.bodyStrong)
+                    .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(AppPalette.ink)
 
                 Text("Unlock deeper evidence, more saved scenarios, and richer path comparisons.")
@@ -261,15 +263,14 @@ private struct EmptyHomePanel: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionEyebrow(text: "Recommendation engine")
             Text("Finish onboarding to generate your first ranked path recommendation.")
-                .font(AppTypography.sectionTitle)
+                .font(PDS.TypeScale.sectionTitle)
             Text("Home activates once Pathivon has enough context to score a path.")
                 .foregroundStyle(.secondary)
 
             Button("Review profile") {
                 onOpenProfile()
             }
-            .buttonStyle(.borderedProminent)
-            .tint(AppPalette.navy)
+            .pdsButton(.primary, fullWidth: false)
         }
     }
 }
@@ -286,11 +287,8 @@ private struct HomeSection<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionEyebrow(text: eyebrow)
-            Text(title)
-                .font(AppTypography.sectionTitle)
-                .foregroundStyle(AppPalette.ink)
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            PDSSectionHeader(title: title, eyebrow: eyebrow)
             content
         }
         .padding(.top, 6)
@@ -309,7 +307,7 @@ private struct HomeHeroDashboard: View {
                 Spacer()
 
                 Text("Pathivon score")
-                    .font(AppTypography.label)
+                    .font(PDS.TypeScale.label)
                     .foregroundStyle(.white.opacity(0.62))
             }
 
@@ -390,13 +388,12 @@ private struct HomeHeroDashboard: View {
     }
 }
 
+// The hero band is fixed navy in both system schemes: every element inside it
+// (eyebrow, score ring, headline, strip labels) is hardcoded white, so the old
+// light-mode branch (pageBackground = white) rendered white-on-white.
 private struct HeroBackground: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        ZStack {
-            colorScheme == .dark ? AppPalette.homeHeroNavy : AppPalette.pageBackground
-        }
+        AppPalette.homeHeroNavy
     }
 }
 
@@ -405,7 +402,7 @@ private struct HeroEyebrow: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(AppTypography.label)
+            .font(PDS.TypeScale.label)
             .tracking(1.4)
             .foregroundStyle(.white.opacity(0.68))
     }
@@ -458,7 +455,7 @@ private struct HeroStripLabel: View {
 
     var body: some View {
         Text(text)
-            .font(AppTypography.label)
+            .font(PDS.TypeScale.label)
             .foregroundStyle(.white.opacity(0.86))
     }
 }
@@ -522,7 +519,7 @@ private struct DecisionReasonPanel: View {
             if let watchout, !watchout.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Main watchout")
-                        .font(AppTypography.label)
+                        .font(PDS.TypeScale.label)
                         .foregroundStyle(.secondary)
                     Text(watchout)
                         .foregroundStyle(.secondary)
@@ -540,41 +537,21 @@ private struct DecisionReasonPanel: View {
 
 /// "Show your work" footer — lists the sources behind any cited figures.
 /// Renders only when citations exist; the engine never invents one.
+/// Rendered through PDSProofBlock (blueprint §3.8): monospace evidence lines,
+/// same dedupe/sort and caveat selection as before.
 struct SourceCitationFooter: View {
     let sources: [SourceCitation]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Sources")
-                .font(AppTypography.label)
-                .foregroundStyle(.secondary)
-            ForEach(Array(Set(sources)).sorted(by: { $0.label < $1.label }), id: \.self) { source in
-                if let url = URL(string: source.url) {
-                    Link(destination: url) {
-                        HStack(spacing: 4) {
-                            Text(source.label)
-                                .font(.footnote)
-                                .foregroundStyle(AppPalette.navy)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 8, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                } else {
-                    Text(source.label)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if let caveat = sources.compactMap(\.caveat).first {
-                Text(caveat)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 2)
-            }
-        }
+        PDSProofBlock(
+            lines: Array(Set(sources))
+                .sorted(by: { $0.label < $1.label })
+                .map { source in
+                    PDSProofLine(text: source.label, url: URL(string: source.url))
+                },
+            caveat: sources.compactMap(\.caveat).first
+        )
         .padding(.top, 4)
-        .accessibilityElement(children: .combine)
         .accessibilityLabel("Data sources: \(sources.map(\.label).joined(separator: ", "))")
     }
 }
@@ -586,7 +563,7 @@ private struct BackupPathPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(backup.label)
-                    .font(AppTypography.sectionTitle)
+                    .font(PDS.TypeScale.sectionTitle)
 
                 Spacer()
 
@@ -616,7 +593,7 @@ private struct ConfidenceEvidencePanel: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text(confidenceLabel)
-                    .font(AppTypography.sectionTitle)
+                    .font(PDS.TypeScale.sectionTitle)
                     .foregroundStyle(AppPalette.ink)
 
                 Spacer()
@@ -624,7 +601,12 @@ private struct ConfidenceEvidencePanel: View {
                 Text("\(confidenceValue)")
                     .font(.system(size: 28, weight: .bold))
                     .foregroundStyle(AppPalette.navy)
+                    .monospacedDigit()
             }
+
+            PDSMeter(value: confidenceValue)
+                .accessibilityLabel("Confidence")
+                .accessibilityValue("\(confidenceLabel), \(confidenceValue) out of 100")
 
             Text(confidenceSummary)
                 .foregroundStyle(.secondary)
@@ -693,8 +675,7 @@ private struct SavedScenarioStatusPanel: View {
             Button("Return to live recommendation") {
                 onReturnToLive()
             }
-            .buttonStyle(.bordered)
-            .tint(AppPalette.navy)
+            .pdsButton(.secondary, fullWidth: false)
         }
     }
 
@@ -719,7 +700,7 @@ private struct SavedScenarioRail: View {
         VStack(alignment: .leading, spacing: 12) {
             if scenarios.isEmpty {
                 Text("No saved scenarios yet.")
-                    .font(AppTypography.sectionTitle)
+                    .font(PDS.TypeScale.sectionTitle)
                 Text("Saved decisions will appear here for reuse and comparison.")
                     .foregroundStyle(.secondary)
             } else {
@@ -773,7 +754,7 @@ private struct SavedScenarioSummaryCard: View {
                 }
 
                 Text(scenario.title)
-                    .font(AppTypography.bodyStrong)
+                    .font(PDS.TypeScale.bodyStrong)
                     .lineLimit(2)
                     .foregroundStyle(AppPalette.ink)
 
@@ -789,7 +770,7 @@ private struct SavedScenarioSummaryCard: View {
                 }
 
                 Text(isActive ? "Currently open" : "Open snapshot")
-                    .font(AppTypography.label)
+                    .font(PDS.TypeScale.label)
                     .foregroundStyle(AppPalette.navy)
             }
             .padding(16)
@@ -820,7 +801,7 @@ private struct RecommendationHistoryRail: View {
         VStack(alignment: .leading, spacing: 12) {
             if runs.isEmpty {
                 Text("No recommendation history yet.")
-                    .font(AppTypography.sectionTitle)
+                    .font(PDS.TypeScale.sectionTitle)
                 Text("Recent engine runs will appear here after onboarding or profile changes.")
                     .foregroundStyle(.secondary)
             } else {
@@ -862,7 +843,7 @@ private struct RecommendationHistoryRow: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(run.primaryPathLabel)
-                        .font(AppTypography.bodyStrong)
+                        .font(PDS.TypeScale.bodyStrong)
                         .foregroundStyle(AppPalette.ink)
 
                     Spacer()
@@ -888,7 +869,7 @@ private struct RecommendationHistoryRow: View {
                 }
 
                 Text(isSelected ? "Selected for compare" : "Compare against current")
-                    .font(AppTypography.label)
+                    .font(PDS.TypeScale.label)
                     .foregroundStyle(AppPalette.navy)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -957,10 +938,10 @@ private struct MiniStat: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(AppTypography.label)
+                .font(PDS.TypeScale.label)
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(AppTypography.bodyStrong)
+                .font(PDS.TypeScale.bodyStrong)
                 .foregroundStyle(AppPalette.ink)
         }
         .padding(.horizontal, 12)
