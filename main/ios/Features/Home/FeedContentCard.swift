@@ -3,14 +3,39 @@ import SwiftUI
 // Feed post card and its media/tag subviews, extracted verbatim from
 // HomeView.swift (2026-07-02 structure pass). Rendered by Home and Explore.
 
+/// Which canvas the card sits on. Home's canvas is fixed navy in both system
+/// schemes, so it needs hardcoded white text; Explore hosts the same card on
+/// an adaptive background, where white text disappears in light mode.
+enum FeedCardCanvas {
+    case navy
+    case adaptive
+}
+
 struct FeedContentCard: View {
     @ObservedObject var session: AppSession
     let item: DashboardContentMatch
     var interactionLocked: Bool = false
+    var canvasStyle: FeedCardCanvas = .navy
     @State private var showingPostDetail = false
     @State private var showingComments = false
     @State private var showingReportSheet = false
     @State private var showingCreatorProfile = false
+
+    private var primaryText: Color {
+        canvasStyle == .navy ? .white : AppPalette.ink
+    }
+
+    private func muted(_ opacity: Double) -> Color {
+        canvasStyle == .navy ? .white.opacity(opacity) : .secondary
+    }
+
+    private var sealColor: Color {
+        canvasStyle == .navy ? .white.opacity(0.9) : AppPalette.navy
+    }
+
+    private var separatorColor: Color {
+        canvasStyle == .navy ? Color.white.opacity(0.08) : AppPalette.line
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PDS.Space.md) {
@@ -18,19 +43,19 @@ struct FeedContentCard: View {
                 Text(item.post.contentFormat.title.uppercased())
                     .font(PDS.TypeScale.label)
                     .tracking(PDS.TypeScale.eyebrowTracking)
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(muted(0.62))
 
                 if let creator = item.creator, creator.isVerified {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(sealColor)
                 }
 
                 Spacer()
 
                 Text(item.post.timestampLabel)
                     .font(PDS.TypeScale.callout)
-                    .foregroundStyle(.white.opacity(0.56))
+                    .foregroundStyle(muted(0.56))
             }
 
             if let creator = item.creator {
@@ -40,16 +65,16 @@ struct FeedContentCard: View {
                     VStack(alignment: .leading, spacing: PDS.Space.xxs) {
                         Text(creator.displayName)
                             .font(PDS.TypeScale.bodyStrong)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(primaryText)
                         Text("\(creator.roleTitle) • \(creator.organization)")
                             .font(PDS.TypeScale.callout)
-                            .foregroundStyle(.white.opacity(0.64))
+                            .foregroundStyle(muted(0.64))
                     }
                 }
             } else {
                 Text(item.post.sourceLabel)
                     .font(PDS.TypeScale.callout.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.64))
+                    .foregroundStyle(muted(0.64))
             }
 
             PreciseTapButton(interactionLocked: interactionLocked) {
@@ -58,12 +83,12 @@ struct FeedContentCard: View {
                 VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
                     Text(item.post.headline)
                         .font(item.post.isArticle ? PDS.TypeScale.sectionTitle : PDS.TypeScale.bodyStrong)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(primaryText)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(item.post.summary)
                         .font(PDS.TypeScale.body)
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(muted(0.72))
                         .fixedSize(horizontal: false, vertical: true)
 
                     if item.post.hasMedia {
@@ -73,14 +98,14 @@ struct FeedContentCard: View {
                     if !item.post.hashtags.isEmpty {
                         HashtagRowView(
                             tags: item.post.hashtags,
-                            foreground: .white.opacity(0.85),
-                            background: .white.opacity(0.08)
+                            foreground: canvasStyle == .navy ? .white.opacity(0.85) : AppPalette.navy,
+                            background: canvasStyle == .navy ? .white.opacity(0.08) : AppPalette.navy.opacity(0.10)
                         )
                     }
 
                     Text(item.relevanceReason)
                         .font(PDS.TypeScale.callout)
-                        .foregroundStyle(.white.opacity(0.58))
+                        .foregroundStyle(muted(0.58))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,7 +175,7 @@ struct FeedContentCard: View {
         .padding(.vertical, PDS.Space.xl)
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.white.opacity(0.08))
+                .fill(separatorColor)
                 .frame(height: PDS.Border.hairline)
         }
         .navigationDestination(isPresented: $showingPostDetail) {

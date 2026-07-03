@@ -31,12 +31,12 @@ struct ExploreView: View {
             : feedItems.filter { $0.post.kind != .marketUpdate }
 
         ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 22) {
+            LazyVStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 ExploreHeader(anchorLabel: anchorLabel)
 
                 ExploreModePicker(selectedMode: $selectedMode)
 
-                ExploreSearchBar(
+                PDSSearchBar(
                     text: $searchText,
                     placeholder: selectedMode == .news
                         ? "Search news, topics, industries, or schools"
@@ -45,7 +45,7 @@ struct ExploreView: View {
 
                 ExploreSection(title: "Topics", eyebrow: "Browse") {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 18) {
+                        HStack(spacing: PDS.Space.xl) {
                             ForEach(topicLabels, id: \.self) { topic in
                                 ExploreTopicChip(
                                     title: topic,
@@ -103,8 +103,11 @@ struct ExploreView: View {
 
     @ViewBuilder
     private func feedList(items: [DashboardContentMatch]) -> some View {
-        LazyVStack(spacing: 14) {
-            if items.isEmpty {
+        LazyVStack(spacing: PDS.Space.lg) {
+            if items.isEmpty && session.isLoadingDashboardFeed {
+                PDSSkeletonRows(count: 3)
+                    .padding(.vertical, PDS.Space.md)
+            } else if items.isEmpty {
                 ExploreEmptyState(
                     title: selectedMode == .news ? "No news matches yet" : "No trusted voices match yet",
                     detail: selectedMode == .news
@@ -113,7 +116,7 @@ struct ExploreView: View {
                 )
             } else {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    FeedContentCard(session: session, item: item)
+                    FeedContentCard(session: session, item: item, canvasStyle: .adaptive)
                         .onAppear {
                             if index >= max(0, items.count - 3) {
                                 Task { await session.loadMoreDashboardFeedIfNeeded(after: item.post.id) }
@@ -124,7 +127,7 @@ struct ExploreView: View {
                 if session.isLoadingMoreDashboardFeed {
                     ProgressView()
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, PDS.Space.md)
                 }
             }
         }
@@ -148,22 +151,11 @@ private struct ExploreModePicker: View {
     @Binding var selectedMode: ExploreMode
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(ExploreMode.allCases, id: \.self) { mode in
-                Button {
-                    selectedMode = mode
-                } label: {
-                    Text(mode.rawValue)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selectedMode == mode ? .white : AppPalette.ink)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(selectedMode == mode ? AppPalette.navy : AppPalette.surfaceRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-        }
+        PDSSegmentedControl(
+            options: ExploreMode.allCases,
+            selection: $selectedMode,
+            title: { $0.rawValue }
+        )
     }
 }
 
@@ -171,13 +163,13 @@ private struct ExploreHeader: View {
     let anchorLabel: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
             Text("Explore")
-                .font(.system(size: 32, weight: .bold))
+                .font(PDS.TypeScale.display)
                 .foregroundStyle(AppPalette.ink)
 
             Text(summaryLine)
-                .font(.subheadline)
+                .font(PDS.TypeScale.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -200,35 +192,9 @@ private struct ExploreSection<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionEyebrow(text: eyebrow)
-            Text(title)
-                .font(AppTypography.sectionTitle)
-                .foregroundStyle(AppPalette.ink)
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            PDSSectionHeader(title: title, eyebrow: eyebrow)
             content
-        }
-    }
-}
-
-private struct ExploreSearchBar: View {
-    @Binding var text: String
-    let placeholder: String
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-
-            TextField(placeholder, text: $text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .foregroundStyle(AppPalette.ink)
-        }
-        .padding(.vertical, 10)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(AppPalette.line)
-                .frame(height: 1)
         }
     }
 }
@@ -238,17 +204,11 @@ private struct ExploreEmptyState: View {
     let detail: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(AppPalette.ink)
-
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 14)
+        PDSEmptyState(
+            title: title,
+            message: detail,
+            systemImage: "magnifyingglass"
+        )
     }
 }
 
@@ -259,19 +219,20 @@ private struct ExploreTopicChip: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: PDS.Space.sm) {
                 Text(title)
-                    .font(AppTypography.bodyStrong)
+                    .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(isSelected ? AppPalette.navy : AppPalette.ink)
 
                 Rectangle()
                     .fill(isSelected ? AppPalette.navy : AppPalette.line)
                     .frame(width: 22, height: 2)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, PDS.Space.xs)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 
@@ -510,8 +471,6 @@ private struct ExploreSaveButton: View {
 
 private struct ExploreDivider: View {
     var body: some View {
-        Rectangle()
-            .fill(AppPalette.line)
-            .frame(height: 1)
+        PDSDivider()
     }
 }
