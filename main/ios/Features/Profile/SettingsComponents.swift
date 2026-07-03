@@ -1,7 +1,9 @@
 import SwiftUI
 
-// Settings hub building blocks, extracted verbatim from ProfileView.swift
-// (2026-07-02 structure pass, blueprint §3.12).
+// Settings hub building blocks, extracted from ProfileView.swift
+// (2026-07-02 structure pass, blueprint §3.12) and moved onto PDS in the
+// same-day visual pass: rows render through PDSSettingsRow, search through
+// PDSSearchBar, and the status banner uses the PDS warning semantic.
 
 struct SettingsItem: Identifiable {
     let id = UUID()
@@ -9,6 +11,8 @@ struct SettingsItem: Identifiable {
     let subtitle: String
     let value: String?
     let systemImage: String
+    /// When set, the trailing value renders as a PDSStatusBadge in this tone.
+    var badgeTone: PDSStatusBadge.Tone? = nil
     var isDestructive = false
     var action: (() -> Void)? = nil
 }
@@ -18,28 +22,33 @@ struct SettingsStatusBanner: View {
     let detail: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(AppPalette.ink)
+        VStack(alignment: .leading, spacing: PDS.Space.xs + 2) {
+            HStack(spacing: PDS.Space.xs + 2) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(PDS.Semantic.warning)
+                Text(title)
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+            }
 
             Text(detail)
-                .font(.subheadline)
+                .font(PDS.TypeScale.callout)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 14)
         .padding(.leading, 14)
-        .padding(.trailing, 4)
+        .padding(.trailing, PDS.Space.xs)
         .overlay(alignment: .leading) {
             Rectangle()
-                .fill(Color.orange)
+                .fill(PDS.Semantic.warning)
                 .frame(width: 3)
         }
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(AppPalette.line)
-                .frame(height: 1)
+            PDSDivider()
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -47,23 +56,7 @@ struct SettingsSearchBar: View {
     @Binding var text: String
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-
-            TextField("Search", text: $text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .foregroundStyle(AppPalette.ink)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(AppPalette.surfaceRaised)
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(AppPalette.line, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        PDSSearchBar(text: $text, placeholder: "Search settings")
     }
 }
 
@@ -73,9 +66,10 @@ struct SettingsGroup: View {
 
     var body: some View {
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(title)
-                    .font(AppTypography.label)
+            VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                Text(title.uppercased())
+                    .font(PDS.TypeScale.label)
+                    .tracking(PDS.TypeScale.eyebrowTracking)
                     .foregroundStyle(.secondary)
 
                 VStack(spacing: 0) {
@@ -83,10 +77,7 @@ struct SettingsGroup: View {
                         SettingsRow(item: item)
 
                         if index < items.count - 1 {
-                            Rectangle()
-                                .fill(AppPalette.line)
-                                .frame(height: 1)
-                                .padding(.leading, 48)
+                            PDSDivider(inset: 36)
                         }
                     }
                 }
@@ -99,48 +90,14 @@ struct SettingsRow: View {
     let item: SettingsItem
 
     var body: some View {
-        Button {
-            item.action?()
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: item.systemImage)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(item.isDestructive ? .red : AppPalette.ink)
-                    .frame(width: 24, height: 24)
-                    .padding(.top, 2)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title)
-                        .foregroundStyle(item.isDestructive ? Color.red : AppPalette.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Text(item.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                HStack(spacing: 8) {
-                    if let value = item.value, !value.isEmpty {
-                        Text(value)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    if item.action != nil {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.top, 4)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 16)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(item.action == nil)
+        PDSSettingsRow(
+            title: item.title,
+            subtitle: item.subtitle,
+            value: item.value,
+            badgeTone: item.badgeTone,
+            systemImage: item.systemImage,
+            isDestructive: item.isDestructive,
+            action: item.action
+        )
     }
 }

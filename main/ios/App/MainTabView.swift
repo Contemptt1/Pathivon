@@ -94,6 +94,7 @@ struct MainTabView: View {
                 let exploreTopContentInset = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + AppChromeLayout.topBarHeight + 12
                 let dmTopContentInset = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + AppChromeLayout.topBarHeight + 18
                 let simulatorTopContentInset = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + AppChromeLayout.topBarHeight
+                let profileTopContentInset = geometry.safeAreaInsets.top + AppChromeLayout.safetyTopBarHeight + AppChromeLayout.topBarHeight + 12
                 let shellTravel = shellTravelDistance(
                     containerWidth: geometry.size.width,
                     drawerWidth: drawerWidth,
@@ -137,7 +138,7 @@ struct MainTabView: View {
                                     searchQuery: $dmSearchQuery
                                 )
                             case .profile:
-                                ProfileView(session: session)
+                                ProfileView(session: session, topContentInset: profileTopContentInset)
                             }
                         }
 

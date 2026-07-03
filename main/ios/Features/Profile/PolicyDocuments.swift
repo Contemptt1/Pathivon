@@ -257,3 +257,103 @@ struct PolicyInlineLinks: View {
         }
     }
 }
+
+// MARK: - Data sources & attribution (release-readiness: O*NET CC BY 4.0 gate)
+
+/// Credits screen for the public datasets behind Pathivon's figures.
+/// Copy rules: only sources confirmed in the vault/repo; required license
+/// attributions verbatim; no endorsements or invented legal language.
+struct DataSourcesAttributionView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    Text("CREDITS")
+                        .font(PDS.TypeScale.label)
+                        .tracking(PDS.TypeScale.eyebrowTracking)
+                        .foregroundStyle(.secondary)
+                    Text("Data sources & attribution")
+                        .font(PDS.TypeScale.screenTitle)
+                        .foregroundStyle(AppPalette.ink)
+                    Text("Wherever Pathivon shows a sourced figure, it appears with its source and vintage. These are the public datasets behind the product.")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "O*NET", eyebrow: "Occupations")
+                    Text("This product uses the O*NET Database v30.0 by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA), licensed under CC BY 4.0. Pathivon is not endorsed by USDOL/ETA.")
+                        .font(PDS.TypeScale.body)
+                        .foregroundStyle(AppPalette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(alignment: .leading, spacing: 0) {
+                    PDSSectionHeader(title: "Public datasets", eyebrow: "Sources")
+                        .padding(.bottom, PDS.Space.xs)
+                    attributionRow(
+                        title: "U.S. Bureau of Labor Statistics",
+                        detail: "Wage figures and employment outlooks come from the Occupational Employment and Wage Statistics (OEWS) and Employment Projections programs."
+                    )
+                    PDSDivider()
+                    attributionRow(
+                        title: "College Scorecard (U.S. Department of Education)",
+                        detail: "Institution and program data, including fields of study."
+                    )
+                    PDSDivider()
+                    attributionRow(
+                        title: "IPEDS (National Center for Education Statistics)",
+                        detail: "Additional institution characteristics."
+                    )
+                    PDSDivider()
+                    attributionRow(
+                        title: "CIP–SOC crosswalk",
+                        detail: "The public crosswalk used to relate fields of study to occupations."
+                    )
+                    PDSDivider()
+                    attributionRow(
+                        title: "College Board BigFuture",
+                        detail: "Some supplemental college and program reference data."
+                    )
+                    PDSDivider()
+                    attributionRow(
+                        title: "News reporting",
+                        detail: "Market updates in the feed are compiled from publicly available news reporting; each update links to its original source."
+                    )
+                }
+
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Limitations", eyebrow: "Honesty")
+                    Text("Projections are estimates, not guarantees — no one can predict the future of a field. Pathivon's recommendation engine is deterministic and rule-based; it weighs these datasets and shows its sources, and none of the organizations above endorse or are affiliated with Pathivon.")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.huge)
+        }
+        .navigationBarBackButtonHidden()
+        .enablesInteractivePopGesture()
+        .directoryBackButton(color: AppPalette.ink) { dismiss() }
+        .screenBackground()
+    }
+
+    @ViewBuilder
+    private func attributionRow(title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: PDS.Space.xxs) {
+            Text(title)
+                .font(PDS.TypeScale.bodyStrong)
+                .foregroundStyle(AppPalette.ink)
+            Text(detail)
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 14)
+    }
+}

@@ -10,15 +10,19 @@ struct ProfileView: View {
     }
 
     @ObservedObject var session: AppSession
+    var topContentInset: CGFloat = 16
     @State private var activeSheet: ActiveSheet?
     @State private var activePolicy: PolicyDocumentKind?
     @State private var showingPublicProfile = false
+    @State private var showingDataSources = false
     @State private var activeFollowList: FollowListPresentation?
     @State private var searchText = ""
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
+                profileHeader
+
                 if !session.profile.hasCompletedOnboarding || !session.profile.hasCompletedAccountSetup {
                     SettingsStatusBanner(
                         title: "Required account details are still missing",
@@ -64,7 +68,7 @@ struct ProfileView: View {
                 )
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, topContentInset)
             .padding(.bottom, 108)
         }
         .navigationTitle("Settings and activity")
@@ -98,6 +102,97 @@ struct ProfileView: View {
         .navigationDestination(item: $activeFollowList) { presentation in
             FollowListView(session: session, presentation: presentation)
         }
+        .navigationDestination(isPresented: $showingDataSources) {
+            DataSourcesAttributionView()
+        }
+        .onAppear {
+            #if DEBUG
+            // Screenshot hook (same convention as -PathivonDebugInitialTab):
+            // opens the attribution screen directly. Never ships: DEBUG-only.
+            if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOpenDataSources") {
+                showingDataSources = true
+            }
+            #endif
+        }
+    }
+
+    // MARK: Profile header — identity + decision-first snapshot (blueprint §3.11)
+
+    private var profileHeader: some View {
+        PDSProfileHeader(
+            avatarImageData: session.profile.avatarImageData,
+            initials: PDSAvatar.initials(from: publicProfileDisplayName),
+            displayName: publicProfileDisplayName,
+            handle: session.profile.username.trimmingCharacters(in: .whitespacesAndNewlines),
+            stats: profileStats
+        ) {
+            VStack(alignment: .leading, spacing: PDS.Space.md) {
+                decisionSnapshot
+
+                HStack(spacing: PDS.Space.sm + 2) {
+                    Button("Edit account") {
+                        activeSheet = .editAccount
+                    }
+                    .pdsButton(.secondary, fullWidth: false)
+
+                    Button("Preview public profile") {
+                        showingPublicProfile = true
+                    }
+                    .pdsButton(.ghost, fullWidth: false)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var decisionSnapshot: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.xs + 2) {
+            Text("YOUR DECISION SNAPSHOT")
+                .font(PDS.TypeScale.label)
+                .tracking(PDS.TypeScale.eyebrowTracking)
+                .foregroundStyle(.secondary)
+
+            if let scenario = session.currentScenario {
+                Text(scenario.primaryRecommendation.label)
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+                Text("\(scenario.confidenceLabel) \(scenario.confidenceValue) • deterministic, data-weighted")
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("No active recommendation yet")
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+                Text("Run the simulator to generate your first ranked path.")
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.leading, 14)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(AppPalette.navy)
+                .frame(width: 2)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var profileStats: [PDSProfileStat] {
+        [
+            PDSProfileStat(value: "\(session.savedScenarios.count)", label: "Saved scenarios"),
+            PDSProfileStat(value: "\(session.recommendationRuns.count)", label: "Runs"),
+            PDSProfileStat(
+                value: currentUserID.map { "\(session.followingCount(for: $0.uuidString))" } ?? "0",
+                label: "Following",
+                action: {
+                    guard let currentUserID else { return }
+                    activeFollowList = .studentFollowing(
+                        authUserID: currentUserID,
+                        title: "\(publicProfileDisplayName) follows"
+                    )
+                }
+            )
+        ]
     }
 
     private var accountItems: [SettingsItem] {
@@ -130,7 +225,8 @@ struct ProfileView: View {
                 title: "Verified school",
                 subtitle: verifiedSchoolSubtitle,
                 value: session.profile.isSchoolVerified ? "Verified" : "Pending",
-                systemImage: "building.columns"
+                systemImage: "building.columns",
+                badgeTone: session.profile.isSchoolVerified ? .positive : .warning
             )
         ]
     }
@@ -230,7 +326,17 @@ struct ProfileView: View {
                 title: "School verification",
                 subtitle: "Academic email verification and institution-based access state.",
                 value: session.profile.isSchoolVerified ? "On" : "Pending",
-                systemImage: "checkmark.shield"
+                systemImage: "checkmark.shield",
+                badgeTone: session.profile.isSchoolVerified ? .positive : .warning
+            ),
+            SettingsItem(
+                title: "Data sources & attribution",
+                subtitle: "The public datasets behind Pathivon's figures — credits, licenses, and limitations.",
+                value: "Read",
+                systemImage: "checkmark.seal",
+                action: {
+                    showingDataSources = true
+                }
             ),
             SettingsItem(
                 title: "Cloud storage",

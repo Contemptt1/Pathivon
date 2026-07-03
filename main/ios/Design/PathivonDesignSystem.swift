@@ -852,6 +852,151 @@ struct PDSBottomNavBar<Selection: Hashable>: View {
     }
 }
 
+// MARK: - Settings row (icon + label + value/badge + chevron)
+
+/// One settings entry: leading icon, title/subtitle, trailing value text or
+/// status badge, chevron when tappable. Rows stack inside grouped sections
+/// with hairline dividers — the Instagram-reference settings hierarchy on
+/// PDS tokens.
+struct PDSSettingsRow: View {
+    let title: String
+    var subtitle: String? = nil
+    var value: String? = nil
+    /// When set, the trailing value renders as a PDSStatusBadge in this tone
+    /// instead of plain text (e.g. verification state).
+    var badgeTone: PDSStatusBadge.Tone? = nil
+    let systemImage: String
+    var isDestructive: Bool = false
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        Button {
+            action?()
+        } label: {
+            HStack(alignment: .top, spacing: PDS.Space.md) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(isDestructive ? PDS.Semantic.negative : AppPalette.navy)
+                    .frame(width: 24, height: 24)
+                    .padding(.top, 2)
+
+                VStack(alignment: .leading, spacing: PDS.Space.xxs) {
+                    Text(title)
+                        .font(PDS.TypeScale.bodyStrong)
+                        .foregroundStyle(isDestructive ? PDS.Semantic.negative : AppPalette.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(PDS.TypeScale.callout)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                HStack(spacing: PDS.Space.sm) {
+                    if let value, !value.isEmpty {
+                        if let badgeTone {
+                            PDSStatusBadge(label: value, tone: badgeTone)
+                        } else {
+                            Text(value)
+                                .font(PDS.TypeScale.callout)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    if action != nil {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .padding(.top, 2)
+            }
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+    }
+}
+
+// MARK: - Profile header (identity + decision-first stats + accessory block)
+
+struct PDSProfileStat: Identifiable {
+    let id = UUID()
+    let value: String
+    let label: String
+    var action: (() -> Void)? = nil
+}
+
+/// Profile identity header: avatar, name/handle, and a compact stat row.
+/// Stats are intentionally quiet (small value + label pairs, not hero
+/// numbers) — decision data leads, social counts stay secondary. Extra
+/// content (snapshot block, action buttons) composes in via `accessory`.
+struct PDSProfileHeader<Accessory: View>: View {
+    let avatarImageData: Data?
+    let initials: String
+    let displayName: String
+    var handle: String? = nil
+    var stats: [PDSProfileStat] = []
+    @ViewBuilder var accessory: () -> Accessory
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.lg) {
+            HStack(alignment: .center, spacing: PDS.Space.lg) {
+                PDSAvatar(imageData: avatarImageData, initials: initials, size: .xlarge)
+
+                VStack(alignment: .leading, spacing: PDS.Space.xxs) {
+                    Text(displayName)
+                        .font(PDS.TypeScale.sectionTitle)
+                        .foregroundStyle(AppPalette.ink)
+                    if let handle, !handle.isEmpty {
+                        Text("@\(handle)")
+                            .font(PDS.TypeScale.callout.weight(.semibold))
+                            .foregroundStyle(AppPalette.navySoft)
+                    }
+                }
+            }
+
+            if !stats.isEmpty {
+                HStack(spacing: PDS.Space.xxl) {
+                    ForEach(stats) { stat in
+                        statView(stat)
+                    }
+                }
+            }
+
+            accessory()
+        }
+        .padding(.vertical, PDS.Space.sm)
+    }
+
+    @ViewBuilder
+    private func statView(_ stat: PDSProfileStat) -> some View {
+        let label = VStack(alignment: .leading, spacing: 2) {
+            Text(stat.value)
+                .font(PDS.TypeScale.bodyStrong)
+                .foregroundStyle(AppPalette.ink)
+                .monospacedDigit()
+            Text(stat.label)
+                .font(PDS.TypeScale.label)
+                .foregroundStyle(.secondary)
+        }
+
+        if let action = stat.action {
+            Button(action: action) {
+                label.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            label
+        }
+    }
+}
+
 // MARK: - Compare row (path-vs-path dimension readout)
 
 /// One decision dimension compared across two paths: title, quiet winner
