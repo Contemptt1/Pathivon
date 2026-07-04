@@ -852,6 +852,81 @@ struct PDSBottomNavBar<Selection: Hashable>: View {
     }
 }
 
+// MARK: - Person row (avatar + name + verified + handle + subtitle + trailing)
+
+/// A person/account row for inboxes, follow lists, and pickers: avatar with
+/// initials fallback, display name with optional verified seal, handle and
+/// subtitle lines, and a composable trailing slot (badge, button, chevron).
+struct PDSPersonRow<Trailing: View>: View {
+    let displayName: String
+    var handle: String? = nil
+    var subtitle: String? = nil
+    var isVerified: Bool = false
+    var avatarImageData: Data? = nil
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: PDS.Space.md) {
+            PDSAvatar(
+                imageData: avatarImageData,
+                initials: PDSAvatar.initials(from: displayName),
+                size: .large
+            )
+
+            VStack(alignment: .leading, spacing: PDS.Space.xxs) {
+                HStack(spacing: PDS.Space.xs + 2) {
+                    Text(displayName)
+                        .font(PDS.TypeScale.bodyStrong)
+                        .foregroundStyle(AppPalette.ink)
+
+                    if isVerified {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppPalette.navy)
+                    }
+                }
+
+                if let handle, !handle.isEmpty {
+                    Text("@\(handle)")
+                        .font(PDS.TypeScale.label)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer(minLength: PDS.Space.sm)
+
+            trailing()
+        }
+        .padding(.vertical, PDS.Space.md)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension PDSPersonRow where Trailing == EmptyView {
+    init(
+        displayName: String,
+        handle: String? = nil,
+        subtitle: String? = nil,
+        isVerified: Bool = false,
+        avatarImageData: Data? = nil
+    ) {
+        self.init(
+            displayName: displayName,
+            handle: handle,
+            subtitle: subtitle,
+            isVerified: isVerified,
+            avatarImageData: avatarImageData
+        ) { EmptyView() }
+    }
+}
+
 // MARK: - Settings row (icon + label + value/badge + chevron)
 
 /// One settings entry: leading icon, title/subtitle, trailing value text or
