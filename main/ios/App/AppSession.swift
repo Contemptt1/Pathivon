@@ -292,6 +292,31 @@ final class AppSession: ObservableObject {
         isResolvingRoute = false
         hasLoadedDashboardFeed = true
         syncStatusMessage = "Debug session — local data only."
+
+        // Screenshot hook (same convention as -PathivonDebugInitialTab):
+        // adds an approved local-only creator record so the creator shell is
+        // reachable headlessly. Never ships: DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugCreatorSession") {
+            creatorApplication = CreatorApplicationSummary(
+                creatorProfileID: UUID(uuidString: "0DEB0000-0000-4000-8000-0000000000C1"),
+                requestedHandle: "averyvoice",
+                displayName: "Avery Sinclair",
+                roleTitle: "Career Outcomes Researcher",
+                organization: "Midwest Higher-Ed Lab",
+                applicationBio: "I study how graduates from public universities land their first roles, and translate labor-market data into decisions students can actually use.",
+                websiteURL: "https://example.edu/avery",
+                credentialSummary: "Five years analyzing graduate outcome surveys.",
+                evidenceLinks: ["https://example.edu/avery"],
+                status: .approved,
+                reviewerNotes: "",
+                createdAt: nil,
+                reviewedAt: nil,
+                isVerifiedCreator: true,
+                canPublish: true,
+                hasCompletedProfileSetup: true
+            )
+        }
+
         refreshScenario()
     }
     #endif

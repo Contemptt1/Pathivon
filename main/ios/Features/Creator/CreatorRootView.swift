@@ -1,6 +1,13 @@
 import SwiftUI
 
-private enum CreatorTab: Hashable {
+// Creator shell — trusted-voice publishing: dashboard, profile, studio
+// composer, profile setup, and creator settings. Restyled onto PDS
+// (blueprint §3.14, 2026-07-03): adaptive canvas, PDSBottomNavBar,
+// PDSSettingsRow/PDSDataRow sections, PDSProfileHeader, and PDSStatusBadge
+// for approval/publishing states. The application → review → studio →
+// post submission → admin approval pipeline is behavior-identical.
+
+private enum CreatorTab: Hashable, CaseIterable {
     case dashboard
     case profile
     case settings
@@ -30,12 +37,30 @@ private enum CreatorTab: Hashable {
 
 struct CreatorRootView: View {
     @ObservedObject var session: AppSession
-    @State private var selectedTab: CreatorTab = .dashboard
+    @State private var selectedTab: CreatorTab = {
+        #if DEBUG
+        // Screenshot hook (same convention as -PathivonDebugInitialTab):
+        // opens a specific creator tab directly. Never ships: DEBUG-only.
+        switch UserDefaults.standard.string(forKey: "PathivonDebugCreatorTab") {
+        case "profile": return .profile
+        case "settings": return .settings
+        default: break
+        }
+        #endif
+        return .dashboard
+    }()
     @State private var showingProfileSetup = false
+
+    private var navItems: [PDSBottomNavItem<CreatorTab>] {
+        CreatorTab.allCases.map { tab in
+            PDSBottomNavItem(id: tab, systemImage: tab.iconName, accessibilityLabel: tab.title)
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            creatorBackground
+            AppPalette.pageBackground
+                .ignoresSafeArea()
 
             Group {
                 switch selectedTab {
@@ -58,9 +83,8 @@ struct CreatorRootView: View {
                 }
             }
 
-            CreatorBottomNavigationBar(selectedTab: $selectedTab)
+            PDSBottomNavBar(items: navItems, selection: $selectedTab)
         }
-        .ignoresSafeArea(edges: .bottom)
         .onAppear {
             showingProfileSetup = session.creatorProfileNeedsSetup
         }
@@ -70,11 +94,6 @@ struct CreatorRootView: View {
         .navigationDestination(isPresented: $showingProfileSetup) {
             CreatorProfileSetupView(session: session)
         }
-    }
-
-    private var creatorBackground: some View {
-        AppPalette.authHeroNavy
-            .ignoresSafeArea()
     }
 }
 
@@ -87,54 +106,54 @@ private struct CreatorSettingsView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 if session.creatorProfileNeedsSetup {
-                    CreatorSettingsStatusBanner(
+                    SettingsStatusBanner(
                         title: "Required creator profile details are still missing",
                         detail: "Complete your public creator profile before publishing or directing students to your page."
                     )
                 }
 
-                CreatorSettingsSearchBar(text: $searchText)
+                SettingsSearchBar(text: $searchText)
 
-                CreatorSettingsGroup(
+                SettingsGroup(
                     title: "Your profile",
                     items: filteredItems(for: profileItems)
                 )
 
-                CreatorSettingsGroup(
+                SettingsGroup(
                     title: "Publishing and review",
                     items: filteredItems(for: publishingItems)
                 )
 
-                CreatorSettingsGroup(
+                SettingsGroup(
                     title: "Trusted voice status",
                     items: filteredItems(for: accessItems)
                 )
 
-                CreatorSettingsGroup(
+                SettingsGroup(
                     title: "Policies and publishing",
                     items: filteredItems(for: policyItems)
                 )
 
-                CreatorSettingsGroup(
+                SettingsGroup(
                     title: "Support",
                     items: filteredItems(for: supportItems)
                 )
 
-                CreatorSettingsGroup(
+                SettingsGroup(
                     title: "Session",
                     items: filteredItems(for: sessionItems)
                 )
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 108)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.bottomChrome)
         }
         .navigationTitle("Settings and activity")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .screenBackground()
         .navigationDestination(isPresented: $showingComposer) {
             CreatorStudioScreen(session: session)
         }
@@ -143,22 +162,22 @@ private struct CreatorSettingsView: View {
         }
     }
 
-    private var profileItems: [CreatorSettingsItem] {
+    private var profileItems: [SettingsItem] {
         [
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Profile details",
                 subtitle: "Display name, role, organization, website, bio, and profile picture initials shown to students.",
                 value: session.creatorApplication?.displayName.isEmpty == false ? session.creatorApplication?.displayName : "Incomplete",
                 systemImage: "person.crop.circle",
                 action: onEditProfile
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Handle",
                 subtitle: "Public username shown with every trusted-voice post.",
                 value: "@\(session.creatorApplication?.requestedHandle ?? "handle")",
                 systemImage: "at"
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Organization",
                 subtitle: session.creatorApplication?.roleTitle ?? "Role title not set",
                 value: session.creatorApplication?.organization ?? "Not set",
@@ -167,43 +186,46 @@ private struct CreatorSettingsView: View {
         ]
     }
 
-    private var publishingItems: [CreatorSettingsItem] {
+    private var publishingItems: [SettingsItem] {
         [
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Creator studio",
                 subtitle: session.creatorApplication?.canPublish == true
                     ? "Draft a trusted-voice post and send it into Pathivon review."
                     : "Publishing stays locked until this account is approved.",
                 value: session.creatorApplication?.canPublish == true ? "Open" : "Locked",
                 systemImage: "square.and.pencil",
+                badgeTone: session.creatorApplication?.canPublish == true ? .positive : .neutral,
                 action: session.creatorApplication?.canPublish == true ? { showingComposer = true } : nil
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Submission status",
                 subtitle: session.syncStatusMessage ?? "No recent creator submission message.",
                 value: nil,
                 systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90"
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Publishing rights",
                 subtitle: session.creatorApplication?.canPublish == true
                     ? "This account can submit posts into Pathivon review."
                     : "This account cannot submit posts yet.",
                 value: session.creatorApplication?.canPublish == true ? "Enabled" : "Disabled",
-                systemImage: "checkmark.seal"
+                systemImage: "checkmark.seal",
+                badgeTone: session.creatorApplication?.canPublish == true ? .positive : .neutral
             )
         ]
     }
 
-    private var accessItems: [CreatorSettingsItem] {
+    private var accessItems: [SettingsItem] {
         [
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Verification",
                 subtitle: verificationSubtitle,
                 value: session.creatorApplication?.status.title ?? "Unknown",
-                systemImage: "checkmark.shield"
+                systemImage: "checkmark.shield",
+                badgeTone: session.creatorApplication?.status.pdsBadgeTone
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Public role",
                 subtitle: "How this account is framed to students across trusted-voice surfaces.",
                 value: session.creatorApplication?.roleTitle.isEmpty == false
@@ -211,22 +233,23 @@ private struct CreatorSettingsView: View {
                     : "Not set",
                 systemImage: "person.text.rectangle"
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Profile setup",
                 subtitle: session.creatorProfileNeedsSetup
                     ? "Complete setup before using the creator surface normally."
                     : "Your public creator profile is ready.",
                 value: session.creatorProfileNeedsSetup ? "Required" : "Complete",
                 systemImage: "slider.horizontal.3",
+                badgeTone: session.creatorProfileNeedsSetup ? .warning : .positive,
                 action: onEditProfile
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Following",
                 subtitle: "Creators and voices this account currently follows.",
                 value: "\(session.followingCreatorCount)",
                 systemImage: "person.2"
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Saved content",
                 subtitle: "Posts or market updates saved from the feed.",
                 value: "\(session.savedContentCount)",
@@ -235,9 +258,9 @@ private struct CreatorSettingsView: View {
         ]
     }
 
-    private var supportItems: [CreatorSettingsItem] {
+    private var supportItems: [SettingsItem] {
         [
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Profile sync",
                 subtitle: session.supabaseStatusText,
                 value: nil,
@@ -246,13 +269,13 @@ private struct CreatorSettingsView: View {
                     Task { await session.resyncFromSupabase() }
                 }
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Sync status",
                 subtitle: session.syncStatusMessage ?? "No current sync message.",
                 value: nil,
                 systemImage: "info.circle"
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Creator surface",
                 subtitle: "Trusted-voice publishing and profile shell for Pathivon creators.",
                 value: "Creator v1",
@@ -261,9 +284,9 @@ private struct CreatorSettingsView: View {
         ]
     }
 
-    private var policyItems: [CreatorSettingsItem] {
+    private var policyItems: [SettingsItem] {
         [
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Creator standards",
                 subtitle: "Identity, sourcing, disclosure, and publishing expectations for verified voices.",
                 value: "Read",
@@ -272,7 +295,7 @@ private struct CreatorSettingsView: View {
                     activePolicy = .creatorStandards
                 }
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Community guidelines",
                 subtitle: "What students and creators can and cannot post or comment on Pathivon.",
                 value: "Read",
@@ -281,7 +304,7 @@ private struct CreatorSettingsView: View {
                     activePolicy = .communityGuidelines
                 }
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Terms of service",
                 subtitle: "Eligibility, moderation, creator access, and platform use conditions.",
                 value: "Read",
@@ -290,7 +313,7 @@ private struct CreatorSettingsView: View {
                     activePolicy = .termsOfService
                 }
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Moderation and enforcement",
                 subtitle: "How Pathivon reviews reports, restrictions, publishing decisions, and appeals.",
                 value: "Read",
@@ -302,9 +325,9 @@ private struct CreatorSettingsView: View {
         ]
     }
 
-    private var sessionItems: [CreatorSettingsItem] {
+    private var sessionItems: [SettingsItem] {
         [
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Sign out",
                 subtitle: "End your current creator session on this device.",
                 value: nil,
@@ -314,7 +337,7 @@ private struct CreatorSettingsView: View {
                     Task { await session.signOut() }
                 }
             ),
-            CreatorSettingsItem(
+            SettingsItem(
                 title: "Reset local demo state",
                 subtitle: "Clear cached local app state on this device.",
                 value: nil,
@@ -343,7 +366,7 @@ private struct CreatorSettingsView: View {
         return "This account has not completed verified creator access yet."
     }
 
-    private func filteredItems(for items: [CreatorSettingsItem]) -> [CreatorSettingsItem] {
+    private func filteredItems(for items: [SettingsItem]) -> [SettingsItem] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !query.isEmpty else {
             return items
@@ -361,116 +384,121 @@ private struct CreatorDashboardView: View {
     @ObservedObject var session: AppSession
     @State private var showingComposer = false
 
+    private var canPublish: Bool {
+        session.creatorApplication?.canPublish == true
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
-                creatorHero
-                    .padding(.horizontal, -20)
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
+                dashboardHeader
 
-                creatorSection(title: "Publishing status", eyebrow: "Trusted voices") {
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    PDSSectionHeader(title: "Publishing status", eyebrow: "Trusted voices")
+
                     VStack(spacing: 0) {
-                        creatorInfoRow(
-                            systemImage: "checkmark.seal",
+                        PDSSettingsRow(
                             title: "Creator approval",
                             subtitle: session.creatorApplication?.isVerifiedCreator == true
                                 ? "This account is approved to publish trusted-voice posts."
                                 : "This account is not yet approved to publish.",
-                            value: session.creatorApplication?.status.title ?? "Unknown"
+                            value: session.creatorApplication?.status.title ?? "Unknown",
+                            badgeTone: session.creatorApplication?.status.pdsBadgeTone,
+                            systemImage: "checkmark.seal"
                         )
 
-                        CreatorDivider()
+                        PDSDivider(inset: 36)
 
-                        creatorInfoRow(
-                            systemImage: "square.and.arrow.up",
+                        PDSSettingsRow(
                             title: "Publishing rights",
-                            subtitle: session.creatorApplication?.canPublish == true
+                            subtitle: canPublish
                                 ? "Posts can be submitted into Pathivon review."
                                 : "Publishing is not enabled for this account.",
-                            value: session.creatorApplication?.canPublish == true ? "Enabled" : "Locked"
+                            value: canPublish ? "Enabled" : "Locked",
+                            badgeTone: canPublish ? .positive : .neutral,
+                            systemImage: "square.and.arrow.up"
                         )
                     }
                 }
 
-                creatorSection(title: "Creator studio", eyebrow: "Next move") {
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    PDSSectionHeader(title: "Creator studio", eyebrow: "Next move")
+
                     VStack(spacing: 0) {
-                        Button {
-                            showingComposer = true
-                        } label: {
-                            CreatorActionRow(
-                                systemImage: "square.and.pencil",
-                                title: "Draft a trusted-voice post",
-                                subtitle: "Write an insight, explainer, study note, or update and send it into Pathivon review."
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(session.creatorApplication?.canPublish != true)
+                        PDSSettingsRow(
+                            title: "Draft a trusted-voice post",
+                            subtitle: canPublish
+                                ? "Write an insight, explainer, study note, or update and send it into Pathivon review."
+                                : "Drafting unlocks once this account is approved to publish.",
+                            systemImage: "square.and.pencil",
+                            action: canPublish ? { showingComposer = true } : nil
+                        )
 
-                        CreatorDivider()
+                        PDSDivider(inset: 36)
 
-                        creatorInfoRow(
-                            systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90",
+                        PDSSettingsRow(
                             title: "Submission status",
                             subtitle: session.syncStatusMessage ?? "No recent submission message.",
-                            value: nil
+                            systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90"
                         )
                     }
                 }
 
-                creatorSection(title: "What this dashboard is for", eyebrow: "Scope") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("This creator surface is separate from the student product. Use it to manage your publishing access, submit trusted-voice content, and track what Pathivon has approved for your account.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "What this dashboard is for", eyebrow: "Scope")
 
-                        Text("Student onboarding, academic path simulation, and recommendation planning stay in the student app flow.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("This creator surface is separate from the student product. Use it to manage your publishing access, submit trusted-voice content, and track what Pathivon has approved for your account.")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text("Student onboarding, academic path simulation, and recommendation planning stay in the student app flow.")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 0)
-            .padding(.bottom, 108)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.bottomChrome)
         }
-        .safeAreaPadding(.top, 0)
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .screenBackground()
         .navigationDestination(isPresented: $showingComposer) {
             CreatorStudioScreen(session: session)
         }
+        .onAppear {
+            #if DEBUG
+            // Screenshot hook (same convention as -PathivonDebugOpenWorkbench):
+            // opens the studio composer directly. Never ships: DEBUG-only.
+            if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOpenCreatorStudio") {
+                showingComposer = true
+            }
+            #endif
+        }
     }
 
-    private var creatorHero: some View {
-        ZStack(alignment: .bottomLeading) {
-            AppPalette.authHeroNavy
+    private var dashboardHeader: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+            Text("CREATOR DASHBOARD")
+                .font(PDS.TypeScale.label)
+                .tracking(PDS.TypeScale.eyebrowTracking)
+                .foregroundStyle(.secondary)
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("CREATOR DASHBOARD")
-                    .font(.system(size: 14, weight: .semibold, design: .default))
-                    .tracking(1.8)
-                    .foregroundStyle(.white.opacity(0.72))
+            Text(session.creatorApplication?.displayName.isEmpty == false
+                 ? session.creatorApplication?.displayName ?? "Trusted Voice"
+                 : "Trusted Voice")
+                .font(PDS.TypeScale.screenTitle)
+                .foregroundStyle(AppPalette.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.72)
 
-                Text(session.creatorApplication?.displayName.isEmpty == false
-                     ? session.creatorApplication?.displayName ?? "Trusted Voice"
-                     : "Trusted Voice")
-                    .font(.system(size: 34, weight: .bold, design: .default))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.72)
-
-                Text(session.creatorApplication?.organization.isEmpty == false
-                     ? session.creatorApplication?.organization ?? "Pathivon Creator"
-                     : "Approved publisher and educator access")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.82))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.top, 34)
-            .padding(.bottom, 24)
+            Text(session.creatorApplication?.organization.isEmpty == false
+                 ? session.creatorApplication?.organization ?? "Pathivon Creator"
+                 : "Approved publisher and educator access")
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 192)
     }
 }
 
@@ -484,113 +512,123 @@ private struct CreatorProfileView: View {
         let repostItems = creatorReposts
 
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 creatorProfileHeader
-                    .padding(.horizontal, -20)
 
-                creatorSection(title: "Profile stream", eyebrow: "Content") {
-                    CreatorProfileStreamPicker(selectedStream: $selectedStream)
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Profile stream", eyebrow: "Content")
+
+                    PDSSegmentedControl(
+                        options: CreatorProfileStream.allCases,
+                        selection: $selectedStream,
+                        title: { $0.rawValue }
+                    )
 
                     switch selectedStream {
                     case .posts:
                         if postItems.isEmpty {
-                            CreatorProfileEmptyState(
+                            PDSEmptyState(
                                 title: "No posts yet",
-                                detail: "Trusted-voice posts you publish will appear here."
+                                message: "Trusted-voice posts you publish will appear here.",
+                                systemImage: "square.and.pencil"
                             )
                         } else {
-                            VStack(spacing: 0) {
-                                ForEach(Array(postItems.enumerated()), id: \.element.id) { index, item in
-                                    CreatorProfilePostRow(session: session, item: item)
-
-                                    if index < postItems.count - 1 {
-                                        CreatorDivider()
-                                    }
-                                }
-                            }
+                            streamRows(postItems)
                         }
                     case .replies:
-                        CreatorProfileEmptyState(
+                        PDSEmptyState(
                             title: "No replies yet",
-                            detail: "Reply activity is not live yet. This tab will show creator responses once that layer exists."
+                            message: "Reply activity is not live yet. This tab will show creator responses once that layer exists.",
+                            systemImage: "bubble.left"
                         )
                     case .reposts:
                         if repostItems.isEmpty {
-                            CreatorProfileEmptyState(
+                            PDSEmptyState(
                                 title: "No reposts yet",
-                                detail: "Trusted-voice posts you repost will appear here."
+                                message: "Trusted-voice posts you repost will appear here.",
+                                systemImage: "arrow.2.squarepath"
                             )
                         } else {
-                            VStack(spacing: 0) {
-                                ForEach(Array(repostItems.enumerated()), id: \.element.id) { index, item in
-                                    CreatorProfilePostRow(session: session, item: item)
-
-                                    if index < repostItems.count - 1 {
-                                        CreatorDivider()
-                                    }
-                                }
-                            }
+                            streamRows(repostItems)
                         }
                     }
                 }
 
-                creatorSection(title: "Profile details", eyebrow: "Identity") {
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    PDSSectionHeader(title: "Profile details", eyebrow: "Identity")
+
                     VStack(spacing: 0) {
-                        creatorInfoRow(
-                            systemImage: "building.2",
+                        PDSDataRow(
                             title: "Organization",
                             subtitle: session.creatorApplication?.organization ?? "No organization",
-                            value: nil
+                            systemImage: "building.2"
                         )
 
-                        CreatorDivider()
+                        PDSDivider(inset: 40)
 
-                        creatorInfoRow(
-                            systemImage: "person.text.rectangle",
+                        PDSDataRow(
                             title: "Role",
                             subtitle: session.creatorApplication?.roleTitle ?? "No role title",
-                            value: nil
+                            systemImage: "person.text.rectangle"
                         )
 
-                        CreatorDivider()
+                        PDSDivider(inset: 40)
 
-                        creatorInfoRow(
-                            systemImage: "link",
+                        PDSDataRow(
                             title: "Website",
                             subtitle: session.creatorApplication?.websiteURL.isEmpty == false
                                 ? session.creatorApplication?.websiteURL ?? ""
                                 : "No website linked",
-                            value: nil
+                            systemImage: "link"
                         )
                     }
                 }
 
-                creatorSection(title: "Access state", eyebrow: "Verification") {
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    PDSSectionHeader(title: "Access state", eyebrow: "Verification")
+
                     VStack(spacing: 0) {
-                        creatorInfoRow(
-                            systemImage: "checkmark.shield",
+                        PDSDataRow(
                             title: "Verification",
-                            subtitle: session.creatorApplication?.isVerifiedCreator == true ? "Verified and approved to publish." : "Not verified",
-                            value: session.creatorApplication?.status.title
-                        )
+                            subtitle: session.creatorApplication?.isVerifiedCreator == true
+                                ? "Verified and approved to publish."
+                                : "Not verified",
+                            systemImage: "checkmark.shield"
+                        ) {
+                            if let application = session.creatorApplication {
+                                PDSStatusBadge(label: application.status.title, tone: application.status.pdsBadgeTone)
+                            }
+                        }
 
-                        CreatorDivider()
+                        PDSDivider(inset: 40)
 
-                        creatorInfoRow(
-                            systemImage: "info.circle",
+                        PDSDataRow(
                             title: "Sync status",
                             subtitle: session.syncStatusMessage ?? "No current sync message.",
-                            value: nil
+                            systemImage: "info.circle"
                         )
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 0)
-            .padding(.bottom, 108)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.bottomChrome)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .screenBackground()
+    }
+
+    @ViewBuilder
+    private func streamRows(_ items: [DashboardContentMatch]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                CreatorProfilePostRow(session: session, item: item)
+
+                if index < items.count - 1 {
+                    PDSDivider()
+                }
+            }
+        }
     }
 
     private var creatorPosts: [DashboardContentMatch] {
@@ -618,82 +656,49 @@ private struct CreatorProfileView: View {
     }
 
     private var creatorProfileHeader: some View {
-        ZStack(alignment: .bottomLeading) {
-            AppPalette.authHeroNavy
-
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) {
-                    Circle()
-                        .fill(AppPalette.navy.opacity(0.22))
-                        .frame(width: 78, height: 78)
-                        .overlay(
-                            Text(creatorInitials)
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.white)
-                        )
-
-                    Spacer()
-
-                    Button("Edit profile") {
-                        onEditProfile()
-                    }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .overlay(
-                        Capsule()
-                            .stroke(.white.opacity(0.22), lineWidth: 1)
-                    )
+        PDSProfileHeader(
+            avatarImageData: nil,
+            initials: PDSAvatar.initials(from: creatorNameSource, fallback: "TV"),
+            displayName: session.creatorApplication?.displayName.isEmpty == false
+                ? session.creatorApplication?.displayName ?? "Trusted Voice"
+                : "Trusted Voice",
+            handle: session.creatorApplication?.requestedHandle,
+            stats: [
+                PDSProfileStat(value: "\(creatorPosts.count)", label: "Posts"),
+                PDSProfileStat(
+                    value: "\(session.followerCount(for: session.creatorApplication?.creatorProfileID?.uuidString ?? ""))",
+                    label: "Followers"
+                ),
+                PDSProfileStat(value: "\(session.followingCreatorCount)", label: "Following")
+            ]
+        ) {
+            VStack(alignment: .leading, spacing: PDS.Space.md) {
+                // Verified seal appears only for isVerifiedCreator accounts —
+                // same semantics the admin review pipeline grants.
+                if session.creatorApplication?.isVerifiedCreator == true {
+                    PDSStatusBadge(label: "Verified voice", tone: .positive)
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(session.creatorApplication?.displayName.isEmpty == false
-                         ? session.creatorApplication?.displayName ?? "Trusted Voice"
-                         : "Trusted Voice")
-                        .font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(.white)
+                Text(session.creatorApplication?.applicationBio.isEmpty == false
+                     ? session.creatorApplication?.applicationBio ?? ""
+                     : "Add a creator bio to explain your perspective and what students should expect from your posts.")
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                    Text("@\(session.creatorApplication?.requestedHandle ?? "handle")")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.76))
-
-                    Text(session.creatorApplication?.applicationBio.isEmpty == false
-                         ? session.creatorApplication?.applicationBio ?? ""
-                         : "Add a creator bio to explain your perspective and what students should expect from your posts.")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.84))
-                        .lineLimit(4)
+                Button("Edit profile") {
+                    onEditProfile()
                 }
-
-                HStack(spacing: 24) {
-                    creatorMetric(title: "Posts", value: "\(creatorPosts.count)")
-                    creatorMetric(
-                        title: "Followers",
-                        value: "\(session.followerCount(for: session.creatorApplication?.creatorProfileID?.uuidString ?? ""))"
-                    )
-                    creatorMetric(title: "Following", value: "\(session.followingCreatorCount)")
-                }
+                .pdsButton(.secondary, fullWidth: false)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 34)
-            .padding(.bottom, 24)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 286)
     }
 
-    private var creatorInitials: String {
-        let source = session.creatorApplication?.displayName.isEmpty == false
+    private var creatorNameSource: String {
+        session.creatorApplication?.displayName.isEmpty == false
             ? session.creatorApplication?.displayName ?? ""
             : session.creatorApplication?.requestedHandle ?? "TV"
-
-        let parts = source
-            .split(whereSeparator: \.isWhitespace)
-            .prefix(2)
-            .map { $0.prefix(1).uppercased() }
-
-        return parts.isEmpty ? "TV" : parts.joined()
     }
 }
 
@@ -718,46 +723,52 @@ private struct CreatorStudioScreen: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    creatorSection(title: "New post", eyebrow: "Trusted voices") {
-                        VStack(alignment: .leading, spacing: 12) {
-                            creatorField("Title", text: $draft.title)
+                VStack(alignment: .leading, spacing: PDS.Space.xxl) {
+                    creatorFormSection(title: "New post", eyebrow: "Trusted voices") {
+                        creatorFormField("Title", text: $draft.title)
 
-                            creatorMenuField("Format", currentValue: draft.contentFormat.title) {
-                                ForEach(FeedContentFormat.allCases, id: \.self) { format in
-                                    Button(format.title) {
-                                        draft.contentFormat = format
-                                    }
+                        creatorFormMenu("Format", currentValue: draft.contentFormat.title) {
+                            ForEach(FeedContentFormat.allCases, id: \.self) { format in
+                                Button(format.title) {
+                                    draft.contentFormat = format
                                 }
                             }
+                        }
 
-                            creatorMenuField("Post type", currentValue: draft.postType.title) {
-                                ForEach(CreatorPostType.allCases, id: \.self) { type in
-                                    Button(type.title) {
-                                        draft.postType = type
-                                    }
+                        creatorFormMenu("Post type", currentValue: draft.postType.title) {
+                            ForEach(CreatorPostType.allCases, id: \.self) { type in
+                                Button(type.title) {
+                                    draft.postType = type
                                 }
                             }
-
-                            creatorField("Source link", text: $draft.sourceURL, capitalization: .never, keyboard: .URL)
-                            creatorField("Linked study title", text: $draft.linkedStudyTitle)
-                            creatorField("Linked study URL", text: $draft.linkedStudyURL, capitalization: .never, keyboard: .URL)
-                            creatorTextEditor("Feed summary", text: $draft.excerpt, prompt: "Short summary students should see in the Trusted voices feed.")
-                            creatorTextEditor("Body", text: $draft.body, prompt: "Write the full post content for Pathivon review.")
-                            creatorTextEditor("Topic tags", text: $draft.tagsText, prompt: "Comma-separated tags like engineering, internships, planning.")
-                            creatorTextEditor("Media attachments", text: $draft.mediaAttachmentsText, prompt: "One per line: image|https://..., gif|https://..., or video|https://...|thumbnail-url")
                         }
                     }
 
+                    creatorFormSection(title: "Sources", eyebrow: "Show your work") {
+                        PDSInlineNote(
+                            text: "Pathivon is trust-first: link the source behind any figure or claim so review and students can check it.",
+                            tone: .info
+                        )
+
+                        creatorFormField("Source link", text: $draft.sourceURL, capitalization: .never, keyboard: .URL)
+                        creatorFormField("Linked study title", text: $draft.linkedStudyTitle)
+                        creatorFormField("Linked study URL", text: $draft.linkedStudyURL, capitalization: .never, keyboard: .URL)
+                    }
+
+                    creatorFormSection(title: "Content", eyebrow: "What students read") {
+                        creatorFormEditor("Feed summary", text: $draft.excerpt, prompt: "Short summary students should see in the Trusted voices feed.")
+                        creatorFormEditor("Body", text: $draft.body, prompt: "Write the full post content for Pathivon review.")
+                        creatorFormEditor("Topic tags", text: $draft.tagsText, prompt: "Comma-separated tags like engineering, internships, planning.")
+                        creatorFormEditor("Media attachments", text: $draft.mediaAttachmentsText, prompt: "One per line: image|https://..., gif|https://..., or video|https://...|thumbnail-url")
+                    }
+
                     if let syncStatusMessage = session.syncStatusMessage {
-                        Text(syncStatusMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        PDSInlineNote(text: syncStatusMessage, tone: .info)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-                .padding(.bottom, 32)
+                .padding(.horizontal, PDS.Space.screenH)
+                .padding(.top, PDS.Space.xl)
+                .padding(.bottom, PDS.Space.xxxl)
             }
             .screenBackground()
             .navigationBarBackButtonHidden()
@@ -803,32 +814,29 @@ private struct CreatorProfileSetupView: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    creatorSection(title: "Set up your profile", eyebrow: "Creator") {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("This profile is what students will see when they open your page. Complete the basics before using the creator dashboard.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: PDS.Space.xxl) {
+                    creatorFormSection(title: "Set up your profile", eyebrow: "Creator") {
+                        Text("This profile is what students will see when they open your page. Complete the basics before using the creator dashboard.")
+                            .font(PDS.TypeScale.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                            creatorField("Display name", text: $draft.displayName)
-                            creatorField("Role title", text: $draft.roleTitle)
-                            creatorField("Organization / publication", text: $draft.organization)
-                            creatorField("Website", text: $draft.websiteURL, capitalization: .never, keyboard: .URL, disableAutocorrection: true)
-                            creatorTextEditor("Bio", text: $draft.bio, prompt: "Explain who you are, what you study or publish, and why students should trust your perspective.")
-                        }
+                        creatorFormField("Display name", text: $draft.displayName)
+                        creatorFormField("Role title", text: $draft.roleTitle)
+                        creatorFormField("Organization / publication", text: $draft.organization)
+                        creatorFormField("Website", text: $draft.websiteURL, capitalization: .never, keyboard: .URL, disableAutocorrection: true)
+                        creatorFormEditor("Bio", text: $draft.bio, prompt: "Explain who you are, what you study or publish, and why students should trust your perspective.")
                     }
 
                     if let syncStatusMessage = session.syncStatusMessage {
-                        Text(syncStatusMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        PDSInlineNote(text: syncStatusMessage, tone: .info)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-                .padding(.bottom, 32)
+                .padding(.horizontal, PDS.Space.screenH)
+                .padding(.top, PDS.Space.xl)
+                .padding(.bottom, PDS.Space.xxxl)
             }
-            .background(AppPalette.authHeroNavy.ignoresSafeArea())
+            .screenBackground()
             .navigationBarBackButtonHidden()
             .enablesInteractivePopGesture()
             .directoryBackButton(color: AppPalette.ink) {
@@ -854,215 +862,6 @@ private struct CreatorProfileSetupView: View {
     }
 }
 
-private struct CreatorBottomNavigationBar: View {
-    @Binding var selectedTab: CreatorTab
-
-    private let tabs: [CreatorTab] = [.dashboard, .profile, .settings]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(AppPalette.line)
-                .frame(height: 1)
-
-            HStack(spacing: 0) {
-                ForEach(tabs, id: \.self) { tab in
-                    Button {
-                        selectedTab = tab
-                    } label: {
-                        VStack(spacing: 0) {
-                            Capsule()
-                                .fill(selectedTab == tab ? AppPalette.navy : .clear)
-                                .frame(width: 26, height: 3)
-                                .padding(.bottom, 9)
-
-                            Image(systemName: tab.iconName)
-                                .font(.system(size: 20, weight: selectedTab == tab ? .semibold : .medium))
-                                .foregroundStyle(selectedTab == tab ? AppPalette.navy : .secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 54)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 2)
-            .padding(.bottom, 16)
-            .background(AppPalette.surfaceRaised.ignoresSafeArea(edges: .bottom))
-        }
-    }
-}
-
-private struct CreatorSettingsItem: Identifiable {
-    let id = UUID()
-    let title: String
-    let subtitle: String
-    let value: String?
-    let systemImage: String
-    var isDestructive = false
-    var action: (() -> Void)? = nil
-}
-
-private struct CreatorSettingsStatusBanner: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(.white)
-
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.78))
-        }
-        .padding(.vertical, 14)
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
-        .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(Color.orange)
-                .frame(width: 3)
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(AppPalette.line.opacity(0.75))
-                .frame(height: 1)
-        }
-    }
-}
-
-private struct CreatorSettingsSearchBar: View {
-    @Binding var text: String
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.white.opacity(0.62))
-
-            TextField("Search", text: $text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .foregroundStyle(.white)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(AppPalette.navy.opacity(0.28))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(AppPalette.line.opacity(0.9), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-}
-
-private struct CreatorSettingsGroup: View {
-    let title: String
-    let items: [CreatorSettingsItem]
-
-    var body: some View {
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(title)
-                    .font(AppTypography.label)
-                    .foregroundStyle(.white.opacity(0.62))
-
-                VStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        CreatorSettingsRow(item: item)
-
-                        if index < items.count - 1 {
-                            Rectangle()
-                                .fill(AppPalette.line.opacity(0.75))
-                                .frame(height: 1)
-                                .padding(.leading, 48)
-                        }
-                    }
-                }
-                .background(AppPalette.navy.opacity(0.18))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(AppPalette.line.opacity(0.75), lineWidth: 1)
-                )
-            }
-        }
-    }
-}
-
-private struct CreatorSettingsRow: View {
-    let item: CreatorSettingsItem
-
-    var body: some View {
-        Button {
-            item.action?()
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: item.systemImage)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(item.isDestructive ? .red : .white)
-                    .frame(width: 24, height: 24)
-                    .padding(.top, 2)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title)
-                        .foregroundStyle(item.isDestructive ? Color.red : .white)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Text(item.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.7))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                HStack(spacing: 8) {
-                    if let value = item.value, !value.isEmpty {
-                        Text(value)
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.68))
-                            .lineLimit(1)
-                    }
-
-                    if item.action != nil {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.54))
-                    }
-                }
-                .padding(.top, 4)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 16)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(item.action == nil)
-    }
-}
-
-private struct CreatorProfileStreamPicker: View {
-    @Binding var selectedStream: CreatorProfileStream
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(CreatorProfileStream.allCases, id: \.self) { stream in
-                Button(stream.rawValue) {
-                    selectedStream = stream
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selectedStream == stream ? .white : .white.opacity(0.75))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(selectedStream == stream ? AppPalette.navy : AppPalette.navy.opacity(0.18))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-        }
-    }
-}
-
 private struct CreatorProfilePostRow: View {
     @ObservedObject var session: AppSession
     let item: DashboardContentMatch
@@ -1070,33 +869,34 @@ private struct CreatorProfilePostRow: View {
     @State private var showingReportSheet = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
             HStack(alignment: .firstTextBaseline) {
                 Text(item.post.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
                     .lineLimit(2)
 
                 Spacer()
 
                 Text(item.post.timestampLabel)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.58))
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(.tertiary)
             }
 
             Text(item.post.summary)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.82))
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 10) {
+            HStack(spacing: PDS.Space.sm + 2) {
                 Text(item.post.topicLabel)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.72))
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(AppPalette.navy)
 
                 if let reason = item.relevanceReason.isEmpty ? nil : item.relevanceReason {
                     Text(reason)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.56))
+                        .font(PDS.TypeScale.label)
+                        .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
 
@@ -1135,225 +935,12 @@ private struct CreatorProfilePostRow: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
+        .padding(.vertical, PDS.Space.lg)
         .navigationDestination(isPresented: $showingComments) {
             PostCommentsSheet(session: session, post: item.post)
         }
         .navigationDestination(isPresented: $showingReportSheet) {
             ReportContentSheet(session: session, post: item.post, comment: nil)
         }
-    }
-}
-
-private struct CreatorProfileEmptyState: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.72))
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-    }
-}
-
-private func creatorMetric(title: String, value: String) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-        Text(value)
-            .font(.system(size: 18, weight: .bold))
-            .foregroundStyle(.white)
-
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.white.opacity(0.62))
-    }
-}
-
-@MainActor
-private func creatorSection<Content: View>(title: String, eyebrow: String, @ViewBuilder content: () -> Content) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
-        SectionEyebrow(text: eyebrow)
-        Text(title)
-            .font(AppTypography.sectionTitle)
-            .foregroundStyle(AppPalette.ink)
-        content()
-    }
-}
-
-@MainActor
-private func creatorInfoRow(systemImage: String, title: String, subtitle: String, value: String?) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-        Image(systemName: systemImage)
-            .font(.system(size: 18, weight: .medium))
-            .foregroundStyle(AppPalette.navy)
-            .frame(width: 22, height: 22)
-
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppPalette.ink)
-
-                Spacer()
-
-                if let value, !value.isEmpty {
-                    Text(value)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 16)
-}
-
-@MainActor
-private struct CreatorActionRow: View {
-    let systemImage: String
-    let title: String
-    let subtitle: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: systemImage)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(AppPalette.navy)
-                .frame(width: 22, height: 22)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppPalette.ink)
-
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-        .contentShape(Rectangle())
-    }
-}
-
-@MainActor
-private struct CreatorDivider: View {
-    var body: some View {
-        Rectangle()
-            .fill(AppPalette.line)
-            .frame(height: 1)
-            .padding(.leading, 52)
-    }
-}
-
-@MainActor
-private func creatorField(
-    _ title: String,
-    text: Binding<String>,
-    capitalization: TextInputAutocapitalization = .sentences,
-    keyboard: UIKeyboardType = .default,
-    disableAutocorrection: Bool = false
-) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-        Text(title)
-            .font(AppTypography.label)
-            .foregroundStyle(.secondary)
-
-        TextField(title, text: text)
-            .textInputAutocapitalization(capitalization)
-            .keyboardType(keyboard)
-            .autocorrectionDisabled(disableAutocorrection)
-            .appFieldStyle()
-    }
-}
-
-@MainActor
-private func creatorMenuField<MenuContent: View>(
-    _ title: String,
-    currentValue: String,
-    @ViewBuilder content: () -> MenuContent
-) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-        Text(title)
-            .font(AppTypography.label)
-            .foregroundStyle(.secondary)
-
-        Menu {
-            content()
-        } label: {
-            HStack {
-                Text(currentValue)
-                    .foregroundStyle(AppPalette.ink)
-                Spacer()
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(AppPalette.surfaceRaised)
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(AppPalette.line, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .contentShape(Rectangle())
-        }
-    }
-}
-
-@MainActor
-private func creatorTextEditor(
-    _ title: String,
-    text: Binding<String>,
-    prompt: String
-) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-        Text(title)
-            .font(AppTypography.label)
-            .foregroundStyle(.secondary)
-
-        ZStack(alignment: .topLeading) {
-            if text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(prompt)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 16)
-            }
-
-            TextEditor(text: text)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 120)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .foregroundStyle(AppPalette.ink)
-                .background(Color.clear)
-        }
-        .background(AppPalette.surfaceRaised)
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(AppPalette.line, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

@@ -112,6 +112,9 @@ struct ProfileView: View {
             if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOpenDataSources") {
                 showingDataSources = true
             }
+            if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOpenCreatorApplication") {
+                activeSheet = .creatorApplication
+            }
             #endif
         }
     }
