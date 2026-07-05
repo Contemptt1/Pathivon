@@ -126,10 +126,6 @@ extension View {
         modifier(ScreenBackground())
     }
 
-    func appFieldStyle() -> some View {
-        modifier(AppFieldStyle())
-    }
-
     func enablesInteractivePopGesture() -> some View {
         background(InteractivePopGestureEnabler())
     }
@@ -177,20 +173,6 @@ extension View {
     }
 }
 
-private struct AppFieldStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(AppPalette.surfaceRaised)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AppPalette.line, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
 struct SectionEyebrow: View {
     let text: String
 
@@ -216,25 +198,6 @@ struct MetricPill: View {
                 .foregroundStyle(AppPalette.ink)
         }
         .padding(.trailing, 16)
-    }
-}
-
-struct ScoreBar: View {
-    let value: Int
-    let accent: Color
-
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Rectangle()
-                    .fill(AppPalette.line)
-
-                Rectangle()
-                    .fill(accent)
-                    .frame(width: max(10, geometry.size.width * CGFloat(min(max(value, 0), 100)) / 100.0))
-            }
-        }
-        .frame(height: 6)
     }
 }
 

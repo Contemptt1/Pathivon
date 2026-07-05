@@ -1,9 +1,8 @@
 import SwiftUI
 
 // Explore surface, extracted verbatim from App/MainTabView.swift
-// (2026-07-02, blueprint §3.7). NOTE: ExploreFeedRow is currently
-// unreferenced (the feed renders FeedContentCard); kept pending a
-// founder call on removal, same as HomeDashboardPanels.
+// (2026-07-02, blueprint §3.7). The unreferenced ExploreFeedRow was
+// removed in the founder-approved dead-code cleanup (2026-07-05).
 
 enum ExploreMode: String, CaseIterable {
     case news = "News"
@@ -233,140 +232,6 @@ private struct ExploreTopicChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-}
-
-private struct ExploreFeedRow: View {
-    @ObservedObject var session: AppSession
-    let item: DashboardContentMatch
-    @State private var showingPostDetail = false
-    @State private var showingComments = false
-    @State private var showingReportSheet = false
-    @State private var showingCreatorProfile = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 8) {
-                Text(item.post.kind.title.uppercased())
-                    .font(AppTypography.label)
-                    .tracking(1.0)
-                    .foregroundStyle(AppPalette.navy)
-
-                Spacer()
-
-                Text(item.post.timestampLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Button {
-                showingPostDetail = true
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(item.post.title)
-                        .font(AppTypography.bodyStrong)
-                        .foregroundStyle(AppPalette.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(item.post.summary)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(item.relevanceReason)
-                        .font(.caption)
-                        .foregroundStyle(AppPalette.navySoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .buttonStyle(.plain)
-
-            HStack(alignment: .center, spacing: 10) {
-                Button {
-                    if item.creator != nil {
-                        showingCreatorProfile = true
-                    }
-                } label: {
-                    Text(item.creator.map { "\($0.displayName) • \($0.roleTitle)" } ?? item.post.sourceLabel)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                if let creator = item.creator {
-                    ExploreFollowButton(
-                        isFollowing: session.isFollowingCreator(creator.id),
-                        count: session.followerCount(for: creator.id)
-                    ) {
-                        Task { await session.toggleCreatorFollow(creatorID: creator.id) }
-                    }
-                }
-
-                if item.post.kind != .marketUpdate {
-                    ReactionPillButton(
-                        systemImage: "arrow.2.squarepath",
-                        count: session.repostCount(for: item.post.id),
-                        isSelected: session.hasReposted(item.post.id)
-                    ) {
-                        Task { await session.toggleRepost(for: item.post) }
-                    }
-
-                    ReactionPillButton(
-                        systemImage: "hand.thumbsup",
-                        count: session.likeCount(for: item.post.id),
-                        isSelected: session.currentReaction(for: item.post.id) == .like
-                    ) {
-                        Task { await session.toggleReaction(.like, for: item.post) }
-                    }
-
-                    ReactionPillButton(
-                        systemImage: "hand.thumbsdown",
-                        count: session.dislikeCount(for: item.post.id),
-                        isSelected: session.currentReaction(for: item.post.id) == .dislike
-                    ) {
-                        Task { await session.toggleReaction(.dislike, for: item.post) }
-                    }
-
-                    CommentsPillButton(count: session.commentCount(for: item.post.id)) {
-                        showingComments = true
-                    }
-
-                    ReportIconButton {
-                        showingReportSheet = true
-                    }
-
-                    BlockIconButton {
-                        if let creatorID = item.creator?.id {
-                            Task { await session.blockCreator(creatorID: creatorID) }
-                        } else {
-                            Task { await session.blockContent(item.post) }
-                        }
-                    }
-                }
-
-                ExploreSaveButton(isSaved: session.isSavedContent(item.post)) {
-                    Task { await session.toggleSavedContent(item.post) }
-                }
-            }
-        }
-        .padding(.vertical, 14)
-        .navigationDestination(isPresented: $showingPostDetail) {
-            FeedPostDetailView(session: session, item: item)
-        }
-        .navigationDestination(isPresented: $showingComments) {
-            PostCommentsSheet(session: session, post: item.post)
-        }
-        .navigationDestination(isPresented: $showingReportSheet) {
-            ReportContentSheet(session: session, post: item.post, comment: nil)
-        }
-        .navigationDestination(isPresented: $showingCreatorProfile) {
-            if let creator = item.creator {
-                PublicCreatorProfileView(session: session, creator: creator)
-            }
-        }
     }
 }
 

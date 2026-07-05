@@ -137,12 +137,3 @@ struct ReportIconButton: View {
         }
     }
 }
-
-struct DashboardDivider: View {
-    var body: some View {
-        Rectangle()
-            .fill(AppPalette.line)
-            .frame(height: 1)
-            .padding(.leading, 36)
-    }
-}
