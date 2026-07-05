@@ -14,6 +14,14 @@ struct HomeView: View {
     let onTopAvatarVisibilityChange: (Bool) -> Void
     @State private var lastScrollDirection: RootChromeScrollDirection?
     @State private var pullDistance: CGFloat = 0
+    #if DEBUG
+    // Screenshot hooks (same convention as -PathivonDebugInitialTab): open
+    // the first feed post's detail or its creator's public profile directly.
+    // Presentation reuses the same destinations FeedContentCard navigates
+    // to. Never ships: DEBUG-only.
+    @State private var debugShowingFirstPost = false
+    @State private var debugShowingFirstCreator = false
+    #endif
 
     var body: some View {
         let feedItems = displayedFeedItems
@@ -82,7 +90,27 @@ struct HomeView: View {
         }
         .task {
             await session.ensureDashboardFeedLoaded()
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOpenFirstPost") {
+                debugShowingFirstPost = true
+            }
+            if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOpenFirstCreator") {
+                debugShowingFirstCreator = true
+            }
+            #endif
         }
+        #if DEBUG
+        .navigationDestination(isPresented: $debugShowingFirstPost) {
+            if let item = session.personalizedHomeFeed().first {
+                FeedPostDetailView(session: session, item: item)
+            }
+        }
+        .navigationDestination(isPresented: $debugShowingFirstCreator) {
+            if let creator = session.personalizedHomeFeed().compactMap(\.creator).first ?? session.dashboardCreators.first {
+                PublicCreatorProfileView(session: session, creator: creator)
+            }
+        }
+        #endif
         .onPreferenceChange(HomePullDistancePreferenceKey.self) { value in
             pullDistance = value
         }

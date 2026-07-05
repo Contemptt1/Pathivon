@@ -1,7 +1,11 @@
 import SwiftUI
 
 // Public creator/student profiles and follow lists, extracted verbatim from
-// HomeView.swift (2026-07-02 structure pass). Reached from Home, Explore,
+// HomeView.swift (2026-07-02 structure pass) and restyled onto PDS in the
+// 2026-07-05 consistency sweep: adaptive canvas (the creator profile was the
+// last fixed-navy surface), PDSProfileHeader identity blocks, PDSSegmentedControl
+// streams, PDSPersonRow follow lists, PDSEmptyState. Follow/unfollow, block,
+// report, and all fetches are behavior-identical. Reached from Home, Explore,
 // Profile, and the sidebar drawer.
 
 struct PublicCreatorProfileView: View {
@@ -22,89 +26,83 @@ struct PublicCreatorProfileView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
-                creatorHeader
-                    .padding(.horizontal, -20)
+        let postItems = creatorPosts
+        let repostItems = creatorReposts
 
-                publicCreatorSection(title: "Profile stream", eyebrow: "Content") {
-                    CreatorPublicStreamPicker(selectedStream: $selectedStream)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
+                creatorHeader
+
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Profile stream", eyebrow: "Content")
+
+                    PDSSegmentedControl(
+                        options: CreatorPublicStream.allCases,
+                        selection: $selectedStream,
+                        title: { $0.rawValue }
+                    )
 
                     switch selectedStream {
                     case .posts:
-                        if creatorPosts.isEmpty {
-                            PublicCreatorEmptyState(
+                        if postItems.isEmpty {
+                            PDSEmptyState(
                                 title: "No posts yet",
-                                detail: "Trusted-voice posts from this creator will appear here."
+                                message: "Trusted-voice posts from this creator will appear here.",
+                                systemImage: "square.and.pencil"
                             )
                         } else {
-                            VStack(spacing: 0) {
-                                ForEach(Array(creatorPosts.enumerated()), id: \.element.id) { index, item in
-                                    PublicCreatorPostRow(session: session, item: item)
-
-                                    if index < creatorPosts.count - 1 {
-                                        PublicCreatorDivider()
-                                    }
-                                }
-                            }
+                            streamRows(postItems)
                         }
                     case .replies:
-                        PublicCreatorEmptyState(
+                        PDSEmptyState(
                             title: "No replies yet",
-                            detail: "Reply activity is not live yet. This tab will show creator responses once that layer exists."
+                            message: "Reply activity is not live yet. This tab will show creator responses once that layer exists.",
+                            systemImage: "bubble.left"
                         )
                     case .reposts:
-                        if creatorReposts.isEmpty {
-                            PublicCreatorEmptyState(
+                        if repostItems.isEmpty {
+                            PDSEmptyState(
                                 title: "No reposts yet",
-                                detail: "Reposted trusted-voice posts from this creator will appear here."
+                                message: "Reposted trusted-voice posts from this creator will appear here.",
+                                systemImage: "arrow.2.squarepath"
                             )
                         } else {
-                            VStack(spacing: 0) {
-                                ForEach(Array(creatorReposts.enumerated()), id: \.element.id) { index, item in
-                                    PublicCreatorPostRow(session: session, item: item)
-
-                                    if index < creatorReposts.count - 1 {
-                                        PublicCreatorDivider()
-                                    }
-                                }
-                            }
+                            streamRows(repostItems)
                         }
                     }
                 }
 
-                publicCreatorSection(title: "Profile details", eyebrow: "Identity") {
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    PDSSectionHeader(title: "Profile details", eyebrow: "Identity")
+
                     VStack(spacing: 0) {
-                        publicCreatorInfoRow(
-                            systemImage: "building.2",
+                        PDSDataRow(
                             title: "Organization",
                             subtitle: creator.organization,
-                            value: nil
+                            systemImage: "building.2"
                         )
 
-                        PublicCreatorDivider()
+                        PDSDivider(inset: 40)
 
-                        publicCreatorInfoRow(
-                            systemImage: "person.text.rectangle",
+                        PDSDataRow(
                             title: "Role",
                             subtitle: creator.roleTitle,
-                            value: nil
+                            systemImage: "person.text.rectangle"
                         )
 
-                        PublicCreatorDivider()
+                        PDSDivider(inset: 40)
 
-                        publicCreatorInfoRow(
-                            systemImage: "tag",
+                        PDSDataRow(
                             title: "Topics",
                             subtitle: creator.topicTags.joined(separator: ", "),
-                            value: nil
+                            systemImage: "tag"
                         )
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 0)
-            .padding(.bottom, 36)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.xxxl)
         }
         .navigationBarBackButtonHidden()
         .enablesInteractivePopGesture()
@@ -112,27 +110,63 @@ struct PublicCreatorProfileView: View {
         .navigationDestination(item: $activeFollowList) { presentation in
             FollowListView(session: session, presentation: presentation)
         }
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .screenBackground()
+    }
+
+    @ViewBuilder
+    private func streamRows(_ items: [DashboardContentMatch]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                PublicCreatorPostRow(session: session, item: item)
+
+                if index < items.count - 1 {
+                    PDSDivider()
+                }
+            }
+        }
     }
 
     private var creatorHeader: some View {
-        ZStack(alignment: .bottomLeading) {
-            AppPalette.authHeroNavy
+        PDSProfileHeader(
+            avatarImageData: nil,
+            initials: PDSAvatar.initials(from: creator.displayName, fallback: "TV"),
+            displayName: creator.displayName,
+            handle: creator.handle,
+            stats: [
+                PDSProfileStat(value: "\(creatorPosts.count)", label: "Posts"),
+                PDSProfileStat(
+                    value: "\(session.followerCount(for: creator.id))",
+                    label: "Followers",
+                    action: {
+                        guard let creatorProfileID = UUID(uuidString: creator.id) else { return }
+                        activeFollowList = .creatorFollowers(creatorProfileID: creatorProfileID, title: "\(creator.displayName) followers")
+                    }
+                ),
+                PDSProfileStat(
+                    value: "\(creatorFollowingCount)",
+                    label: "Following",
+                    action: {
+                        guard let authUserID = creator.authUserID,
+                              let creatorAuthUserID = UUID(uuidString: authUserID) else { return }
+                        activeFollowList = .studentFollowing(authUserID: creatorAuthUserID, title: "\(creator.displayName) follows")
+                    }
+                )
+            ]
+        ) {
+            VStack(alignment: .leading, spacing: PDS.Space.md) {
+                // Verified seal appears only for isVerified creators — the
+                // same semantics the admin review pipeline grants.
+                if creator.isVerified {
+                    PDSStatusBadge(label: "Verified voice", tone: .positive)
+                }
 
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) {
-                    Circle()
-                        .fill(AppPalette.navy.opacity(0.22))
-                        .frame(width: 78, height: 78)
-                        .overlay(
-                            Text(creatorInitials)
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.white)
-                        )
+                Text(creator.summary)
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                    Spacer()
-
+                HStack(spacing: PDS.Space.sm + 2) {
                     FollowPillButton(
                         isFollowing: session.isFollowingCreator(creator.id),
                         count: session.followerCount(for: creator.id)
@@ -144,146 +178,13 @@ struct PublicCreatorProfileView: View {
                         Task { await session.blockCreator(creatorID: creator.id) }
                     }
                 }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(creator.displayName)
-                            .font(.system(size: 30, weight: .bold))
-                            .foregroundStyle(.white)
-
-                        if creator.isVerified {
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.84))
-                        }
-                    }
-
-                    Text("@\(creator.handle)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.76))
-
-                    Text(creator.summary)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.84))
-                        .lineLimit(4)
-                }
-
-                HStack(spacing: 24) {
-                    publicCreatorMetric(title: "Posts", value: "\(creatorPosts.count)")
-                    publicCreatorMetric(title: "Followers", value: "\(session.followerCount(for: creator.id))") {
-                        guard let creatorProfileID = UUID(uuidString: creator.id) else { return }
-                        activeFollowList = .creatorFollowers(creatorProfileID: creatorProfileID, title: "\(creator.displayName) followers")
-                    }
-                    publicCreatorMetric(title: "Following", value: "\(creatorFollowingCount)") {
-                        guard let authUserID = creator.authUserID,
-                              let creatorAuthUserID = UUID(uuidString: authUserID) else { return }
-                        activeFollowList = .studentFollowing(authUserID: creatorAuthUserID, title: "\(creator.displayName) follows")
-                    }
-                }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 34)
-            .padding(.bottom, 24)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 286)
-    }
-
-    private var creatorInitials: String {
-        let parts = creator.displayName
-            .split(whereSeparator: \.isWhitespace)
-            .prefix(2)
-            .map { $0.prefix(1).uppercased() }
-
-        return parts.isEmpty ? "TV" : parts.joined()
     }
 
     private var creatorFollowingCount: Int {
         guard let authUserID = creator.authUserID else { return 0 }
         return session.followingCount(for: authUserID)
-    }
-}
-
-@ViewBuilder
-private func publicCreatorSection<Content: View>(title: String, eyebrow: String, @ViewBuilder content: () -> Content) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
-        SectionEyebrow(text: eyebrow)
-        Text(title)
-            .font(AppTypography.sectionTitle)
-            .foregroundStyle(.white)
-        content()
-    }
-    .padding(16)
-    .background(AppPalette.authHeroNavy.opacity(0.72))
-    .overlay(
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .stroke(AppPalette.line.opacity(0.6), lineWidth: 1)
-    )
-    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-}
-
-@ViewBuilder
-private func publicCreatorInfoRow(systemImage: String, title: String, subtitle: String, value: String?) -> some View {
-    HStack(alignment: .top, spacing: 12) {
-        Image(systemName: systemImage)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.72))
-            .frame(width: 22)
-
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(.white)
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.78))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-
-        Spacer()
-
-        if let value, !value.isEmpty {
-            Text(value)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.62))
-        }
-    }
-    .padding(.vertical, 14)
-}
-
-private struct PublicCreatorDivider: View {
-    var body: some View {
-        Rectangle()
-            .fill(AppPalette.line.opacity(0.7))
-            .frame(height: 1)
-    }
-}
-
-@MainActor
-@ViewBuilder
-private func publicCreatorMetric(title: String, value: String, action: (() -> Void)? = nil) -> some View {
-    if let action {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(value)
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.62))
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    } else {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value)
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(.white)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.62))
-        }
     }
 }
 
@@ -334,18 +235,25 @@ struct PublicStudentProfileView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 studentHeader
 
-                studentSection(title: "Profile activity", eyebrow: "Public stream") {
-                    StudentPublicStreamPicker(selectedStream: $selectedStream)
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Profile activity", eyebrow: "Public stream")
+
+                    PDSSegmentedControl(
+                        options: StudentPublicStream.allCases,
+                        selection: $selectedStream,
+                        title: { $0.rawValue }
+                    )
 
                     switch selectedStream {
                     case .comments:
                         if comments.isEmpty {
-                            StudentPublicEmptyState(
+                            PDSEmptyState(
                                 title: "No comments yet",
-                                detail: "Student comments on trusted-voice posts will appear here."
+                                message: "Student comments on trusted-voice posts will appear here.",
+                                systemImage: "bubble.left"
                             )
                         } else {
                             VStack(spacing: 0) {
@@ -353,16 +261,17 @@ struct PublicStudentProfileView: View {
                                     StudentCommentActivityRowView(comment: comment)
 
                                     if index < comments.count - 1 {
-                                        DashboardDivider()
+                                        PDSDivider()
                                     }
                                 }
                             }
                         }
                     case .reposts:
                         if reposts.isEmpty {
-                            StudentPublicEmptyState(
+                            PDSEmptyState(
                                 title: "No reposts yet",
-                                detail: "Trusted-voice posts this student reposts will appear here."
+                                message: "Trusted-voice posts this student reposts will appear here.",
+                                systemImage: "arrow.2.squarepath"
                             )
                         } else {
                             VStack(spacing: 0) {
@@ -375,7 +284,7 @@ struct PublicStudentProfileView: View {
                                     }
 
                                     if index < reposts.count - 1 {
-                                        DashboardDivider()
+                                        PDSDivider()
                                     }
                                 }
                             }
@@ -383,43 +292,45 @@ struct PublicStudentProfileView: View {
                     }
                 }
 
-                studentSection(title: "Student snapshot", eyebrow: "Identity") {
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    PDSSectionHeader(title: "Student snapshot", eyebrow: "Identity")
+
                     VStack(spacing: 0) {
-                        studentInfoRow(
-                            systemImage: "building.columns",
+                        PDSDataRow(
                             title: "School",
-                            subtitle: (profile?.school ?? "").nonEmptyValue ?? "No school listed"
+                            subtitle: (profile?.school ?? "").nonEmptyValue ?? "No school listed",
+                            systemImage: "building.columns"
                         )
 
-                        DashboardDivider()
+                        PDSDivider(inset: 40)
 
-                        studentInfoRow(
-                            systemImage: "graduationcap",
+                        PDSDataRow(
                             title: "Standing",
-                            subtitle: (profile?.standing ?? "").nonEmptyValue ?? "No standing listed"
+                            subtitle: (profile?.standing ?? "").nonEmptyValue ?? "No standing listed",
+                            systemImage: "graduationcap"
                         )
 
-                        DashboardDivider()
+                        PDSDivider(inset: 40)
 
-                        studentInfoRow(
-                            systemImage: "book.closed",
+                        PDSDataRow(
                             title: "Current major",
-                            subtitle: (profile?.currentMajor ?? "").nonEmptyValue ?? "No current major listed"
+                            subtitle: (profile?.currentMajor ?? "").nonEmptyValue ?? "No current major listed",
+                            systemImage: "book.closed"
                         )
 
-                        DashboardDivider()
+                        PDSDivider(inset: 40)
 
-                        studentInfoRow(
-                            systemImage: "target",
+                        PDSDataRow(
                             title: "Primary goal",
-                            subtitle: (profile?.primaryGoal ?? "").nonEmptyValue ?? "No primary goal listed"
+                            subtitle: (profile?.primaryGoal ?? "").nonEmptyValue ?? "No primary goal listed",
+                            systemImage: "target"
                         )
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 36)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.xxxl)
         }
         .navigationBarBackButtonHidden()
         .enablesInteractivePopGesture()
@@ -437,57 +348,39 @@ struct PublicStudentProfileView: View {
     }
 
     private var studentHeader: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("STUDENT PROFILE")
-                            .font(AppTypography.label)
-                            .tracking(1.2)
-                            .foregroundStyle(AppPalette.navySoft)
+        let displayName = (profile?.displayName ?? "").nonEmptyValue ?? "Student"
 
-                        HStack(alignment: .center, spacing: 14) {
-                            Circle()
-                                .fill(AppPalette.navy.opacity(0.12))
-                                .frame(width: 84, height: 84)
-                                .overlay(
-                                    Text(studentInitials)
-                                        .font(.system(size: 28, weight: .bold))
-                                        .foregroundStyle(AppPalette.navy)
-                                )
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text((profile?.displayName ?? "").nonEmptyValue ?? "Student")
-                                    .font(.system(size: 30, weight: .bold))
-                                    .foregroundStyle(AppPalette.ink)
-
-                                if let handle = profile?.handle?.nonEmptyValue {
-                                    Text("@\(handle)")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(AppPalette.navySoft)
-                                }
-                            }
-                        }
+        return PDSProfileHeader(
+            avatarImageData: nil,
+            initials: PDSAvatar.initials(from: displayName, fallback: "S"),
+            displayName: displayName,
+            handle: profile?.handle?.nonEmptyValue,
+            stats: [
+                PDSProfileStat(
+                    value: "\(profile?.followerCount ?? session.studentFollowerCount(for: authUserID.uuidString))",
+                    label: "Followers",
+                    action: {
+                        activeFollowList = .studentFollowers(authUserID: authUserID, title: "\(displayName) followers")
                     }
-
-                    Spacer()
-
-                    if !isOwnProfile {
-                        FollowPillButton(
-                            isFollowing: session.isFollowingStudent(authUserID.uuidString),
-                            count: session.studentFollowerCount(for: authUserID.uuidString)
-                        ) {
-                            Task { await session.toggleStudentFollow(authUserID: authUserID.uuidString) }
-                        }
+                ),
+                PDSProfileStat(
+                    value: "\(profile?.followingCount ?? session.followingCount(for: authUserID.uuidString))",
+                    label: "Following",
+                    action: {
+                        activeFollowList = .studentFollowing(authUserID: authUserID, title: "\(displayName) follows")
                     }
-                }
-
+                ),
+                PDSProfileStat(value: "\(profile?.commentCount ?? comments.count)", label: "Comments"),
+                PDSProfileStat(value: "\(profile?.repostCount ?? reposts.count)", label: "Reposts")
+            ]
+        ) {
+            VStack(alignment: .leading, spacing: PDS.Space.md) {
                 Text(studentSummary)
-                    .font(.subheadline)
+                    .font(PDS.TypeScale.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 8) {
+                HStack(spacing: PDS.Space.sm) {
                     if let school = (profile?.school ?? "").nonEmptyValue {
                         studentHeaderChip(text: school)
                     }
@@ -500,51 +393,17 @@ struct PublicStudentProfileView: View {
                         studentHeaderChip(text: standing)
                     }
                 }
-            }
-            .padding(18)
-            .background(
-                LinearGradient(
-                    colors: [
-                        AppPalette.mist.opacity(0.92),
-                        AppPalette.paper.opacity(0.96)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
 
-            Rectangle()
-                .fill(AppPalette.line)
-                .frame(height: 1)
-
-            HStack(spacing: 24) {
-                studentMetric(title: "Followers", value: "\(profile?.followerCount ?? session.studentFollowerCount(for: authUserID.uuidString))") {
-                    activeFollowList = .studentFollowers(authUserID: authUserID, title: "\((profile?.displayName ?? "").nonEmptyValue ?? "Student") followers")
+                if !isOwnProfile {
+                    FollowPillButton(
+                        isFollowing: session.isFollowingStudent(authUserID.uuidString),
+                        count: session.studentFollowerCount(for: authUserID.uuidString)
+                    ) {
+                        Task { await session.toggleStudentFollow(authUserID: authUserID.uuidString) }
+                    }
                 }
-                studentMetric(title: "Following", value: "\(profile?.followingCount ?? session.followingCount(for: authUserID.uuidString))") {
-                    activeFollowList = .studentFollowing(authUserID: authUserID, title: "\((profile?.displayName ?? "").nonEmptyValue ?? "Student") follows")
-                }
-                studentMetric(title: "Comments", value: "\(profile?.commentCount ?? comments.count)")
-                studentMetric(title: "Reposts", value: "\(profile?.repostCount ?? reposts.count)")
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 16)
         }
-        .background(AppPalette.surfaceRaised)
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(AppPalette.line, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private var studentInitials: String {
-        let parts = (profile?.displayName ?? "Student")
-            .split(whereSeparator: \.isWhitespace)
-            .prefix(2)
-            .map { $0.prefix(1).uppercased() }
-
-        return parts.isEmpty ? "S" : parts.joined()
     }
 
     private var studentSummary: String {
@@ -591,14 +450,14 @@ struct PublicStudentProfileView: View {
 @ViewBuilder
 private func studentHeaderChip(text: String) -> some View {
     Text(text)
-        .font(.caption.weight(.semibold))
+        .font(PDS.TypeScale.label)
         .foregroundStyle(AppPalette.navy)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PDS.Space.sm + 2)
         .padding(.vertical, 7)
-        .background(AppPalette.surfaceRaised.opacity(0.95))
+        .background(AppPalette.surfaceRaised)
         .overlay(
             Capsule()
-                .stroke(AppPalette.line, lineWidth: 1)
+                .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
         )
         .clipShape(Capsule())
 }
@@ -615,22 +474,32 @@ struct FollowListView: View {
     var body: some View {
         List {
             if entries.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Nothing to show yet")
-                        .font(AppTypography.bodyStrong)
-                        .foregroundStyle(AppPalette.ink)
-
-                    Text("This list will populate once follows exist for this profile.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                PDSEmptyState(
+                    title: "Nothing to show yet",
+                    message: "This list will populate once follows exist for this profile.",
+                    systemImage: "person.2"
+                )
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } else {
                 ForEach(entries) { entry in
-                    FollowListEntryRowView(entry: entry) {
+                    Button {
                         open(entry: entry)
+                    } label: {
+                        PDSPersonRow(
+                            displayName: entry.displayName,
+                            handle: entry.handle?.nonEmptyValue,
+                            subtitle: entry.subtitle,
+                            isVerified: entry.isVerified
+                        ) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                    .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets(top: 0, leading: PDS.Space.screenH, bottom: 0, trailing: PDS.Space.screenH))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 }
@@ -677,93 +546,30 @@ struct FollowListView: View {
     }
 }
 
-private struct FollowListEntryRowView: View {
-    let entry: FollowListEntry
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(AppPalette.navy.opacity(0.12))
-                    .frame(width: 44, height: 44)
-                    .overlay(
-                        Text(initials)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(AppPalette.navy)
-                    )
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(entry.displayName)
-                            .font(AppTypography.bodyStrong)
-                            .foregroundStyle(AppPalette.ink)
-
-                        if entry.isVerified {
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppPalette.navy)
-                        }
-                    }
-
-                    if let handle = entry.handle?.nonEmptyValue {
-                        Text("@\(handle)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Text(entry.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var initials: String {
-        let parts = entry.displayName
-            .split(whereSeparator: \.isWhitespace)
-            .prefix(2)
-            .map { $0.prefix(1).uppercased() }
-
-        return parts.isEmpty ? "P" : parts.joined()
-    }
-}
-
 private struct StudentCommentActivityRowView: View {
     let comment: StudentCommentActivity
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: PDS.Space.sm) {
                 Text(comment.postTitle)
-                    .font(AppTypography.bodyStrong)
+                    .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(AppPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Spacer()
 
                 Text(relativeDateLabel(from: comment.createdAt))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(.tertiary)
             }
 
             Text(comment.commentBody)
-                .font(.subheadline)
+                .font(PDS.TypeScale.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, PDS.Space.md + 2)
     }
 }
 
@@ -773,151 +579,40 @@ private struct StudentRepostActivityRowView: View {
     let onOpenCreator: (DashboardCreatorProfile) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: PDS.Space.sm) {
                 Text(repost.postTitle)
-                    .font(AppTypography.bodyStrong)
+                    .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(AppPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Spacer()
 
                 Text(relativeDateLabel(from: repost.createdAt))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(.tertiary)
             }
 
             Text(repost.postSummary)
-                .font(.subheadline)
+                .font(PDS.TypeScale.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 10) {
+            HStack(spacing: PDS.Space.sm + 2) {
                 Text(repost.creatorHandle?.nonEmptyValue.map { "@\($0)" } ?? repost.creatorName)
-                    .font(.caption.weight(.semibold))
+                    .font(PDS.TypeScale.label)
                     .foregroundStyle(AppPalette.navy)
 
                 if let creator {
                     Button("View creator") {
                         onOpenCreator(creator)
                     }
-                    .font(.caption.weight(.semibold))
+                    .font(PDS.TypeScale.label)
                     .foregroundStyle(AppPalette.navy)
                 }
             }
         }
-        .padding(.vertical, 14)
-    }
-}
-
-private struct StudentPublicStreamPicker: View {
-    @Binding var selectedStream: StudentPublicStream
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(StudentPublicStream.allCases, id: \.self) { stream in
-                Button {
-                    selectedStream = stream
-                } label: {
-                    Text(stream.rawValue)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selectedStream == stream ? .white : AppPalette.ink)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(selectedStream == stream ? AppPalette.navy : AppPalette.surfaceRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-@ViewBuilder
-private func studentSection<Content: View>(title: String, eyebrow: String, @ViewBuilder content: () -> Content) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
-        SectionEyebrow(text: eyebrow)
-        Text(title)
-            .font(AppTypography.sectionTitle)
-            .foregroundStyle(AppPalette.ink)
-        content()
-    }
-    .padding(16)
-    .background(AppPalette.surfaceRaised)
-    .overlay(
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .stroke(AppPalette.line, lineWidth: 1)
-    )
-    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-}
-
-@ViewBuilder
-private func studentInfoRow(systemImage: String, title: String, subtitle: String) -> some View {
-    HStack(alignment: .top, spacing: 12) {
-        Image(systemName: systemImage)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(AppPalette.navy)
-            .frame(width: 22)
-
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(AppPalette.ink)
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-
-        Spacer()
-    }
-    .padding(.vertical, 14)
-}
-
-@MainActor
-@ViewBuilder
-private func studentMetric(title: String, value: String, action: (() -> Void)? = nil) -> some View {
-    if let action {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(value)
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(AppPalette.ink)
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    } else {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value)
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(AppPalette.ink)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct StudentPublicEmptyState: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(AppPalette.ink)
-
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 14)
+        .padding(.vertical, PDS.Space.md + 2)
     }
 }
 
@@ -943,52 +638,10 @@ private extension String {
     }
 }
 
-private struct PublicCreatorEmptyState: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(.white)
-
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.72))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 14)
-    }
-}
-
 private enum CreatorPublicStream: String, CaseIterable {
     case posts = "Posts"
     case replies = "Replies"
     case reposts = "Reposts"
-}
-
-private struct CreatorPublicStreamPicker: View {
-    @Binding var selectedStream: CreatorPublicStream
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(CreatorPublicStream.allCases, id: \.self) { stream in
-                Button {
-                    selectedStream = stream
-                } label: {
-                    Text(stream.rawValue)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selectedStream == stream ? .white : AppPalette.ink)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(selectedStream == stream ? AppPalette.navy : AppPalette.surfaceRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
 }
 
 private struct PublicCreatorPostRow: View {
@@ -998,31 +651,31 @@ private struct PublicCreatorPostRow: View {
     @State private var showingReportSheet = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: PDS.Space.sm) {
                 Text(item.post.title)
-                    .font(AppTypography.bodyStrong)
-                    .foregroundStyle(.white)
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Spacer()
 
                 Text(item.post.timestampLabel)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.58))
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(.tertiary)
             }
 
             Text(item.post.summary)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.78))
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text(item.relevanceReason)
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.62))
+                .font(PDS.TypeScale.label)
+                .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 10) {
+            HStack(spacing: PDS.Space.sm + 2) {
                 ReactionPillButton(
                     systemImage: "arrow.2.squarepath",
                     count: session.repostCount(for: item.post.id),
@@ -1062,7 +715,7 @@ private struct PublicCreatorPostRow: View {
                 }
             }
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, PDS.Space.md + 2)
         .navigationDestination(isPresented: $showingComments) {
             PostCommentsSheet(session: session, post: item.post)
         }

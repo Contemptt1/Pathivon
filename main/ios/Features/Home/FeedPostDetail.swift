@@ -1,7 +1,8 @@
 import SwiftUI
 
 // Post detail, comments, and report flows, extracted verbatim from
-// HomeView.swift (2026-07-02 structure pass).
+// HomeView.swift (2026-07-02 structure pass); brought onto PDS type/spacing
+// tokens in the 2026-07-05 consistency sweep (no flow changes).
 
 struct FeedPostDetailView: View {
     @Environment(\.dismiss) private var dismiss
@@ -10,24 +11,24 @@ struct FeedPostDetailView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: PDS.Space.xl) {
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
                     Text(item.post.contentFormat.title.uppercased())
-                        .font(AppTypography.label)
-                        .tracking(1.0)
+                        .font(PDS.TypeScale.label)
+                        .tracking(PDS.TypeScale.eyebrowTracking)
                         .foregroundStyle(AppPalette.navy)
 
                     Text(item.post.headline)
-                        .font(AppTypography.screenTitle)
+                        .font(PDS.TypeScale.screenTitle)
                         .foregroundStyle(AppPalette.ink)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text("\(item.post.sourceLabel) • \(item.post.timestampLabel)")
-                        .font(.caption)
+                        .font(PDS.TypeScale.label)
                         .foregroundStyle(.secondary)
 
                     Text(item.post.summary)
-                        .font(.body)
+                        .font(PDS.TypeScale.body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -36,21 +37,23 @@ struct FeedPostDetailView: View {
                     FeedMediaAttachmentStrip(attachments: item.post.mediaAttachments)
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Why this is here")
-                        .font(AppTypography.label)
+                VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                    Text("WHY THIS IS HERE")
+                        .font(PDS.TypeScale.label)
+                        .tracking(PDS.TypeScale.eyebrowTracking)
                         .foregroundStyle(.secondary)
 
                     Text(item.relevanceReason)
-                        .font(.subheadline)
+                        .font(PDS.TypeScale.callout)
                         .foregroundStyle(AppPalette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if !item.post.tags.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Hashtags")
-                            .font(AppTypography.label)
+                    VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                        Text("HASHTAGS")
+                            .font(PDS.TypeScale.label)
+                            .tracking(PDS.TypeScale.eyebrowTracking)
                             .foregroundStyle(.secondary)
 
                         HashtagRowView(tags: item.post.hashtags)
@@ -58,13 +61,14 @@ struct FeedPostDetailView: View {
                 }
 
                 if item.post.body != item.post.summary {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Full text")
-                            .font(AppTypography.label)
+                    VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                        Text("FULL TEXT")
+                            .font(PDS.TypeScale.label)
+                            .tracking(PDS.TypeScale.eyebrowTracking)
                             .foregroundStyle(.secondary)
 
                         Text(item.post.body)
-                            .font(.body)
+                            .font(PDS.TypeScale.body)
                             .foregroundStyle(AppPalette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -73,15 +77,19 @@ struct FeedPostDetailView: View {
                 if let sourceURL = item.post.sourceURL,
                    let url = URL(string: sourceURL) {
                     Link(destination: url) {
-                        Text("Open source")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppPalette.navy)
+                        HStack(spacing: PDS.Space.xs) {
+                            Text("Open source")
+                                .font(PDS.TypeScale.bodyStrong)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(AppPalette.navy)
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 32)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.xxxl)
         }
         .navigationBarBackButtonHidden()
         .enablesInteractivePopGesture()
@@ -113,48 +121,30 @@ struct PostCommentsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: PDS.Space.xl) {
+                    VStack(alignment: .leading, spacing: PDS.Space.xs + 2) {
                         Text(post.title)
-                            .font(AppTypography.bodyStrong)
+                            .font(PDS.TypeScale.bodyStrong)
                             .foregroundStyle(AppPalette.ink)
                             .fixedSize(horizontal: false, vertical: true)
 
                         Text("\(session.commentCount(for: post.id)) comments")
-                            .font(.caption)
+                            .font(PDS.TypeScale.label)
                             .foregroundStyle(.secondary)
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Add a comment")
-                            .font(AppTypography.label)
-                            .foregroundStyle(.secondary)
-
-                        TextEditor(text: $draft)
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: 100)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(AppPalette.surfaceRaised)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(AppPalette.line, lineWidth: 1)
-                            )
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .foregroundStyle(AppPalette.ink)
-                    }
+                    creatorFormEditor(
+                        "Add a comment",
+                        text: $draft,
+                        prompt: "Share a question or perspective on this post."
+                    )
 
                     if comments.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("No comments yet")
-                                .font(AppTypography.bodyStrong)
-                                .foregroundStyle(AppPalette.ink)
-
-                            Text("Students and creators can comment on trusted-voice posts here.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 14)
+                        PDSEmptyState(
+                            title: "No comments yet",
+                            message: "Students and creators can comment on trusted-voice posts here.",
+                            systemImage: "bubble.left"
+                        )
                     } else {
                         VStack(spacing: 0) {
                             ForEach(Array(comments.enumerated()), id: \.element.id) { index, comment in
@@ -169,21 +159,19 @@ struct PostCommentsSheet: View {
                                 }, comment: comment)
 
                                 if index < comments.count - 1 {
-                                    DashboardDivider()
+                                    PDSDivider()
                                 }
                             }
                         }
                     }
 
                     if let syncStatusMessage = session.syncStatusMessage {
-                        Text(syncStatusMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        PDSInlineNote(text: syncStatusMessage, tone: .info)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 32)
+                .padding(.horizontal, PDS.Space.screenH)
+                .padding(.top, PDS.Space.lg)
+                .padding(.bottom, PDS.Space.xxxl)
             }
             .navigationBarBackButtonHidden()
             .enablesInteractivePopGesture()
@@ -232,11 +220,11 @@ private struct CommentRow: View {
     let comment: PostComment
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: PDS.Space.xs + 2) {
+            HStack(spacing: PDS.Space.sm) {
                 Button(action: onOpenStudentProfile) {
                     Text(comment.authorDisplayName)
-                        .font(AppTypography.bodyStrong)
+                        .font(PDS.TypeScale.bodyStrong)
                         .foregroundStyle(AppPalette.ink)
                 }
                 .buttonStyle(.plain)
@@ -244,15 +232,15 @@ private struct CommentRow: View {
 
                 if let handle = comment.authorHandle, !handle.isEmpty {
                     Text("@\(handle)")
-                        .font(.caption)
+                        .font(PDS.TypeScale.label)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
                 Text(relativeCommentDate)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(.tertiary)
 
                 Button(action: onReport) {
                     Image(systemName: "flag")
@@ -263,11 +251,11 @@ private struct CommentRow: View {
             }
 
             Text(comment.body)
-                .font(.subheadline)
+                .font(PDS.TypeScale.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, PDS.Space.md + 2)
     }
 
     private var relativeCommentDate: String {
@@ -293,71 +281,68 @@ struct ReportContentSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: PDS.Space.xl) {
+                    VStack(alignment: .leading, spacing: PDS.Space.xs + 2) {
                         Text(reportTitle)
-                            .font(AppTypography.bodyStrong)
+                            .font(PDS.TypeScale.bodyStrong)
                             .foregroundStyle(AppPalette.ink)
 
                         Text(reportSubtitle)
-                            .font(.subheadline)
+                            .font(PDS.TypeScale.callout)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Reason")
-                            .font(AppTypography.label)
+                    VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                        Text("REASON")
+                            .font(PDS.TypeScale.label)
+                            .tracking(PDS.TypeScale.eyebrowTracking)
                             .foregroundStyle(.secondary)
 
-                        VStack(spacing: 10) {
+                        VStack(spacing: PDS.Space.sm) {
                             ForEach(ContentReportReason.allCases, id: \.self) { reason in
                                 Button {
                                     selectedReason = reason
                                 } label: {
                                     HStack {
                                         Text(reason.title)
+                                            .font(PDS.TypeScale.body)
                                             .foregroundStyle(selectedReason == reason ? .white : AppPalette.ink)
                                         Spacer()
+                                        if selectedReason == reason {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 12, weight: .bold))
+                                                .foregroundStyle(.white)
+                                        }
                                     }
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 12)
+                                    .padding(.horizontal, PDS.Space.lg)
+                                    .padding(.vertical, 13)
                                     .background(selectedReason == reason ? AppPalette.navy : AppPalette.surfaceRaised)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                                            .stroke(AppPalette.line, lineWidth: selectedReason == reason ? 0 : PDS.Border.hairline)
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityAddTraits(selectedReason == reason ? [.isSelected] : [])
                             }
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Notes")
-                            .font(AppTypography.label)
-                            .foregroundStyle(.secondary)
-
-                        TextEditor(text: $notes)
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: 100)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(AppPalette.surfaceRaised)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(AppPalette.line, lineWidth: 1)
-                            )
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .foregroundStyle(AppPalette.ink)
-                    }
+                    creatorFormEditor(
+                        "Notes",
+                        text: $notes,
+                        prompt: "Add any context Pathivon should know while reviewing."
+                    )
 
                     if let syncStatusMessage = session.syncStatusMessage {
-                        Text(syncStatusMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        PDSInlineNote(text: syncStatusMessage, tone: .info)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 32)
+                .padding(.horizontal, PDS.Space.screenH)
+                .padding(.top, PDS.Space.lg)
+                .padding(.bottom, PDS.Space.xxxl)
             }
             .navigationBarBackButtonHidden()
             .enablesInteractivePopGesture()

@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 
 private enum AppLaunchState {
@@ -163,214 +162,13 @@ struct RootView_Previews: PreviewProvider {
     }
 }
 
-private struct AccountSetupView: View {
-    private enum Field: Hashable {
-        case username
-        case preferredName
-    }
-
-    @ObservedObject var session: AppSession
-    @State private var username: String
-    @State private var preferredName: String
-    @State private var selectedPhotoItem: PhotosPickerItem?
-    @State private var avatarImageData: Data?
-    @State private var isGeneratingUsername = false
-    @State private var isSubmitting = false
-    @State private var moderationMessage: String?
-    @FocusState private var focusedField: Field?
-
-    init(session: AppSession) {
-        self.session = session
-        _username = State(initialValue: session.profile.username)
-        _preferredName = State(
-            initialValue: session.profile.preferredName.isEmpty ? session.profile.firstName : session.profile.preferredName
-        )
-        _avatarImageData = State(initialValue: session.profile.avatarImageData)
-    }
-
-    private var canContinue: Bool {
-        !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !preferredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var usernamePreview: String {
-        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "yourname" : trimmed
-    }
-
-    var body: some View {
-        let avatarUIImage = avatarImageData.flatMap(UIImage.init(data:))
-        let hasAvatarImage = avatarImageData != nil
-
-        ScrollView {
-            VStack(spacing: 18) {
-                Spacer(minLength: 24)
-
-                AppSurface {
-                    VStack(alignment: .leading, spacing: 18) {
-                        SectionEyebrow(text: "Account")
-                        Text("Create your account")
-                            .font(AppTypography.screenTitle)
-                        Text("Set the basics other users and future recommendations will recognize.")
-                            .foregroundStyle(.secondary)
-
-                        HStack {
-                            Spacer()
-                            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                                VStack(spacing: 10) {
-                                    ZStack {
-                                        if let avatarUIImage {
-                                            Image(uiImage: avatarUIImage)
-                                                .resizable()
-                                                .scaledToFill()
-                                        } else {
-                                            Circle()
-                                                .fill(AppPalette.surfaceRaised)
-                                                .overlay(
-                                                    Image(systemName: "camera.fill")
-                                                        .font(.system(size: 22, weight: .medium))
-                                                        .foregroundStyle(.secondary)
-                                                )
-                                        }
-                                    }
-                                    .frame(width: 108, height: 108)
-                                    .clipShape(Circle())
-                                    .overlay(
-                                        Circle()
-                                            .stroke(AppPalette.line, lineWidth: 1)
-                                    )
-
-                                    Text(hasAvatarImage ? "Change profile photo" : "Add profile photo")
-                                        .font(AppTypography.label)
-                                        .foregroundStyle(AppPalette.navy)
-                                }
-                            }
-                            Spacer()
-                        }
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionEyebrow(text: "Username")
-                            TextField("Username", text: Binding(
-                                get: { username },
-                                set: { username = AppSession.normalizedUsername(from: $0) }
-                            ))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .appFieldStyle()
-                            .focused($focusedField, equals: .username)
-
-                            HStack {
-                                Text("@\(usernamePreview)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-
-                                Spacer()
-
-                                if isGeneratingUsername {
-                                    ProgressView()
-                                        .scaleEffect(0.8)
-                                        .tint(AppPalette.navy)
-                                }
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionEyebrow(text: "Preferred Name")
-                            TextField("Preferred name", text: $preferredName)
-                                .textInputAutocapitalization(.words)
-                                .appFieldStyle()
-                                .focused($focusedField, equals: .preferredName)
-
-                            Text("This is the name Pathivon will show across the app.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Button(isSubmitting ? "Saving..." : "Continue to dashboard") {
-                            focusedField = nil
-                            moderationMessage = nil
-                            if let blockedField = AccountModeration.firstBlockedField(
-                                username: username,
-                                preferredName: preferredName,
-                                firstName: session.profile.firstName,
-                                lastName: session.profile.lastName,
-                                middleInitial: session.profile.middleInitial
-                            ) {
-                                moderationMessage = "Remove inappropriate language from the \(blockedField) before continuing."
-                                return
-                            }
-                            isSubmitting = true
-                            Task {
-                                await session.completeAccountSetup(
-                                    username: username,
-                                    preferredName: preferredName,
-                                    avatarImageData: avatarImageData
-                                )
-                                isSubmitting = false
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(AppPalette.navy)
-                        .disabled(!canContinue || isSubmitting || session.isPersistingProfile)
-
-                        if let syncStatusMessage = session.syncStatusMessage,
-                           syncStatusMessage.localizedCaseInsensitiveContains("failed") {
-                            Text(syncStatusMessage)
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-
-                        if let moderationMessage {
-                            Text(moderationMessage)
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                }
-
-                Spacer(minLength: 20)
-            }
-            .padding(20)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focusedField = nil
-        }
-        .task(id: selectedPhotoItem) {
-            guard let selectedPhotoItem else {
-                return
-            }
-
-            if let data = try? await selectedPhotoItem.loadTransferable(type: Data.self) {
-                avatarImageData = data
-            }
-        }
-        .task {
-            if preferredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                preferredName = session.profile.firstName
-            }
-
-            if username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                await populateSuggestedUsername()
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") {
-                    focusedField = nil
-                }
-            }
-        }
-    }
-
-    private func populateSuggestedUsername() async {
-        isGeneratingUsername = true
-        defer { isGeneratingUsername = false }
-        username = await session.suggestedUsernameForCurrentProfile()
-    }
-}
+// MARK: - Admin (moderation shell — blueprint §3.15, restyled onto PDS 2026-07-05)
+//
+// Founder-only surface: pending creator posts, content reports, and creator
+// access requests. Every review action, permission gate (canPublishCreatorPosts /
+// canModerateReports / canReviewCreators), and action string ("approve" /
+// "reject" / "resolve" / "dismiss") is behavior-identical to the legacy
+// version; only the presentation moved onto PDS.
 
 private enum AdminTab: Hashable {
     case posts
@@ -394,6 +192,18 @@ private enum AdminTab: Hashable {
     }
 }
 
+/// PDSStatusBadge tone for admin queue status strings (report/request rows).
+private func adminStatusTone(_ status: String) -> PDSStatusBadge.Tone {
+    switch status.lowercased() {
+    case "approved", "resolved":
+        return .positive
+    case "rejected":
+        return .warning
+    default:
+        return .neutral
+    }
+}
+
 private struct AdminRootView: View {
     @ObservedObject var session: AppSession
     @State private var selectedTab: AdminTab = .posts
@@ -412,6 +222,12 @@ private struct AdminRootView: View {
         return tabs
     }
 
+    private var navItems: [PDSBottomNavItem<AdminTab>] {
+        availableTabs.map { tab in
+            PDSBottomNavItem(id: tab, systemImage: tab.iconName, accessibilityLabel: tab.title)
+        }
+    }
+
     private func normalizeSelection() {
         guard let firstTab = availableTabs.first else { return }
         if !availableTabs.contains(selectedTab) {
@@ -421,7 +237,7 @@ private struct AdminRootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            AppPalette.authHeroNavy
+            AppPalette.pageBackground
                 .ignoresSafeArea()
 
             Group {
@@ -447,7 +263,7 @@ private struct AdminRootView: View {
                 }
             }
 
-            AdminBottomNavigationBar(selectedTab: $selectedTab, tabs: availableTabs)
+            PDSBottomNavBar(items: navItems, selection: $selectedTab)
         }
         .task {
             normalizeSelection()
@@ -455,6 +271,18 @@ private struct AdminRootView: View {
         }
         .onAppear {
             normalizeSelection()
+            #if DEBUG
+            // Screenshot hook (same convention as -PathivonDebugInitialTab):
+            // opens a specific admin tab directly. Never ships: DEBUG-only.
+            switch UserDefaults.standard.string(forKey: "PathivonDebugAdminTab") {
+            case "reports" where session.canModerateReports:
+                selectedTab = .reports
+            case "creators" where session.canReviewCreators:
+                selectedTab = .creators
+            default:
+                break
+            }
+            #endif
         }
         .onChange(of: session.adminStatus) { _, _ in
             normalizeSelection()
@@ -467,17 +295,18 @@ private struct AdminPendingPostsView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 adminHeader(
-                    eyebrow: session.adminStatus?.title.uppercased() ?? "ADMIN",
+                    eyebrow: session.adminStatus?.title ?? "Admin",
                     title: "Pending posts",
                     detail: "Review trusted-voice posts before they reach the student feed."
                 )
 
                 if session.pendingCreatorPosts.isEmpty {
-                    adminEmptyState(
+                    PDSEmptyState(
                         title: "No pending creator posts",
-                        detail: "Creator submissions waiting for review will appear here."
+                        message: "Creator submissions waiting for review will appear here.",
+                        systemImage: "doc.text.magnifyingglass"
                     )
                 } else {
                     VStack(spacing: 0) {
@@ -490,18 +319,18 @@ private struct AdminPendingPostsView: View {
                             .buttonStyle(.plain)
 
                             if index < session.pendingCreatorPosts.count - 1 {
-                                adminDivider()
+                                PDSDivider()
                             }
                         }
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 108)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.bottomChrome)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .screenBackground()
     }
 }
 
@@ -510,17 +339,18 @@ private struct AdminReportsView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 adminHeader(
-                    eyebrow: session.adminStatus?.title.uppercased() ?? "ADMIN",
+                    eyebrow: session.adminStatus?.title ?? "Admin",
                     title: "Reports",
                     detail: "Review reported trusted-voice posts and comments."
                 )
 
                 if session.contentReports.isEmpty {
-                    adminEmptyState(
+                    PDSEmptyState(
                         title: "No reports in queue",
-                        detail: "Submitted reports will appear here once users flag content."
+                        message: "Submitted reports will appear here once users flag content.",
+                        systemImage: "flag"
                     )
                 } else {
                     VStack(spacing: 0) {
@@ -533,18 +363,18 @@ private struct AdminReportsView: View {
                             .buttonStyle(.plain)
 
                             if index < session.contentReports.count - 1 {
-                                adminDivider()
+                                PDSDivider()
                             }
                         }
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 108)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.bottomChrome)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .screenBackground()
     }
 }
 
@@ -553,17 +383,18 @@ private struct AdminCreatorRequestsView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 adminHeader(
-                    eyebrow: session.adminStatus?.title.uppercased() ?? "ADMIN",
+                    eyebrow: session.adminStatus?.title ?? "Admin",
                     title: "Creator requests",
                     detail: "Approve or reject non-student access before those users enter the creator surface."
                 )
 
                 if session.creatorAccessRequests.isEmpty {
-                    adminEmptyState(
+                    PDSEmptyState(
                         title: "No creator requests",
-                        detail: "Access applications and review-ready creator requests will appear here."
+                        message: "Access applications and review-ready creator requests will appear here.",
+                        systemImage: "person.badge.shield.checkmark"
                     )
                 } else {
                     VStack(spacing: 0) {
@@ -576,18 +407,18 @@ private struct AdminCreatorRequestsView: View {
                             .buttonStyle(.plain)
 
                             if index < session.creatorAccessRequests.count - 1 {
-                                adminDivider()
+                                PDSDivider()
                             }
                         }
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 108)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.bottomChrome)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .screenBackground()
     }
 }
 
@@ -595,32 +426,40 @@ private struct AdminPendingPostRow: View {
     let post: AdminPendingCreatorPost
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(post.title)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(.white)
+        HStack(alignment: .top, spacing: PDS.Space.md) {
+            VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                Text(post.title)
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            Text("@\(post.creatorHandle) • \(post.creatorName)")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.72))
+                Text("@\(post.creatorHandle) • \(post.creatorName)")
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(.secondary)
 
-            Text(post.excerpt.isEmpty ? post.body : post.excerpt)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.78))
-                .fixedSize(horizontal: false, vertical: true)
+                Text(post.excerpt.isEmpty ? post.body : post.excerpt)
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            if let sourceURL = post.sourceURL, !sourceURL.isEmpty {
-                Text(sourceURL)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.58))
-                    .lineLimit(1)
+                if let sourceURL = post.sourceURL, !sourceURL.isEmpty {
+                    Text(sourceURL)
+                        .font(PDS.TypeScale.monoSmall)
+                        .foregroundStyle(AppPalette.navy)
+                        .lineLimit(1)
+                }
             }
 
-            Text("Open review")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.62))
+            Spacer(minLength: PDS.Space.sm)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .padding(.top, PDS.Space.xs)
         }
-        .padding(.vertical, 16)
+        .padding(.vertical, PDS.Space.lg)
+        .contentShape(Rectangle())
     }
 }
 
@@ -628,40 +467,49 @@ private struct AdminReportRow: View {
     let report: AdminContentReport
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(report.reason.capitalized)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(.white)
+        HStack(alignment: .top, spacing: PDS.Space.md) {
+            VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(report.reason.capitalized)
+                        .font(PDS.TypeScale.bodyStrong)
+                        .foregroundStyle(AppPalette.ink)
 
-            if let creatorPostTitle = report.creatorPostTitle, !creatorPostTitle.isEmpty {
-                Text("Post: \(creatorPostTitle)")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.78))
+                    Spacer(minLength: PDS.Space.sm)
+
+                    PDSStatusBadge(label: report.status.capitalized, tone: adminStatusTone(report.status))
+                }
+
+                if let creatorPostTitle = report.creatorPostTitle, !creatorPostTitle.isEmpty {
+                    Text("Post: \(creatorPostTitle)")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let commentBody = report.commentBody, !commentBody.isEmpty {
+                    Text("Comment: \(commentBody)")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !report.notes.isEmpty {
+                    Text(report.notes)
+                        .font(PDS.TypeScale.label)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
-            if let commentBody = report.commentBody, !commentBody.isEmpty {
-                Text("Comment: \(commentBody)")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.78))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if !report.notes.isEmpty {
-                Text(report.notes)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.62))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Text(report.status.capitalized)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.56))
-
-            Text("Open review")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.62))
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .padding(.top, PDS.Space.xs)
         }
-        .padding(.vertical, 16)
+        .padding(.vertical, PDS.Space.lg)
+        .contentShape(Rectangle())
     }
 }
 
@@ -669,33 +517,39 @@ private struct AdminCreatorRequestRow: View {
     let request: AdminCreatorAccessRequest
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(request.displayName)
-                .font(AppTypography.bodyStrong)
-                .foregroundStyle(.white)
+        HStack(alignment: .top, spacing: PDS.Space.md) {
+            VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(request.displayName)
+                        .font(PDS.TypeScale.bodyStrong)
+                        .foregroundStyle(AppPalette.ink)
 
-            Text("@\(request.requestedHandle) • \(request.applicantType.capitalized)")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.72))
+                    Spacer(minLength: PDS.Space.sm)
 
-            Text("\(request.roleTitle) • \(request.organization)")
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.78))
-                .fixedSize(horizontal: false, vertical: true)
+                    PDSStatusBadge(label: request.status.capitalized, tone: adminStatusTone(request.status))
+                }
 
-            Text(request.contactEmail)
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.58))
+                Text("@\(request.requestedHandle) • \(request.applicantType.capitalized)")
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(.secondary)
 
-            Text(request.status.capitalized)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.56))
+                Text("\(request.roleTitle) • \(request.organization)")
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            Text("Open review")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.62))
+                Text(request.contactEmail)
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(.tertiary)
+            }
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .padding(.top, PDS.Space.xs)
         }
-        .padding(.vertical, 16)
+        .padding(.vertical, PDS.Space.lg)
+        .contentShape(Rectangle())
     }
 }
 
@@ -707,61 +561,75 @@ private struct AdminPendingPostDetailView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 adminHeader(
-                    eyebrow: "POST REVIEW",
+                    eyebrow: "Post review",
                     title: post.title,
                     detail: "@\(post.creatorHandle) • \(post.creatorName)"
                 )
 
-                adminDetailCard(title: "Submission") {
-                    adminDetailLine("Post type", value: post.postType.capitalized)
-                    adminDetailLine("Created", value: adminDateString(post.createdAt))
-                    if let sourceURL = post.sourceURL, !sourceURL.isEmpty {
-                        adminDetailLine("Source", value: sourceURL)
-                    }
-                    if let linkedStudyTitle = post.linkedStudyTitle, !linkedStudyTitle.isEmpty {
-                        adminDetailLine("Study", value: linkedStudyTitle)
-                    }
-                    if let linkedStudyURL = post.linkedStudyURL, !linkedStudyURL.isEmpty {
-                        adminDetailLine("Study link", value: linkedStudyURL)
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    PDSSectionHeader(title: "Submission")
+
+                    VStack(spacing: 0) {
+                        adminDetailLine("Post type", value: post.postType.capitalized)
+                        PDSDivider()
+                        adminDetailLine("Created", value: adminDateString(post.createdAt))
+                        if let sourceURL = post.sourceURL, !sourceURL.isEmpty {
+                            PDSDivider()
+                            adminDetailLine("Source", value: sourceURL)
+                        }
+                        if let linkedStudyTitle = post.linkedStudyTitle, !linkedStudyTitle.isEmpty {
+                            PDSDivider()
+                            adminDetailLine("Study", value: linkedStudyTitle)
+                        }
+                        if let linkedStudyURL = post.linkedStudyURL, !linkedStudyURL.isEmpty {
+                            PDSDivider()
+                            adminDetailLine("Study link", value: linkedStudyURL)
+                        }
                     }
                 }
 
-                adminDetailCard(title: "Excerpt") {
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Excerpt")
                     adminBodyText(post.excerpt.isEmpty ? "No excerpt provided." : post.excerpt)
                 }
 
-                adminDetailCard(title: "Body") {
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Body")
                     adminBodyText(post.body)
                 }
 
-                adminDetailCard(title: "Reviewer note") {
-                    adminNotesEditor(text: $moderationNotes, prompt: "Optional context for approval or rejection.")
-                }
+                creatorFormEditor(
+                    "Reviewer note",
+                    text: $moderationNotes,
+                    prompt: "Optional context for approval or rejection."
+                )
 
-                HStack(spacing: 10) {
-                    adminActionButton(title: "Approve", tint: AppPalette.navy) {
+                HStack(spacing: PDS.Space.sm + 2) {
+                    Button("Approve") {
                         Task {
                             await session.reviewCreatorPost(post, action: "approve", moderationNotes: moderationNotes)
                             dismiss()
                         }
                     }
+                    .pdsButton(.primary, fullWidth: false)
 
-                    adminActionButton(title: "Reject", tint: Color.red.opacity(0.85)) {
+                    Button("Reject") {
                         Task {
                             await session.reviewCreatorPost(post, action: "reject", moderationNotes: moderationNotes)
                             dismiss()
                         }
                     }
+                    .pdsButton(.destructive, fullWidth: false)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 36)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.xxxl + PDS.Space.xs)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .screenBackground()
     }
 }
 
@@ -772,27 +640,29 @@ private struct AdminReportDetailView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
-                adminHeader(
-                    eyebrow: "REPORT REVIEW",
-                    title: report.reason.capitalized,
-                    detail: "Status: \(report.status.capitalized)"
-                )
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
+                VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                    adminHeader(
+                        eyebrow: "Report review",
+                        title: report.reason.capitalized,
+                        detail: "Submitted \(adminDateString(report.reportedAt))"
+                    )
 
-                adminDetailCard(title: "Report") {
-                    adminDetailLine("Submitted", value: adminDateString(report.reportedAt))
-                    if !report.notes.isEmpty {
-                        adminBodyText(report.notes)
-                    } else {
-                        adminBodyText("No additional reporter note was provided.")
-                    }
+                    PDSStatusBadge(label: report.status.capitalized, tone: adminStatusTone(report.status))
+                }
+
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Reporter note")
+                    adminBodyText(report.notes.isEmpty ? "No additional reporter note was provided." : report.notes)
                 }
 
                 if let creatorPostTitle = report.creatorPostTitle, !creatorPostTitle.isEmpty {
-                    adminDetailCard(title: "Reported post") {
+                    VStack(alignment: .leading, spacing: PDS.Space.md) {
+                        PDSSectionHeader(title: "Reported post")
                         Text(creatorPostTitle)
-                            .font(AppTypography.bodyStrong)
-                            .foregroundStyle(.white)
+                            .font(PDS.TypeScale.bodyStrong)
+                            .foregroundStyle(AppPalette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
                         if let creatorPostBody = report.creatorPostBody, !creatorPostBody.isEmpty {
                             adminBodyText(creatorPostBody)
                         }
@@ -800,33 +670,36 @@ private struct AdminReportDetailView: View {
                 }
 
                 if let commentBody = report.commentBody, !commentBody.isEmpty {
-                    adminDetailCard(title: "Reported comment") {
+                    VStack(alignment: .leading, spacing: PDS.Space.md) {
+                        PDSSectionHeader(title: "Reported comment")
                         adminBodyText(commentBody)
                     }
                 }
 
-                HStack(spacing: 10) {
-                    adminActionButton(title: "Resolve", tint: AppPalette.navy) {
+                HStack(spacing: PDS.Space.sm + 2) {
+                    Button("Resolve") {
                         Task {
                             await session.reviewContentReport(report, action: "resolve")
                             dismiss()
                         }
                     }
+                    .pdsButton(.primary, fullWidth: false)
 
-                    adminActionButton(title: "Dismiss", tint: AppPalette.surfaceRaised) {
+                    Button("Dismiss") {
                         Task {
                             await session.reviewContentReport(report, action: "dismiss")
                             dismiss()
                         }
                     }
+                    .pdsButton(.secondary, fullWidth: false)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 36)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.xxxl + PDS.Space.xs)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
+        .screenBackground()
     }
 }
 
@@ -838,228 +711,135 @@ private struct AdminCreatorRequestDetailView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
-                adminHeader(
-                    eyebrow: "CREATOR REVIEW",
-                    title: request.displayName,
-                    detail: "@\(request.requestedHandle) • \(request.applicantType.capitalized)"
-                )
+            VStack(alignment: .leading, spacing: PDS.Space.xxl) {
+                VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                    adminHeader(
+                        eyebrow: "Creator review",
+                        title: request.displayName,
+                        detail: "@\(request.requestedHandle) • \(request.applicantType.capitalized)"
+                    )
 
-                adminDetailCard(title: "Applicant") {
-                    adminDetailLine("Email", value: request.contactEmail)
-                    adminDetailLine("Role", value: request.roleTitle)
-                    adminDetailLine("Organization", value: request.organization)
-                    adminDetailLine("Submitted", value: adminDateString(request.createdAt))
-                    if let websiteURL = request.websiteURL, !websiteURL.isEmpty {
-                        adminDetailLine("Website", value: websiteURL)
+                    PDSStatusBadge(label: request.status.capitalized, tone: adminStatusTone(request.status))
+                }
+
+                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                    PDSSectionHeader(title: "Applicant")
+
+                    VStack(spacing: 0) {
+                        adminDetailLine("Email", value: request.contactEmail)
+                        PDSDivider()
+                        adminDetailLine("Role", value: request.roleTitle)
+                        PDSDivider()
+                        adminDetailLine("Organization", value: request.organization)
+                        PDSDivider()
+                        adminDetailLine("Submitted", value: adminDateString(request.createdAt))
+                        if let websiteURL = request.websiteURL, !websiteURL.isEmpty {
+                            PDSDivider()
+                            adminDetailLine("Website", value: websiteURL)
+                        }
                     }
                 }
 
-                adminDetailCard(title: "Application bio") {
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Application bio")
                     adminBodyText(request.applicationBio)
                 }
 
-                adminDetailCard(title: "Credential summary") {
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Credential summary")
                     adminBodyText(request.credentialSummary)
                 }
 
                 if !request.evidenceLinks.isEmpty {
-                    adminDetailCard(title: "Evidence links") {
-                        VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: PDS.Space.md) {
+                        PDSSectionHeader(title: "Evidence links")
+                        VStack(alignment: .leading, spacing: PDS.Space.sm) {
                             ForEach(request.evidenceLinks, id: \.self) { link in
-                                adminBodyText(link)
+                                Text(link)
+                                    .font(PDS.TypeScale.monoSmall)
+                                    .foregroundStyle(AppPalette.navy)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
                 }
 
-                adminDetailCard(title: "Reviewer note") {
-                    adminNotesEditor(text: $reviewerNotes, prompt: "Optional context for approval, rejection, or revision.")
-                }
+                creatorFormEditor(
+                    "Reviewer note",
+                    text: $reviewerNotes,
+                    prompt: "Optional context for approval, rejection, or revision."
+                )
 
-                HStack(spacing: 10) {
-                    adminActionButton(title: "Approve", tint: AppPalette.navy) {
+                HStack(spacing: PDS.Space.sm + 2) {
+                    Button("Approve") {
                         Task {
                             await session.reviewCreatorAccessRequest(request, action: "approve", reviewerNotes: reviewerNotes)
                             dismiss()
                         }
                     }
+                    .pdsButton(.primary, fullWidth: false)
 
-                    adminActionButton(title: "Reject", tint: Color.red.opacity(0.85)) {
+                    Button("Reject") {
                         Task {
                             await session.reviewCreatorAccessRequest(request, action: "reject", reviewerNotes: reviewerNotes)
                             dismiss()
                         }
                     }
+                    .pdsButton(.destructive, fullWidth: false)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 36)
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.xxxl + PDS.Space.xs)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.authHeroNavy.ignoresSafeArea())
-    }
-}
-
-private struct AdminBottomNavigationBar: View {
-    @Binding var selectedTab: AdminTab
-    let tabs: [AdminTab]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(AppPalette.line)
-                .frame(height: 1)
-
-            HStack(spacing: 0) {
-                ForEach(tabs, id: \.self) { tab in
-                    Button {
-                        selectedTab = tab
-                    } label: {
-                        VStack(spacing: 0) {
-                            Capsule()
-                                .fill(selectedTab == tab ? AppPalette.navy : .clear)
-                                .frame(width: 26, height: 3)
-                                .padding(.bottom, 9)
-
-                            Image(systemName: tab.iconName)
-                                .font(.system(size: 20, weight: selectedTab == tab ? .semibold : .medium))
-                                .foregroundStyle(selectedTab == tab ? AppPalette.navy : .secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 54)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 2)
-            .padding(.bottom, 16)
-            .background(AppPalette.surfaceRaised.ignoresSafeArea(edges: .bottom))
-        }
+        .screenBackground()
     }
 }
 
 @ViewBuilder
 private func adminHeader(eyebrow: String, title: String, detail: String) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-        Text(eyebrow)
-            .font(AppTypography.label)
-            .tracking(1.2)
-            .foregroundStyle(.white.opacity(0.62))
+    VStack(alignment: .leading, spacing: PDS.Space.sm) {
+        Text(eyebrow.uppercased())
+            .font(PDS.TypeScale.label)
+            .tracking(PDS.TypeScale.eyebrowTracking)
+            .foregroundStyle(.secondary)
 
         Text(title)
-            .font(AppTypography.screenTitle)
-            .foregroundStyle(.white)
+            .font(PDS.TypeScale.screenTitle)
+            .foregroundStyle(AppPalette.ink)
+            .fixedSize(horizontal: false, vertical: true)
 
         Text(detail)
-            .font(.subheadline)
-            .foregroundStyle(.white.opacity(0.78))
+            .font(PDS.TypeScale.callout)
+            .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
-}
-
-@ViewBuilder
-private func adminEmptyState(title: String, detail: String) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-        Text(title)
-            .font(AppTypography.bodyStrong)
-            .foregroundStyle(.white)
-
-        Text(detail)
-            .font(.subheadline)
-            .foregroundStyle(.white.opacity(0.72))
-            .fixedSize(horizontal: false, vertical: true)
-    }
-    .padding(.vertical, 14)
-}
-
-@ViewBuilder
-private func adminActionButton(title: String, tint: Color, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(tint)
-            .clipShape(Capsule())
-    }
-    .buttonStyle(.plain)
-}
-
-@ViewBuilder
-private func adminDivider() -> some View {
-    Rectangle()
-        .fill(AppPalette.line.opacity(0.7))
-        .frame(height: 1)
-}
-
-@ViewBuilder
-private func adminDetailCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
-        Text(title)
-            .font(AppTypography.sectionTitle)
-            .foregroundStyle(.white)
-        content()
-    }
-    .padding(16)
-    .background(AppPalette.authHeroNavy.opacity(0.72))
-    .overlay(
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .stroke(AppPalette.line.opacity(0.6), lineWidth: 1)
-    )
-    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 }
 
 @ViewBuilder
 private func adminDetailLine(_ title: String, value: String) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
+    HStack(alignment: .firstTextBaseline, spacing: PDS.Space.md) {
         Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.white.opacity(0.58))
+            .font(PDS.TypeScale.label)
+            .foregroundStyle(.secondary)
+            .frame(width: 84, alignment: .leading)
+
         Text(value)
-            .font(.subheadline)
-            .foregroundStyle(.white.opacity(0.84))
+            .font(PDS.TypeScale.callout)
+            .foregroundStyle(AppPalette.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
+    .padding(.vertical, PDS.Space.sm + 2)
 }
 
 @ViewBuilder
 private func adminBodyText(_ value: String) -> some View {
     Text(value)
-        .font(.subheadline)
-        .foregroundStyle(.white.opacity(0.84))
+        .font(PDS.TypeScale.body)
+        .foregroundStyle(AppPalette.ink)
         .fixedSize(horizontal: false, vertical: true)
-}
-
-@ViewBuilder
-private func adminNotesEditor(text: Binding<String>, prompt: String) -> some View {
-    ZStack(alignment: .topLeading) {
-        if text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text(prompt)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.46))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 16)
-        }
-
-        TextEditor(text: text)
-            .scrollContentBackground(.hidden)
-            .frame(minHeight: 128)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .foregroundStyle(.white)
-            .background(Color.clear)
-    }
-    .background(AppPalette.authHeroNavy.opacity(0.35))
-    .overlay(
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .stroke(AppPalette.line.opacity(0.7), lineWidth: 1)
-    )
-    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 }
 
 private func adminDateString(_ date: Date?) -> String {

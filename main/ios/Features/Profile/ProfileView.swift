@@ -115,6 +115,9 @@ struct ProfileView: View {
             if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOpenCreatorApplication") {
                 activeSheet = .creatorApplication
             }
+            if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOpenPublicProfile") {
+                showingPublicProfile = true
+            }
             #endif
         }
     }

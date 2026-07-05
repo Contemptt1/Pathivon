@@ -294,6 +294,26 @@ final class AppSession: ObservableObject {
         syncStatusMessage = "Debug session — local data only."
 
         // Screenshot hook (same convention as -PathivonDebugInitialTab):
+        // grants a local-only admin record so the admin shell is reachable
+        // headlessly. Queues stay however the service answers — nothing is
+        // faked into them. Never ships: DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAdminSession") {
+            adminStatus = AdminStatus(
+                adminRole: "super_admin",
+                canModerateReports: true,
+                canReviewCreators: true,
+                canPublishPosts: true
+            )
+        }
+
+        // Screenshot hook: clears the setup-complete fields so the account
+        // setup screen is reachable headlessly. Never ships: DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAccountSetup") {
+            profile.username = ""
+            profile.preferredName = ""
+        }
+
+        // Screenshot hook (same convention as -PathivonDebugInitialTab):
         // adds an approved local-only creator record so the creator shell is
         // reachable headlessly. Never ships: DEBUG-only.
         if ProcessInfo.processInfo.arguments.contains("-PathivonDebugCreatorSession") {

@@ -17,6 +17,7 @@
 		7E5700000000000000000D0A /* AccountEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C0A /* AccountEditorView.swift */; };
 		7E5700000000000000000D0B /* CreatorSubmissionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C0B /* CreatorSubmissionViews.swift */; };
 		7E5700000000000000000D0C /* StudentDMView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C0C /* StudentDMView.swift */; };
+		7E5700000000000000000D0D /* AccountSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C0D /* AccountSetupView.swift */; };
 		7E5700000000000000000D02 /* FeedContentCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C02 /* FeedContentCard.swift */; };
 		7E5700000000000000000D03 /* FeedPostDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C03 /* FeedPostDetail.swift */; };
 		7E5700000000000000000D04 /* PublicProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5700000000000000000C04 /* PublicProfiles.swift */; };
@@ -78,6 +79,7 @@
 		7E5700000000000000000C0A /* AccountEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountEditorView.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C0B /* CreatorSubmissionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatorSubmissionViews.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C0C /* StudentDMView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudentDMView.swift; sourceTree = "<group>"; };
+		7E5700000000000000000C0D /* AccountSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSetupView.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C02 /* FeedContentCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedContentCard.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C03 /* FeedPostDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedPostDetail.swift; sourceTree = "<group>"; };
 		7E5700000000000000000C04 /* PublicProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicProfiles.swift; sourceTree = "<group>"; };
@@ -164,6 +166,14 @@
 			path = Messages;
 			sourceTree = "<group>";
 		};
+		7E5700000000000000000E04 /* Account */ = {
+			isa = PBXGroup;
+			children = (
+				7E5700000000000000000C0D /* AccountSetupView.swift */,
+			);
+			path = Account;
+			sourceTree = "<group>";
+		};
 		2BA017A6C1C62C2CC2AB8D0E /* Home */ = {
 			isa = PBXGroup;
 			children = (
@@ -215,6 +225,7 @@
 		565A0E5E7E5F7E1126800C35 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				7E5700000000000000000E04 /* Account */,
 				B9D1889E6A0222EC3311DB13 /* Authentication */,
 				787ABE2DF3C8F31824CF4707 /* Compare */,
 				4D5E6F708192A3B4C5D6E7FA /* Creator */,
@@ -448,6 +459,7 @@
 				7E5700000000000000000D0A /* AccountEditorView.swift in Sources */,
 				7E5700000000000000000D0B /* CreatorSubmissionViews.swift in Sources */,
 				7E5700000000000000000D0C /* StudentDMView.swift in Sources */,
+				7E5700000000000000000D0D /* AccountSetupView.swift in Sources */,
 				7E5700000000000000000D02 /* FeedContentCard.swift in Sources */,
 				7E5700000000000000000D03 /* FeedPostDetail.swift in Sources */,
 				7E5700000000000000000D04 /* PublicProfiles.swift in Sources */,
