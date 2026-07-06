@@ -1283,3 +1283,119 @@ struct PDSFeedModeTabs<Value: Hashable>: View {
         .animation(reduceMotion ? nil : PDS.Motion.expand, value: selection)
     }
 }
+
+// MARK: - Sheet scaffold (title + close, muted body, one dominant action)
+
+/// Standard modal sheet anatomy (blueprint §4, Image 2): a plain title with a
+/// quiet ✕, muted body content, and exactly one dominant pill action. No
+/// stacked CTAs, no urgency chrome — the calm version of a bottom sheet.
+struct PDSSheet<Content: View>: View {
+    let title: String
+    let actionLabel: String
+    let onAction: () -> Void
+    let onClose: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.xl) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(PDS.TypeScale.sectionTitle)
+                    .foregroundStyle(AppPalette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: PDS.Space.md)
+
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+
+            content
+
+            Button(actionLabel, action: onAction)
+                .pdsButton(.primary)
+        }
+        .padding(.horizontal, PDS.Space.screenH)
+        .padding(.top, PDS.Space.xxl)
+        .padding(.bottom, PDS.Space.xxxl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .screenBackground()
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.hidden)
+    }
+}
+
+// MARK: - Limit prompt (free-tier seam: inline locked row + sheet variant)
+
+/// Inline locked row for free-tier limits: quiet lock, plain words about what
+/// Plus adds, one ghost action. Sits where the locked depth would render —
+/// never a modal ambush, never counts down, never begs.
+struct PDSLimitPromptRow: View {
+    let title: String
+    let detail: String
+    var actionLabel: String = "See Plus"
+    let onAction: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            HStack(alignment: .firstTextBaseline, spacing: PDS.Space.sm + 2) {
+                Image(systemName: "lock")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text(title)
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+            }
+
+            Text(detail)
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button(actionLabel, action: onAction)
+                .pdsButton(.ghost, fullWidth: false)
+                .padding(.leading, -22)
+        }
+        .padding(.vertical, PDS.Space.md)
+        .padding(.leading, PDS.Space.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(AppPalette.line)
+                .frame(width: 2)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Sheet variant for the moment a free limit is actually hit ("Saved
+/// scenarios are full"). One explainer, one action, quiet close — the honest
+/// version of an upsell: states the limit, never blocks what's already free.
+struct PDSLimitPromptSheet: View {
+    let title: String
+    let message: String
+    var actionLabel: String = "See Plus"
+    let onSeePlus: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        PDSSheet(
+            title: title,
+            actionLabel: actionLabel,
+            onAction: onSeePlus,
+            onClose: onClose
+        ) {
+            Text(message)
+                .font(PDS.TypeScale.body)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

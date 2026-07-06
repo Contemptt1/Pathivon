@@ -116,6 +116,12 @@ private struct ComparisonWorkbenchView: View {
     @ObservedObject var session: AppSession
     var showsDashboardBackButton = false
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var subscriptions = SubscriptionService.shared
+    @State private var showsPaywall = false
+
+    private var compareDepthUnlocked: Bool {
+        PlusGate.compareDepthUnlocked(hasPlus: subscriptions.hasPlus)
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -190,23 +196,34 @@ private struct ComparisonWorkbenchView: View {
                         }
 
                         CompareSection(title: "Dimension by dimension", eyebrow: "Breakdown") {
-                            VStack(spacing: 0) {
-                                ForEach(Array(comparison.rows.enumerated()), id: \.element.id) { index, row in
-                                    PDSCompareRow(
-                                        title: row.title,
-                                        leftLabel: comparison.currentLabel,
-                                        leftValue: row.currentValue,
-                                        rightLabel: comparison.alternateLabel,
-                                        rightValue: row.alternateValue,
-                                        leadingSide: row.winner == comparison.currentLabel ? .left : .right,
-                                        leadingBadgeLabel: row.winner,
-                                        readout: dimensionReadout(for: row, comparison: comparison)
-                                    )
+                            // Free/paid seam (blueprint §3.9/§3.16): full depth
+                            // is Plus once limits go live; inert until the
+                            // PaywallConfig flag flip.
+                            if compareDepthUnlocked {
+                                VStack(spacing: 0) {
+                                    ForEach(Array(comparison.rows.enumerated()), id: \.element.id) { index, row in
+                                        PDSCompareRow(
+                                            title: row.title,
+                                            leftLabel: comparison.currentLabel,
+                                            leftValue: row.currentValue,
+                                            rightLabel: comparison.alternateLabel,
+                                            rightValue: row.alternateValue,
+                                            leadingSide: row.winner == comparison.currentLabel ? .left : .right,
+                                            leadingBadgeLabel: row.winner,
+                                            readout: dimensionReadout(for: row, comparison: comparison)
+                                        )
 
-                                    if index < comparison.rows.count - 1 {
-                                        PDSDivider()
+                                        if index < comparison.rows.count - 1 {
+                                            PDSDivider()
+                                        }
                                     }
                                 }
+                            } else {
+                                PDSLimitPromptRow(
+                                    title: "The full breakdown is part of Plus",
+                                    detail: "Free compare keeps the summary, the decision gap, and what improves or gets weaker. Plus adds the dimension-by-dimension readout behind the call.",
+                                    onAction: { showsPaywall = true }
+                                )
                             }
                         }
 
@@ -218,10 +235,10 @@ private struct ComparisonWorkbenchView: View {
                             }
                         }
 
-                        // Honest free-state note reserving the Plus depth seam
-                        // (blueprint §3.9). Nothing is locked today — copy must
-                        // never imply otherwise while purchases are disabled.
-                        Text("You're seeing the full comparison. Deeper tradeoff breakdowns are planned for Pathivon Plus — the recommendation itself always stays free.")
+                        // Honest seam note (blueprint §3.9): copy tracks the
+                        // actual gate state so it never claims a lock that
+                        // isn't there — or hides one that is.
+                        Text(seamFootnote)
                             .font(.footnote)
                             .foregroundStyle(.tertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -249,6 +266,21 @@ private struct ComparisonWorkbenchView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .screenBackground()
+        .sheet(isPresented: $showsPaywall) {
+            NavigationStack {
+                PaywallView()
+            }
+        }
+    }
+
+    private var seamFootnote: String {
+        if !PlusGate.limitsActive {
+            return "You're seeing the full comparison. Deeper tradeoff breakdowns are planned for Pathivon Plus — the recommendation itself always stays free."
+        }
+        if compareDepthUnlocked {
+            return "You're seeing the full comparison as part of Pathivon Plus. The recommendation itself always stays free."
+        }
+        return "The recommendation and this comparison summary always stay free. Plus adds the dimension-by-dimension depth."
     }
 
     private var historicalComparison: HistoricalRecommendationComparison? {

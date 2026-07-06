@@ -23,6 +23,52 @@ enum PaywallConfig {
     static var allProductIDs: [String] { [monthlyProductID, annualProductID] }
 }
 
+// MARK: — Free / paid seam (approved 2026-07-02 pricing memo)
+//
+// Free = engine + recommendation + 3 saved scenarios + basic compare.
+// Plus = full compare depth, unlimited saves/history, full evidence trail.
+// These constants ARE the seam: call sites gate through `PlusGate`, so the
+// eventual flag flip changes behavior without touching any surface.
+
+enum PlusEntitlements {
+    /// Saved scenarios a free account can keep.
+    static let freeSavedScenarioLimit = 3
+    /// The full dimension-by-dimension compare breakdown is Plus depth;
+    /// free keeps the summary, decision gap, and gain/give-up readouts.
+    static let compareDepthRequiresPlus = true
+    /// The deep per-figure evidence trail is Plus. Base citations on every
+    /// sourced figure stay free on every tier — provenance is positioning,
+    /// never a lock. (No deep-trail surface exists yet; nothing to gate.)
+    static let deepEvidenceTrailRequiresPlus = true
+}
+
+/// Pure gating decisions for the free/paid seam. Honest by construction:
+/// limits never enforce while purchases are disabled — the app must not lock
+/// anything the user has no way to unlock.
+enum PlusGate {
+    /// True when free-tier limits actually apply.
+    static var limitsActive: Bool {
+        #if DEBUG
+        // Screenshot/verification hook (same convention as the other
+        // -PathivonDebug* args). Never ships: DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugSimulatePlusLimits") {
+            return true
+        }
+        #endif
+        return PaywallConfig.purchasesEnabled
+    }
+
+    static func canSaveNewScenario(currentCount: Int, hasPlus: Bool) -> Bool {
+        guard limitsActive, !hasPlus else { return true }
+        return currentCount < PlusEntitlements.freeSavedScenarioLimit
+    }
+
+    static func compareDepthUnlocked(hasPlus: Bool) -> Bool {
+        guard limitsActive, PlusEntitlements.compareDepthRequiresPlus else { return true }
+        return hasPlus
+    }
+}
+
 // MARK: — Subscription state
 
 enum SubscriptionState: Equatable {
@@ -45,6 +91,10 @@ enum SubscriptionState: Equatable {
 /// service reports `.disabled`, never fakes products, and refuses purchases.
 @MainActor
 final class SubscriptionService: ObservableObject {
+    /// One app-wide instance so limit-prompt call sites and the paywall see
+    /// the same entitlement state (and only one transaction listener runs).
+    static let shared = SubscriptionService()
+
     @Published private(set) var state: SubscriptionState = PaywallConfig.purchasesEnabled ? .loading : .disabled
     @Published private(set) var products: [Product] = []
 

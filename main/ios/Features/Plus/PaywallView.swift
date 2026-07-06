@@ -7,7 +7,7 @@ import StoreKit
 /// a "pricing not final" state, and nothing is purchasable.
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var subscriptions = SubscriptionService()
+    @ObservedObject private var subscriptions = SubscriptionService.shared
     @State private var purchaseMessage: String?
 
     var body: some View {

@@ -11,8 +11,11 @@ struct SimulatorOverviewView: View {
     let onOpenProfile: () -> Void
     let showsDashboardBackButton: Bool
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var subscriptions = SubscriptionService.shared
     @State private var showsPlusOffer = true
     @State private var scenarioSaveState: SimulatorSaveState = .idle
+    @State private var showsSaveLimitPrompt = false
+    @State private var showsPaywall = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -127,6 +130,38 @@ struct SimulatorOverviewView: View {
         .navigationBarBackButtonHidden()
         .enablesInteractivePopGesture()
         .screenBackground()
+        .onAppear {
+            #if DEBUG
+            // Screenshot hook (same convention as -PathivonDebugOpenWorkbench):
+            // presents the save-limit sheet directly. The short delay lets the
+            // hierarchy finish attaching first. Never ships: DEBUG-only.
+            if ProcessInfo.processInfo.arguments.contains("-PathivonDebugShowSaveLimitSheet") {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(700))
+                    showsSaveLimitPrompt = true
+                }
+            }
+            #endif
+        }
+        .sheet(isPresented: $showsSaveLimitPrompt) {
+            PDSLimitPromptSheet(
+                title: "Saved scenarios are full",
+                message: "Free accounts keep \(PlusEntitlements.freeSavedScenarioLimit) saved scenarios. Pathivon Plus lifts the limit — everything you've already saved stays yours either way.",
+                onSeePlus: {
+                    showsSaveLimitPrompt = false
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        showsPaywall = true
+                    }
+                },
+                onClose: { showsSaveLimitPrompt = false }
+            )
+        }
+        .sheet(isPresented: $showsPaywall) {
+            NavigationStack {
+                PaywallView()
+            }
+        }
     }
 
     private var activeSavedScenarioID: UUID? {
@@ -138,6 +173,15 @@ struct SimulatorOverviewView: View {
 
     private func saveScenario() {
         guard scenarioSaveState != .saving else { return }
+        // Free/paid seam (blueprint §3.16): inert while purchases are
+        // disabled — PlusGate.limitsActive stays false until the flag flip.
+        guard PlusGate.canSaveNewScenario(
+            currentCount: session.savedScenarios.count,
+            hasPlus: subscriptions.hasPlus
+        ) else {
+            showsSaveLimitPrompt = true
+            return
+        }
         scenarioSaveState = .saving
         Task {
             await session.saveCurrentScenario()
