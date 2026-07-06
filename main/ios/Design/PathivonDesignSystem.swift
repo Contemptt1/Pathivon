@@ -1325,6 +1325,46 @@ struct PDSFeedModeTabs<Value: Hashable>: View {
     }
 }
 
+// MARK: - Loading ring (media loads — determinate arc, IG reference)
+
+/// Thin white progress ring for photo/video loads (founder spec 2026-07-06):
+/// a determinate arc growing clockwise from 12 o'clock when progress is
+/// known, a short spinning arc when it isn't. Replaces the stock spoked
+/// spinner on media canvases; fixed white because those canvases are dark.
+struct PDSLoadingRing: View {
+    /// Load fraction 0...1, or nil while unknown (indeterminate spin).
+    var progress: Double?
+    var diameter: CGFloat = 36
+    var lineWidth: CGFloat = 3.5
+    @State private var spinAngle: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.22), lineWidth: lineWidth)
+
+            Circle()
+                .trim(from: 0, to: progress.map { max(0.03, min(1, $0)) } ?? 0.3)
+                .stroke(
+                    Color.white,
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .rotationEffect(.degrees(progress == nil && !reduceMotion ? spinAngle : 0))
+                .animation(.easeOut(duration: 0.2), value: progress)
+        }
+        .frame(width: diameter, height: diameter)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 1.0).repeatForever(autoreverses: false)) {
+                spinAngle = 360
+            }
+        }
+        .accessibilityLabel("Loading")
+    }
+}
+
 // MARK: - Remote image (session-only in-memory cache)
 
 /// Session-scoped image store for feed media. NSCache keeps decoded images
@@ -1339,19 +1379,75 @@ private enum PDSRemoteImageStore {
         cache.totalCostLimit = 64 * 1024 * 1024
         return cache
     }()
+}
 
-    static let session: URLSession = {
-        URLSession(configuration: .ephemeral)
-    }()
+/// Byte-progress download so the loading ring can show real load status
+/// (URLSession's async APIs report nothing until completion). The session's
+/// default delegate queue is serial, so the mutable state is safe.
+private final class PDSImageDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private var received = Data()
+    private var expectedBytes: Int64 = -1
+    private let onProgress: @Sendable (Double) -> Void
+    private let onComplete: @Sendable (Data?) -> Void
+
+    init(
+        onProgress: @escaping @Sendable (Double) -> Void,
+        onComplete: @escaping @Sendable (Data?) -> Void
+    ) {
+        self.onProgress = onProgress
+        self.onComplete = onComplete
+    }
+
+    static func download(
+        url: URL,
+        onProgress: @escaping @Sendable (Double) -> Void
+    ) async -> Data? {
+        await withCheckedContinuation { continuation in
+            let delegate = PDSImageDownloadDelegate(onProgress: onProgress) { data in
+                continuation.resume(returning: data)
+            }
+            let session = URLSession(
+                configuration: .ephemeral,
+                delegate: delegate,
+                delegateQueue: nil
+            )
+            session.dataTask(with: url).resume()
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        expectedBytes = response.expectedContentLength
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        received.append(data)
+        if expectedBytes > 0 {
+            onProgress(Double(received.count) / Double(expectedBytes))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        onComplete(error == nil ? received : nil)
+        session.finishTasksAndInvalidate()
+    }
 }
 
 /// Drop-in replacement for bare `AsyncImage` in feed media: same
 /// resizable/fill rendering, but loaded images stay cached for the session
 /// instead of re-downloading every time the card leaves and re-enters view.
+/// While loading, a white PDSLoadingRing shows the real byte progress.
 struct PDSRemoteImage<Placeholder: View>: View {
     let url: URL?
     private let placeholder: Placeholder
     @State private var loadedImage: UIImage?
+    @State private var loadProgress: Double?
+    @State private var didFail = false
 
     init(url: URL?, @ViewBuilder placeholder: () -> Placeholder) {
         self.url = url
@@ -1365,6 +1461,11 @@ struct PDSRemoteImage<Placeholder: View>: View {
                 .scaledToFill()
         } else {
             placeholder
+                .overlay {
+                    if url != nil, !didFail {
+                        PDSLoadingRing(progress: loadProgress)
+                    }
+                }
                 .task(id: url) {
                     await load()
                 }
@@ -1379,10 +1480,19 @@ struct PDSRemoteImage<Placeholder: View>: View {
 
     private func load() async {
         guard let url,
-              PDSRemoteImageStore.cache.object(forKey: url as NSURL) == nil,
-              let (data, _) = try? await PDSRemoteImageStore.session.data(from: url),
-              let image = UIImage(data: data)
+              PDSRemoteImageStore.cache.object(forKey: url as NSURL) == nil
         else { return }
+
+        let data = await PDSImageDownloadDelegate.download(url: url) { fraction in
+            Task { @MainActor in
+                loadProgress = fraction
+            }
+        }
+
+        guard let data, let image = UIImage(data: data) else {
+            didFail = true
+            return
+        }
 
         let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? data.count
         PDSRemoteImageStore.cache.setObject(image, forKey: url as NSURL, cost: cost)

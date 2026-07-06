@@ -323,11 +323,14 @@ private final class FeedVideoPlayerModel: ObservableObject {
     @Published var isPlaying = false
     @Published var didFail = false
     @Published var progress: Double = 0
+    /// Fraction of the video buffered so far — drives the loading ring.
+    @Published var bufferedProgress: Double?
     @Published private(set) var durationSeconds: Double?
 
     nonisolated(unsafe) private var timeObserver: Any?
     private var timeControlObservation: NSKeyValueObservation?
     private var itemStatusObservation: NSKeyValueObservation?
+    private var bufferObservation: NSKeyValueObservation?
 
     init(urlString: String) {
         if let url = URL(string: urlString) {
@@ -340,6 +343,17 @@ private final class FeedVideoPlayerModel: ObservableObject {
                         self.didFail = true
                         self.isBuffering = false
                     }
+                }
+            }
+            bufferObservation = item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] item, _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    let duration = item.duration.seconds
+                    guard duration.isFinite, duration > 0,
+                          let range = item.loadedTimeRanges.last?.timeRangeValue
+                    else { return }
+                    let bufferedEnd = range.start.seconds + range.duration.seconds
+                    self.bufferedProgress = max(0, min(1, bufferedEnd / duration))
                 }
             }
         } else {
@@ -440,9 +454,7 @@ private struct FeedVideoPlayerCard: View {
             FeedVideoSurface(player: model.player)
 
             if model.isBuffering {
-                ProgressView()
-                    .tint(.white)
-                    .controlSize(.large)
+                PDSLoadingRing(progress: model.bufferedProgress)
             }
 
             if model.didFail {
@@ -582,9 +594,7 @@ private struct FeedVideoFullscreenView: View {
                 .ignoresSafeArea()
 
             if model.isBuffering {
-                ProgressView()
-                    .tint(.white)
-                    .controlSize(.large)
+                PDSLoadingRing(progress: model.bufferedProgress)
             }
 
             if showsControls {

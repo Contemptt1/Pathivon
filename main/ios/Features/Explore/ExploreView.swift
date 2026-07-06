@@ -29,11 +29,18 @@ struct ExploreView: View {
             ? feedItems.filter { $0.post.kind == .marketUpdate }
             : feedItems.filter { $0.post.kind != .marketUpdate }
 
+        // Collapsing layout (founder spec 2026-07-06): the title, subtitle,
+        // mode toggle, and search scroll away under the top bar; the Topics
+        // row pins beneath the bar and the section label below it tracks the
+        // selected topic. The pinned header needs the chrome height as a
+        // safe-area inset (not content padding) so it sticks below the bar.
         ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: PDS.Space.xxl) {
+            LazyVStack(alignment: .leading, spacing: PDS.Space.xxl, pinnedViews: [.sectionHeaders]) {
                 ExploreHeader(anchorLabel: anchorLabel)
+                    .padding(.horizontal, 20)
 
                 ExploreModePicker(selectedMode: $selectedMode)
+                    .padding(.horizontal, 20)
 
                 PDSSearchBar(
                     text: $searchText,
@@ -41,47 +48,41 @@ struct ExploreView: View {
                         ? "Search news, topics, industries, or schools"
                         : "Search voices, posts, educators, or organizations"
                 )
+                .padding(.horizontal, 20)
 
-                ExploreSection(title: "Topics", eyebrow: "Browse") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: PDS.Space.xl) {
-                            ForEach(topicLabels, id: \.self) { topic in
-                                ExploreTopicChip(
-                                    title: topic,
-                                    isSelected: selectedTopic == topic
-                                ) {
-                                    selectedTopic = topic
+                Section {
+                    Group {
+                        if selectedMode == .news {
+                            ExploreSection(title: "Market updates", eyebrow: sectionEyebrow) {
+                                feedList(items: visibleFeedItems)
+                            }
+                        } else {
+                            ExploreSection(title: "Trusted voices", eyebrow: sectionEyebrow) {
+                                feedList(items: visibleFeedItems)
+                            }
+
+                            ExploreSection(title: "Recommended creators", eyebrow: "Who to follow") {
+                                VStack(spacing: 0) {
+                                    ForEach(Array(featuredCreators.enumerated()), id: \.element.id) { index, creator in
+                                        ExploreCreatorRow(session: session, creator: creator)
+
+                                        if index < featuredCreators.count - 1 {
+                                            ExploreDivider()
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-
-                if selectedMode == .news {
-                    ExploreSection(title: "Market updates", eyebrow: "For you") {
-                        feedList(items: visibleFeedItems)
-                    }
-                } else {
-                    ExploreSection(title: "Trusted voices", eyebrow: "Verified creators") {
-                        feedList(items: visibleFeedItems)
-                    }
-
-                    ExploreSection(title: "Recommended creators", eyebrow: "Who to follow") {
-                        VStack(spacing: 0) {
-                            ForEach(Array(featuredCreators.enumerated()), id: \.element.id) { index, creator in
-                                ExploreCreatorRow(session: session, creator: creator)
-
-                                if index < featuredCreators.count - 1 {
-                                    ExploreDivider()
-                                }
-                            }
-                        }
-                    }
+                    .padding(.horizontal, 20)
+                } header: {
+                    topicsBar(topicLabels: topicLabels)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, topContentInset)
             .padding(.bottom, 108)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: topContentInset)
         }
         .rootChromeVisibilityDrag(
             lastDirection: $lastScrollDirection,
@@ -129,6 +130,42 @@ struct ExploreView: View {
                         .padding(.vertical, PDS.Space.md)
                 }
             }
+        }
+    }
+
+    /// Section label under the topics row follows the selected category
+    /// (was hard-stuck on "For you").
+    private var sectionEyebrow: String {
+        selectedTopic == "For You" ? "For you" : selectedTopic
+    }
+
+    /// Pinned topics bar: opaque canvas so posts scroll cleanly underneath,
+    /// hairline base to read as a bar once stuck.
+    private func topicsBar(topicLabels: [String]) -> some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            PDSSectionHeader(title: "Topics", eyebrow: "Browse")
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: PDS.Space.xl) {
+                    ForEach(topicLabels, id: \.self) { topic in
+                        ExploreTopicChip(
+                            title: topic,
+                            isSelected: selectedTopic == topic
+                        ) {
+                            selectedTopic = topic
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, PDS.Space.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppPalette.pageBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(AppPalette.line)
+                .frame(height: PDS.Border.hairline)
         }
     }
 
@@ -223,12 +260,22 @@ private struct ExploreTopicChip: View {
                     .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(isSelected ? AppPalette.navy : AppPalette.ink)
 
+                // Selected: the navy underline stretches across the full
+                // title width; unselected keeps the short quiet tick.
                 Rectangle()
-                    .fill(isSelected ? AppPalette.navy : AppPalette.line)
+                    .fill(AppPalette.line)
                     .frame(width: 22, height: 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .leading) {
+                        Rectangle()
+                            .fill(AppPalette.navy)
+                            .frame(height: 2)
+                            .frame(maxWidth: isSelected ? .infinity : 0, alignment: .leading)
+                    }
             }
             .padding(.vertical, PDS.Space.xs)
             .contentShape(Rectangle())
+            .animation(.easeInOut(duration: 0.2), value: isSelected)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])

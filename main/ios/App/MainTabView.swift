@@ -416,7 +416,10 @@ struct MainTabView: View {
     }
 
     private var canInteractWithSidebar: Bool {
-        selectedTab != .profile
+        // Founder fix 2026-07-06: the drawer opens from every tab, including
+        // Profile/Settings (both the avatar tap and the edge pan were dead
+        // there).
+        true
     }
 
     private var rootChromeColor: Color {

@@ -17,6 +17,7 @@ struct HomeView: View {
     // SwiftUI's .refreshable only works on List, not ScrollView — the feed's
     // pull-to-refresh is driven manually off the pull distance instead.
     @State private var hasArmedPullRefresh = false
+    @State private var containerTopY: CGFloat = 0
     #if DEBUG
     // Screenshot hooks (same convention as -PathivonDebugInitialTab): open
     // the first feed post's detail or its creator's public profile directly.
@@ -31,11 +32,15 @@ struct HomeView: View {
 
         ZStack(alignment: .top) {
             ScrollView(showsIndicators: false) {
+                // Pull distance = how far the content's top marker travels
+                // below the container's top, measured in GLOBAL space (the
+                // named-coordinate-space variant read 0 on device, so the
+                // pull never registered).
                 GeometryReader { proxy in
                     Color.clear
                         .preference(
                             key: HomePullDistancePreferenceKey.self,
-                            value: max(proxy.frame(in: .named("homeFeedScroll")).minY, 0)
+                            value: proxy.frame(in: .global).minY
                         )
                 }
                 .frame(height: 0)
@@ -72,7 +77,15 @@ struct HomeView: View {
                 .padding(.top, topContentInset + 8)
                 .padding(.bottom, 108)
             }
-            .coordinateSpace(name: "homeFeedScroll")
+            .background {
+                GeometryReader { proxy in
+                    Color.clear
+                        .preference(
+                            key: HomeContainerTopPreferenceKey.self,
+                            value: proxy.frame(in: .global).minY
+                        )
+                }
+            }
 
             HomePullRefreshIndicator(
                 progress: pullProgress,
@@ -114,18 +127,26 @@ struct HomeView: View {
             }
         }
         #endif
+        .onPreferenceChange(HomeContainerTopPreferenceKey.self) { value in
+            containerTopY = value
+        }
         .onPreferenceChange(HomePullDistancePreferenceKey.self) { value in
-            pullDistance = value
+            handlePullChange(markerTopY: value)
+        }
+    }
 
-            // Manual pull-to-refresh: fire once when the pull crosses the
-            // threshold; re-arm only after the feed settles back near rest.
-            if value > 88, !hasArmedPullRefresh, !session.isRefreshingDashboardFeed {
-                hasArmedPullRefresh = true
-                triggerRefreshHaptic()
-                Task { await session.refreshDashboardFeed() }
-            } else if value < 8, hasArmedPullRefresh, !session.isRefreshingDashboardFeed {
-                hasArmedPullRefresh = false
-            }
+    private func handlePullChange(markerTopY: CGFloat) {
+        let distance = max(0, markerTopY - containerTopY)
+        pullDistance = distance
+
+        // Manual pull-to-refresh: fire once when the pull crosses the
+        // threshold; re-arm only after the feed settles back near rest.
+        if distance > 64, !hasArmedPullRefresh, !session.isRefreshingDashboardFeed {
+            hasArmedPullRefresh = true
+            triggerRefreshHaptic()
+            Task { await session.refreshDashboardFeed() }
+        } else if distance < 6, hasArmedPullRefresh, !session.isRefreshingDashboardFeed {
+            hasArmedPullRefresh = false
         }
     }
 
@@ -207,6 +228,14 @@ private struct HomePullRefreshIndicator: View {
 }
 
 private struct HomePullDistancePreferenceKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+private struct HomeContainerTopPreferenceKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
 
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
