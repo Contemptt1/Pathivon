@@ -14,6 +14,9 @@ struct HomeView: View {
     let onTopAvatarVisibilityChange: (Bool) -> Void
     @State private var lastScrollDirection: RootChromeScrollDirection?
     @State private var pullDistance: CGFloat = 0
+    // SwiftUI's .refreshable only works on List, not ScrollView — the feed's
+    // pull-to-refresh is driven manually off the pull distance instead.
+    @State private var hasArmedPullRefresh = false
     #if DEBUG
     // Screenshot hooks (same convention as -PathivonDebugInitialTab): open
     // the first feed post's detail or its creator's public profile directly.
@@ -75,8 +78,8 @@ struct HomeView: View {
                 progress: pullProgress,
                 isRefreshing: session.isRefreshingDashboardFeed
             )
-            .padding(.top, max(10, topContentInset - 26))
-            .offset(y: min(pullDistance * 0.38, 26))
+            .padding(.top, topContentInset + 10)
+            .offset(y: min(pullDistance * 0.38, 30))
             .allowsHitTesting(false)
         }
         .rootChromeVisibilityDrag(
@@ -113,10 +116,16 @@ struct HomeView: View {
         #endif
         .onPreferenceChange(HomePullDistancePreferenceKey.self) { value in
             pullDistance = value
-        }
-        .refreshable {
-            triggerRefreshHaptic()
-            await session.refreshDashboardFeed()
+
+            // Manual pull-to-refresh: fire once when the pull crosses the
+            // threshold; re-arm only after the feed settles back near rest.
+            if value > 88, !hasArmedPullRefresh, !session.isRefreshingDashboardFeed {
+                hasArmedPullRefresh = true
+                triggerRefreshHaptic()
+                Task { await session.refreshDashboardFeed() }
+            } else if value < 8, hasArmedPullRefresh, !session.isRefreshingDashboardFeed {
+                hasArmedPullRefresh = false
+            }
         }
     }
 
@@ -155,9 +164,11 @@ struct HomeView: View {
 private struct HomePullRefreshIndicator: View {
     let progress: CGFloat
     let isRefreshing: Bool
+    @State private var spinAngle: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var displayedProgress: CGFloat {
-        isRefreshing ? 1 : min(progress, 1)
+        isRefreshing ? 0.78 : min(progress, 1)
     }
 
     var body: some View {
@@ -173,20 +184,25 @@ private struct HomePullRefreshIndicator: View {
                     Color.white,
                     style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
                 )
-                .rotationEffect(.degrees(rotationAngle))
+                .rotationEffect(.degrees(isRefreshing ? spinAngle : Double(progress) * 300))
         }
         .frame(width: 26, height: 26)
-        .scaleEffect(0.76 + min(progress, 1) * 0.3)
+        .scaleEffect(isRefreshing ? 1 : 0.76 + min(progress, 1) * 0.3)
         .opacity(shouldShow ? min(1, max(progress * 1.4, isRefreshing ? 1 : 0.18)) : 0)
         .animation(.easeOut(duration: 0.16), value: progress)
         .animation(.easeOut(duration: 0.16), value: isRefreshing)
-    }
-
-    private var rotationAngle: Double {
-        if isRefreshing {
-            return 360
+        .onChange(of: isRefreshing) { _, refreshing in
+            if refreshing, !reduceMotion {
+                spinAngle = 0
+                withAnimation(.linear(duration: 0.85).repeatForever(autoreverses: false)) {
+                    spinAngle = 360
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    spinAngle = 0
+                }
+            }
         }
-        return Double(progress) * 300
     }
 }
 
@@ -227,27 +243,46 @@ private struct HomeFeedEmptyState: View {
     }
 }
 
-/// Skeleton shape of a feed card while the first page loads — white-tinted
-/// because the Home canvas is always navy regardless of system scheme.
+/// One ghost post with the PDS gloss sweep while the first page loads
+/// (founder spec 2026-07-06, Instagram reference: the page opens first,
+/// a single shimmering post template holds the space, real posts replace
+/// it). White-tinted because the Home canvas is always navy.
 private struct HomeFeedSkeleton: View {
+    private let ghost = Color.white.opacity(0.10)
+    private let ghostBright = Color.white.opacity(0.13)
+
     var body: some View {
-        VStack(alignment: .leading, spacing: PDS.Space.xl) {
-            ForEach(0..<3, id: \.self) { _ in
-                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
-                    HStack {
-                        PDSSkeleton(width: 64, height: 10, tint: .white.opacity(0.10))
-                        Spacer()
-                        PDSSkeleton(width: 48, height: 10, tint: .white.opacity(0.10))
-                    }
-                    PDSSkeleton(width: 150, height: 14, tint: .white.opacity(0.10))
-                    PDSSkeleton(height: 16, tint: .white.opacity(0.12))
-                    PDSSkeleton(height: 12, tint: .white.opacity(0.10))
-                    PDSSkeleton(width: 230, height: 12, tint: .white.opacity(0.10))
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            HStack(spacing: PDS.Space.sm + 2) {
+                Circle()
+                    .fill(ghostBright)
+                    .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 6) {
+                    PDSSkeleton(width: 120, height: 11, tint: ghostBright)
+                    PDSSkeleton(width: 76, height: 9, tint: ghost)
                 }
-                .padding(.vertical, PDS.Space.lg)
+                Spacer()
+            }
+
+            PDSSkeleton(width: 260, height: 15, tint: ghostBright)
+            PDSSkeleton(height: 11, tint: ghost)
+            PDSSkeleton(width: 210, height: 11, tint: ghost)
+
+            RoundedRectangle(cornerRadius: PDS.Radius.lg, style: .continuous)
+                .fill(ghost)
+                .frame(height: 190)
+                .frame(maxWidth: .infinity)
+
+            HStack(spacing: PDS.Space.sm) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Capsule()
+                        .fill(ghost)
+                        .frame(width: 68, height: 20)
+                }
             }
         }
-        .padding(.top, PDS.Space.md)
+        .padding(.vertical, PDS.Space.xl)
+        .pdsShimmer()
         .accessibilityElement()
         .accessibilityLabel("Loading feed")
     }

@@ -509,6 +509,47 @@ struct PDSSkeleton: View {
     }
 }
 
+/// Glossy loading sweep (Instagram-style): a soft highlight band travels
+/// across the placeholder shapes while content loads. Apply to a skeleton
+/// container; the sweep is masked to the content so only the shapes gleam.
+private struct PDSShimmerModifier: ViewModifier {
+    var highlight: Color = .white
+    @State private var phase: CGFloat = -0.6
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if !reduceMotion {
+                    GeometryReader { proxy in
+                        LinearGradient(
+                            colors: [.clear, highlight.opacity(0.30), .clear],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .frame(width: proxy.size.width * 0.55)
+                        .offset(x: phase * proxy.size.width * 1.7)
+                    }
+                    .mask(content)
+                    .allowsHitTesting(false)
+                }
+            }
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.linear(duration: 1.25).repeatForever(autoreverses: false)) {
+                    phase = 1.1
+                }
+            }
+    }
+}
+
+extension View {
+    /// Apply the PDS gloss sweep to skeleton/placeholder content.
+    func pdsShimmer(highlight: Color = .white) -> some View {
+        modifier(PDSShimmerModifier(highlight: highlight))
+    }
+}
+
 /// A stack of skeleton lines for list-style loading.
 struct PDSSkeletonRows: View {
     var count: Int = 4

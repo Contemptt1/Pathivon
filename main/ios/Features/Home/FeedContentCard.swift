@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 // Feed post card and its media/tag subviews, extracted verbatim from
@@ -253,6 +254,8 @@ private struct FeedMediaAttachmentCard: View {
                 PDSRemoteImage(url: url) {
                     placeholder
                 }
+            } else if attachment.mediaType == .video {
+                FeedVideoPlayerCard(urlString: attachment.url)
             } else {
                 placeholder
             }
@@ -299,6 +302,328 @@ struct FlexibleTagList: View {
                         .clipShape(Capsule())
                 }
             }
+        }
+    }
+}
+
+// MARK: - Feed video player (Instagram-style, founder spec 2026-07-06)
+//
+// In-feed: autoplays muted; buffering shows a spinner on black; a duration
+// badge sits bottom-right and fades after ~3s of viewing. Tapping toggles
+// controls: center play/pause, bottom scrubber, and a fullscreen button.
+// Fullscreen presents the same player (sound on) with the same controls.
+
+@MainActor
+private final class FeedVideoPlayerModel: ObservableObject {
+    // nonisolated(unsafe): deinit runs off the main actor and must remove
+    // the periodic observer; AVPlayer's add/removeTimeObserver are
+    // thread-safe, and nothing else touches these off-actor.
+    nonisolated(unsafe) let player: AVPlayer
+    @Published var isBuffering = true
+    @Published var isPlaying = false
+    @Published var didFail = false
+    @Published var progress: Double = 0
+    @Published private(set) var durationSeconds: Double?
+
+    nonisolated(unsafe) private var timeObserver: Any?
+    private var timeControlObservation: NSKeyValueObservation?
+    private var itemStatusObservation: NSKeyValueObservation?
+
+    init(urlString: String) {
+        if let url = URL(string: urlString) {
+            let item = AVPlayerItem(url: url)
+            player = AVPlayer(playerItem: item)
+            itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if item.status == .failed {
+                        self.didFail = true
+                        self.isBuffering = false
+                    }
+                }
+            }
+        } else {
+            player = AVPlayer()
+            didFail = true
+            isBuffering = false
+        }
+
+        player.isMuted = true
+        timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+            Task { @MainActor in
+                guard let self, !self.didFail else { return }
+                self.isBuffering = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                self.isPlaying = player.timeControlStatus == .playing
+            }
+        }
+
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] time in
+            Task { @MainActor in
+                guard let self,
+                      let duration = self.player.currentItem?.duration.seconds,
+                      duration.isFinite, duration > 0
+                else { return }
+                self.durationSeconds = duration
+                self.progress = max(0, min(1, time.seconds / duration))
+            }
+        }
+    }
+
+    deinit {
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+        }
+    }
+
+    var durationLabel: String? {
+        guard let durationSeconds, durationSeconds.isFinite else { return nil }
+        let total = Int(durationSeconds.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    func togglePlayback() {
+        isPlaying ? player.pause() : player.play()
+    }
+
+    func seek(toProgress target: Double) {
+        guard let durationSeconds else { return }
+        let clamped = max(0, min(1, target))
+        player.seek(
+            to: CMTime(seconds: clamped * durationSeconds, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
+        progress = clamped
+    }
+}
+
+/// AVPlayerLayer host — black canvas, aspect-fit video.
+private struct FeedVideoSurface: UIViewRepresentable {
+    let player: AVPlayer
+
+    final class PlayerLayerView: UIView {
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+
+    func makeUIView(context: Context) -> PlayerLayerView {
+        let view = PlayerLayerView()
+        view.backgroundColor = .black
+        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.player = player
+        return view
+    }
+
+    func updateUIView(_ view: PlayerLayerView, context: Context) {
+        view.playerLayer.player = player
+    }
+}
+
+private struct FeedVideoPlayerCard: View {
+    @StateObject private var model: FeedVideoPlayerModel
+    @State private var showsControls = false
+    @State private var showsDurationBadge = true
+    @State private var isFullscreen = false
+    @State private var controlsHideTask: Task<Void, Never>?
+
+    init(urlString: String) {
+        _model = StateObject(wrappedValue: FeedVideoPlayerModel(urlString: urlString))
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black
+
+            FeedVideoSurface(player: model.player)
+
+            if model.isBuffering {
+                ProgressView()
+                    .tint(.white)
+                    .controlSize(.large)
+            }
+
+            if model.didFail {
+                VStack(spacing: 6) {
+                    Image(systemName: "play.slash")
+                        .font(.system(size: 22, weight: .regular))
+                    Text("Video unavailable")
+                        .font(.caption)
+                }
+                .foregroundStyle(.white.opacity(0.7))
+            }
+
+            if showsControls, !model.didFail {
+                FeedVideoControlsOverlay(
+                    model: model,
+                    onFullscreen: {
+                        isFullscreen = true
+                        setControls(visible: false)
+                    }
+                )
+                .transition(.opacity)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard !model.didFail else { return }
+            setControls(visible: !showsControls)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let label = model.durationLabel, showsDurationBadge, !showsControls {
+                Text(label)
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.black.opacity(0.55))
+                    .clipShape(Capsule())
+                    .padding(8)
+                    .transition(.opacity)
+            }
+        }
+        .onAppear {
+            model.player.isMuted = true
+            model.player.play()
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                withAnimation(.easeOut(duration: 0.4)) {
+                    showsDurationBadge = false
+                }
+            }
+        }
+        .onDisappear {
+            if !isFullscreen {
+                model.player.pause()
+            }
+        }
+        .fullScreenCover(isPresented: $isFullscreen) {
+            FeedVideoFullscreenView(model: model)
+        }
+    }
+
+    private func setControls(visible: Bool) {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            showsControls = visible
+        }
+        controlsHideTask?.cancel()
+        guard visible else { return }
+        controlsHideTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3.5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                showsControls = false
+            }
+        }
+    }
+}
+
+private struct FeedVideoControlsOverlay: View {
+    @ObservedObject var model: FeedVideoPlayerModel
+    let onFullscreen: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.35)
+
+            Button {
+                model.togglePlayback()
+            } label: {
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 54, height: 54)
+                    .background(.black.opacity(0.5))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+
+            VStack {
+                Spacer()
+                HStack(spacing: 10) {
+                    Slider(
+                        value: Binding(
+                            get: { model.progress },
+                            set: { model.seek(toProgress: $0) }
+                        ),
+                        in: 0...1
+                    )
+                    .tint(.white)
+
+                    Button(action: onFullscreen) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            }
+        }
+    }
+}
+
+private struct FeedVideoFullscreenView: View {
+    @ObservedObject var model: FeedVideoPlayerModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var showsControls = true
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            FeedVideoSurface(player: model.player)
+                .ignoresSafeArea()
+
+            if model.isBuffering {
+                ProgressView()
+                    .tint(.white)
+                    .controlSize(.large)
+            }
+
+            if showsControls {
+                FeedVideoControlsOverlay(model: model, onFullscreen: { dismiss() })
+                    .transition(.opacity)
+
+                VStack {
+                    HStack {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 38, height: 38)
+                                .background(.black.opacity(0.5))
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    Spacer()
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                showsControls.toggle()
+            }
+        }
+        .onAppear {
+            // Expanded view plays with sound (feed stays muted).
+            model.player.isMuted = false
+            model.player.play()
+        }
+        .onDisappear {
+            model.player.isMuted = true
         }
     }
 }
