@@ -34,6 +34,20 @@ final class AppSession: ObservableObject {
         static let session = "pathivon.session"
     }
 
+    /// Founder-set page sizes (2026-07-06): content loads in small pages and
+    /// stays in memory for the session only — nothing is persisted to disk,
+    /// so a full app close restarts the load cycle.
+    enum ContentPageSize {
+        /// Posts per feed page (spec: 6–8 at a time).
+        static let posts = 8
+        /// Accounts per follows/followers page.
+        static let follows = 20
+        /// Comments and reposts ride with posts.
+        static let postActivity = 8
+        /// Saved scenarios shown on the Simulator rail.
+        static let savedScenariosDisplay = 6
+    }
+
     private let defaults: UserDefaults
     private let authService: AuthServicing
     private let profileService: ProfileServicing
@@ -53,7 +67,7 @@ final class AppSession: ObservableObject {
     private var schoolSpecificPathCache: [String: [AcademicPathOption]] = [:]
     private var schoolSpecificMajorCoverageCache: [String: MajorCoverageState] = [:]
     private var lastPersistedRecommendationSignature: String?
-    private let dashboardFeedPageSize = 18
+    private let dashboardFeedPageSize = ContentPageSize.posts
     private let deviceIdentityStore = DeviceGuestIdentityStore()
     private var oldestLoadedDashboardPostDate: Date?
     private var newestLoadedDashboardPostDate: Date?
@@ -1929,12 +1943,51 @@ final class AppSession: ObservableObject {
         }
 
         do {
-            let comments = try await contentService.fetchComments(for: creatorPostID)
+            let comments = try await contentService.fetchComments(
+                for: creatorPostID,
+                offset: 0,
+                limit: ContentPageSize.postActivity
+            )
             commentsByPostID[post.id] = comments
-            commentCountsByPostID[post.id] = comments.count
+            // A short page means we have them all; a full page means the
+            // interaction-state count (if any) stays authoritative.
+            if comments.count < ContentPageSize.postActivity {
+                commentCountsByPostID[post.id] = comments.count
+            } else {
+                commentCountsByPostID[post.id] = max(commentCountsByPostID[post.id] ?? 0, comments.count)
+            }
         } catch {
             commentsByPostID[post.id] = []
             syncStatusMessage = "Comments could not be loaded: \(error.localizedDescription)"
+        }
+    }
+
+    /// Loads the next comment page for a post. Returns true while more pages
+    /// may exist (the fetched page came back full).
+    func fetchMoreComments(for post: DashboardContentPost) async -> Bool {
+        guard post.kind != .marketUpdate, let creatorPostID = UUID(uuidString: post.id) else {
+            return false
+        }
+
+        let loaded = commentsByPostID[post.id] ?? []
+        do {
+            let nextPage = try await contentService.fetchComments(
+                for: creatorPostID,
+                offset: loaded.count,
+                limit: ContentPageSize.postActivity
+            )
+            let known = Set(loaded.map(\.id))
+            commentsByPostID[post.id] = loaded + nextPage.filter { !known.contains($0.id) }
+            let total = commentsByPostID[post.id]?.count ?? 0
+            if nextPage.count < ContentPageSize.postActivity {
+                commentCountsByPostID[post.id] = total
+                return false
+            }
+            commentCountsByPostID[post.id] = max(commentCountsByPostID[post.id] ?? 0, total)
+            return true
+        } catch {
+            syncStatusMessage = "Comments could not be loaded: \(error.localizedDescription)"
+            return false
         }
     }
 
@@ -2380,9 +2433,13 @@ final class AppSession: ObservableObject {
         }
     }
 
-    func fetchFollowingList(for authUserID: UUID) async -> [FollowListEntry] {
+    func fetchFollowingList(for authUserID: UUID, offset: Int = 0) async -> [FollowListEntry] {
         do {
-            return try await contentService.fetchFollowingList(for: authUserID)
+            return try await contentService.fetchFollowingList(
+                for: authUserID,
+                offset: offset,
+                limit: ContentPageSize.follows
+            )
         } catch {
             syncStatusMessage = "Following could not be loaded: \(error.localizedDescription)"
             return []
@@ -2448,36 +2505,52 @@ final class AppSession: ObservableObject {
         }
     }
 
-    func fetchStudentFollowers(for authUserID: UUID) async -> [FollowListEntry] {
+    func fetchStudentFollowers(for authUserID: UUID, offset: Int = 0) async -> [FollowListEntry] {
         do {
-            return try await contentService.fetchStudentFollowers(for: authUserID)
+            return try await contentService.fetchStudentFollowers(
+                for: authUserID,
+                offset: offset,
+                limit: ContentPageSize.follows
+            )
         } catch {
             syncStatusMessage = "Followers could not be loaded: \(error.localizedDescription)"
             return []
         }
     }
 
-    func fetchCreatorFollowers(for creatorProfileID: UUID) async -> [FollowListEntry] {
+    func fetchCreatorFollowers(for creatorProfileID: UUID, offset: Int = 0) async -> [FollowListEntry] {
         do {
-            return try await contentService.fetchCreatorFollowers(for: creatorProfileID)
+            return try await contentService.fetchCreatorFollowers(
+                for: creatorProfileID,
+                offset: offset,
+                limit: ContentPageSize.follows
+            )
         } catch {
             syncStatusMessage = "Followers could not be loaded: \(error.localizedDescription)"
             return []
         }
     }
 
-    func fetchStudentCommentActivity(for authUserID: UUID) async -> [StudentCommentActivity] {
+    func fetchStudentCommentActivity(for authUserID: UUID, offset: Int = 0) async -> [StudentCommentActivity] {
         do {
-            return try await contentService.fetchStudentCommentActivity(for: authUserID)
+            return try await contentService.fetchStudentCommentActivity(
+                for: authUserID,
+                offset: offset,
+                limit: ContentPageSize.postActivity
+            )
         } catch {
             syncStatusMessage = "Comments could not be loaded: \(error.localizedDescription)"
             return []
         }
     }
 
-    func fetchStudentRepostActivity(for authUserID: UUID) async -> [StudentRepostActivity] {
+    func fetchStudentRepostActivity(for authUserID: UUID, offset: Int = 0) async -> [StudentRepostActivity] {
         do {
-            return try await contentService.fetchStudentRepostActivity(for: authUserID)
+            return try await contentService.fetchStudentRepostActivity(
+                for: authUserID,
+                offset: offset,
+                limit: ContentPageSize.postActivity
+            )
         } catch {
             syncStatusMessage = "Reposts could not be loaded: \(error.localizedDescription)"
             return []

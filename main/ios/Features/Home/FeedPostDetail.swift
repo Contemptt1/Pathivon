@@ -109,6 +109,8 @@ struct PostCommentsSheet: View {
     @State private var reportingComment: PostComment?
     @State private var showingPostReportSheet = false
     @State private var selectedStudentProfileID: StudentProfileDestination?
+    @State private var canLoadMoreComments = false
+    @State private var isLoadingMoreComments = false
 
     private var comments: [PostComment] {
         session.comments(for: post.id)
@@ -163,6 +165,25 @@ struct PostCommentsSheet: View {
                                 }
                             }
                         }
+
+                        if canLoadMoreComments {
+                            Button {
+                                Task {
+                                    guard !isLoadingMoreComments else { return }
+                                    isLoadingMoreComments = true
+                                    canLoadMoreComments = await session.fetchMoreComments(for: post)
+                                    isLoadingMoreComments = false
+                                }
+                            } label: {
+                                Text(isLoadingMoreComments ? "Loading…" : "Show more comments")
+                                    .font(PDS.TypeScale.bodyStrong)
+                                    .foregroundStyle(AppPalette.navy)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, PDS.Space.md)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isLoadingMoreComments)
+                        }
                     }
 
                     if let syncStatusMessage = session.syncStatusMessage {
@@ -200,6 +221,7 @@ struct PostCommentsSheet: View {
             .screenBackground()
             .task {
                 await session.fetchComments(for: post)
+                canLoadMoreComments = comments.count == AppSession.ContentPageSize.postActivity
             }
             .navigationDestination(isPresented: $showingPostReportSheet) {
                 ReportContentSheet(session: session, post: post, comment: nil)

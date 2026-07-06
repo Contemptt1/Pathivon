@@ -468,6 +468,8 @@ struct FollowListView: View {
     let presentation: FollowListPresentation
 
     @State private var entries: [FollowListEntry] = []
+    @State private var canLoadMore = false
+    @State private var isLoadingMore = false
     @State private var selectedStudentProfileID: StudentProfileDestination?
     @State private var selectedCreator: DashboardCreatorProfile?
 
@@ -503,6 +505,28 @@ struct FollowListView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 }
+
+                if canLoadMore {
+                    Button {
+                        Task { await loadMoreEntries() }
+                    } label: {
+                        HStack(spacing: PDS.Space.sm) {
+                            if isLoadingMore {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                            Text(isLoadingMore ? "Loading…" : "Show more")
+                                .font(PDS.TypeScale.bodyStrong)
+                                .foregroundStyle(AppPalette.navy)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, PDS.Space.md)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isLoadingMore)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
             }
         }
         .listStyle(.plain)
@@ -522,13 +546,29 @@ struct FollowListView: View {
     }
 
     private func loadEntries() async {
+        entries = await fetchPage(offset: 0)
+        canLoadMore = entries.count == AppSession.ContentPageSize.follows
+    }
+
+    private func loadMoreEntries() async {
+        guard !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+
+        let nextPage = await fetchPage(offset: entries.count)
+        let known = Set(entries.map(\.id))
+        entries += nextPage.filter { !known.contains($0.id) }
+        canLoadMore = nextPage.count == AppSession.ContentPageSize.follows
+    }
+
+    private func fetchPage(offset: Int) async -> [FollowListEntry] {
         switch presentation {
         case .studentFollowers(let authUserID, _):
-            entries = await session.fetchStudentFollowers(for: authUserID)
+            return await session.fetchStudentFollowers(for: authUserID, offset: offset)
         case .studentFollowing(let authUserID, _):
-            entries = await session.fetchFollowingList(for: authUserID)
+            return await session.fetchFollowingList(for: authUserID, offset: offset)
         case .creatorFollowers(let creatorProfileID, _):
-            entries = await session.fetchCreatorFollowers(for: creatorProfileID)
+            return await session.fetchCreatorFollowers(for: creatorProfileID, offset: offset)
         }
     }
 

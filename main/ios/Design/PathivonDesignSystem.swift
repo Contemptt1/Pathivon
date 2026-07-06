@@ -1284,6 +1284,71 @@ struct PDSFeedModeTabs<Value: Hashable>: View {
     }
 }
 
+// MARK: - Remote image (session-only in-memory cache)
+
+/// Session-scoped image store for feed media. NSCache keeps decoded images
+/// in RAM so they survive tab switches and scroll-away/back within a run,
+/// auto-purge under memory pressure, and vanish on full app termination —
+/// the founder's cache model (2026-07-06). Nothing touches disk: the fetch
+/// session is ephemeral, so there is no URLCache spill either.
+@MainActor
+private enum PDSRemoteImageStore {
+    static let cache: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
+
+    static let session: URLSession = {
+        URLSession(configuration: .ephemeral)
+    }()
+}
+
+/// Drop-in replacement for bare `AsyncImage` in feed media: same
+/// resizable/fill rendering, but loaded images stay cached for the session
+/// instead of re-downloading every time the card leaves and re-enters view.
+struct PDSRemoteImage<Placeholder: View>: View {
+    let url: URL?
+    private let placeholder: Placeholder
+    @State private var loadedImage: UIImage?
+
+    init(url: URL?, @ViewBuilder placeholder: () -> Placeholder) {
+        self.url = url
+        self.placeholder = placeholder()
+    }
+
+    var body: some View {
+        if let image = cachedOrLoadedImage {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+        } else {
+            placeholder
+                .task(id: url) {
+                    await load()
+                }
+        }
+    }
+
+    private var cachedOrLoadedImage: UIImage? {
+        if let loadedImage { return loadedImage }
+        guard let url else { return nil }
+        return PDSRemoteImageStore.cache.object(forKey: url as NSURL)
+    }
+
+    private func load() async {
+        guard let url,
+              PDSRemoteImageStore.cache.object(forKey: url as NSURL) == nil,
+              let (data, _) = try? await PDSRemoteImageStore.session.data(from: url),
+              let image = UIImage(data: data)
+        else { return }
+
+        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? data.count
+        PDSRemoteImageStore.cache.setObject(image, forKey: url as NSURL, cost: cost)
+        loadedImage = image
+    }
+}
+
 // MARK: - Sheet scaffold (title + close, muted body, one dominant action)
 
 /// Standard modal sheet anatomy (blueprint §4, Image 2): a plain title with a

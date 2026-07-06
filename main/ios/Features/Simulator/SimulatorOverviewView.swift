@@ -95,7 +95,7 @@ struct SimulatorOverviewView: View {
 
                     HomeSection(title: "Saved scenarios", eyebrow: "Library") {
                         SavedScenarioRail(
-                            scenarios: Array(session.savedScenarios.prefix(8)),
+                            scenarios: Array(session.savedScenarios.prefix(AppSession.ContentPageSize.savedScenariosDisplay)),
                             activeScenarioID: activeSavedScenarioID,
                             onOpenScenario: { savedScenario in
                                 session.openSavedScenario(savedScenario)

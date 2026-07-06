@@ -406,13 +406,13 @@ protocol ContentServicing {
     func fetchFeedPage(limit: Int, publishedBefore: Date?) async throws -> FeedPageResult
     func fetchFeedRefresh(limit: Int, publishedAfter: Date?) async throws -> FeedPageResult
     func fetchInteractionState() async throws -> ContentInteractionState
-    func fetchComments(for creatorPostID: UUID) async throws -> [PostComment]
+    func fetchComments(for creatorPostID: UUID, offset: Int, limit: Int) async throws -> [PostComment]
     func fetchPublicStudentProfile(authUserID: UUID) async throws -> PublicStudentProfile?
-    func fetchFollowingList(for authUserID: UUID) async throws -> [FollowListEntry]
-    func fetchStudentFollowers(for authUserID: UUID) async throws -> [FollowListEntry]
-    func fetchCreatorFollowers(for creatorProfileID: UUID) async throws -> [FollowListEntry]
-    func fetchStudentCommentActivity(for authUserID: UUID) async throws -> [StudentCommentActivity]
-    func fetchStudentRepostActivity(for authUserID: UUID) async throws -> [StudentRepostActivity]
+    func fetchFollowingList(for authUserID: UUID, offset: Int, limit: Int) async throws -> [FollowListEntry]
+    func fetchStudentFollowers(for authUserID: UUID, offset: Int, limit: Int) async throws -> [FollowListEntry]
+    func fetchCreatorFollowers(for creatorProfileID: UUID, offset: Int, limit: Int) async throws -> [FollowListEntry]
+    func fetchStudentCommentActivity(for authUserID: UUID, offset: Int, limit: Int) async throws -> [StudentCommentActivity]
+    func fetchStudentRepostActivity(for authUserID: UUID, offset: Int, limit: Int) async throws -> [StudentRepostActivity]
     func fetchAdminStatus() async throws -> AdminStatus?
     func fetchPendingCreatorPosts() async throws -> [AdminPendingCreatorPost]
     func fetchContentReports() async throws -> [AdminContentReport]
@@ -1094,27 +1094,39 @@ final class SupabaseContentService: ContentServicing {
         )
     }
 
-    func fetchComments(for creatorPostID: UUID) async throws -> [PostComment] {
+    func fetchComments(for creatorPostID: UUID, offset: Int, limit: Int) async throws -> [PostComment] {
         let response: PostgrestResponse<[PostCommentRow]> = try await client
             .from("post_comments")
             .select("id,creator_post_id,auth_user_id,creator_profile_id,body,status,created_at")
             .eq("creator_post_id", value: creatorPostID.uuidString)
             .eq("status", value: "active")
             .order("created_at", ascending: true)
+            .range(from: offset, to: offset + limit - 1)
             .execute()
 
-        let creatorProfilesResponse: PostgrestResponse<[CommentCreatorProfileRow]> = try await client
-            .from("creator_profiles")
-            .select("id,display_name,handle")
-            .execute()
+        // Author lookups scoped to just this page's commenters — previously
+        // both profile tables were downloaded whole per fetch.
+        let creatorProfileIDs = Set(response.value.compactMap(\.creatorProfileID))
+        var creatorsByID: [UUID: CommentCreatorProfileRow] = [:]
+        if !creatorProfileIDs.isEmpty {
+            let creatorProfilesResponse: PostgrestResponse<[CommentCreatorProfileRow]> = try await client
+                .from("creator_profiles")
+                .select("id,display_name,handle")
+                .in("id", values: creatorProfileIDs.map(\.uuidString))
+                .execute()
+            creatorsByID = Dictionary(uniqueKeysWithValues: creatorProfilesResponse.value.map { ($0.id, $0) })
+        }
 
-        let userProfilesResponse: PostgrestResponse<[CommentUserProfileRow]> = try await client
-            .from("user_profiles")
-            .select("auth_user_id,username,preferred_name,first_name,last_name")
-            .execute()
-
-        let creatorsByID = Dictionary(uniqueKeysWithValues: creatorProfilesResponse.value.map { ($0.id, $0) })
-        let usersByID = Dictionary(uniqueKeysWithValues: userProfilesResponse.value.map { ($0.authUserID, $0) })
+        let commenterUserIDs = Set(response.value.map(\.authUserID))
+        var usersByID: [UUID: CommentUserProfileRow] = [:]
+        if !commenterUserIDs.isEmpty {
+            let userProfilesResponse: PostgrestResponse<[CommentUserProfileRow]> = try await client
+                .from("user_profiles")
+                .select("auth_user_id,username,preferred_name,first_name,last_name")
+                .in("auth_user_id", values: commenterUserIDs.map(\.uuidString))
+                .execute()
+            usersByID = Dictionary(uniqueKeysWithValues: userProfilesResponse.value.map { ($0.authUserID, $0) })
+        }
 
         return response.value.map { row in
             if let creatorProfileID = row.creatorProfileID,
@@ -1177,37 +1189,42 @@ final class SupabaseContentService: ContentServicing {
         )
     }
 
-    func fetchFollowingList(for authUserID: UUID) async throws -> [FollowListEntry] {
+    func fetchFollowingList(for authUserID: UUID, offset: Int, limit: Int) async throws -> [FollowListEntry] {
         let response: PostgrestResponse<[FollowListEntryRow]> = try await client
             .rpc("list_public_following", params: PublicStudentProfileParams(targetAuthUserID: authUserID))
+            .range(from: offset, to: offset + limit - 1)
             .execute()
         return response.value.map(FollowListEntry.init(row:))
     }
 
-    func fetchStudentFollowers(for authUserID: UUID) async throws -> [FollowListEntry] {
+    func fetchStudentFollowers(for authUserID: UUID, offset: Int, limit: Int) async throws -> [FollowListEntry] {
         let response: PostgrestResponse<[FollowListEntryRow]> = try await client
             .rpc("list_public_student_followers", params: PublicStudentProfileParams(targetAuthUserID: authUserID))
+            .range(from: offset, to: offset + limit - 1)
             .execute()
         return response.value.map(FollowListEntry.init(row:))
     }
 
-    func fetchCreatorFollowers(for creatorProfileID: UUID) async throws -> [FollowListEntry] {
+    func fetchCreatorFollowers(for creatorProfileID: UUID, offset: Int, limit: Int) async throws -> [FollowListEntry] {
         let response: PostgrestResponse<[FollowListEntryRow]> = try await client
             .rpc("list_public_creator_followers", params: CreatorFollowersParams(targetCreatorProfileID: creatorProfileID))
+            .range(from: offset, to: offset + limit - 1)
             .execute()
         return response.value.map(FollowListEntry.init(row:))
     }
 
-    func fetchStudentCommentActivity(for authUserID: UUID) async throws -> [StudentCommentActivity] {
+    func fetchStudentCommentActivity(for authUserID: UUID, offset: Int, limit: Int) async throws -> [StudentCommentActivity] {
         let commentsResponse: PostgrestResponse<[StudentCommentActivityRow]> = try await client
             .from("post_comments")
             .select("id,creator_post_id,body,created_at")
             .eq("auth_user_id", value: authUserID.uuidString)
             .eq("status", value: "active")
             .order("created_at", ascending: false)
+            .range(from: offset, to: offset + limit - 1)
             .execute()
 
         let postIDs = Array(Set(commentsResponse.value.map(\.creatorPostID)))
+        guard !postIDs.isEmpty else { return [] }
         let postsResponse: PostgrestResponse<[CommentActivityPostRow]> = try await client
             .from("creator_posts")
             .select("id,title")
@@ -1226,15 +1243,17 @@ final class SupabaseContentService: ContentServicing {
         }
     }
 
-    func fetchStudentRepostActivity(for authUserID: UUID) async throws -> [StudentRepostActivity] {
+    func fetchStudentRepostActivity(for authUserID: UUID, offset: Int, limit: Int) async throws -> [StudentRepostActivity] {
         let repostsResponse: PostgrestResponse<[StudentRepostRow]> = try await client
             .from("post_reposts")
             .select("id,creator_post_id,created_at")
             .eq("auth_user_id", value: authUserID.uuidString)
             .order("created_at", ascending: false)
+            .range(from: offset, to: offset + limit - 1)
             .execute()
 
         let postIDs = Array(Set(repostsResponse.value.map(\.creatorPostID)))
+        guard !postIDs.isEmpty else { return [] }
         let postsResponse: PostgrestResponse<[StudentRepostPostRow]> = try await client
             .from("creator_posts")
             .select("id,creator_profile_id,title,excerpt,body")
@@ -2214,11 +2233,11 @@ final class DemoContentService: ContentServicing {
         )
     }
 
-    func fetchFollowingList(for authUserID: UUID) async throws -> [FollowListEntry] { [] }
-    func fetchStudentFollowers(for authUserID: UUID) async throws -> [FollowListEntry] { [] }
-    func fetchCreatorFollowers(for creatorProfileID: UUID) async throws -> [FollowListEntry] { [] }
-    func fetchStudentCommentActivity(for authUserID: UUID) async throws -> [StudentCommentActivity] { [] }
-    func fetchStudentRepostActivity(for authUserID: UUID) async throws -> [StudentRepostActivity] { [] }
+    func fetchFollowingList(for authUserID: UUID, offset: Int, limit: Int) async throws -> [FollowListEntry] { [] }
+    func fetchStudentFollowers(for authUserID: UUID, offset: Int, limit: Int) async throws -> [FollowListEntry] { [] }
+    func fetchCreatorFollowers(for creatorProfileID: UUID, offset: Int, limit: Int) async throws -> [FollowListEntry] { [] }
+    func fetchStudentCommentActivity(for authUserID: UUID, offset: Int, limit: Int) async throws -> [StudentCommentActivity] { [] }
+    func fetchStudentRepostActivity(for authUserID: UUID, offset: Int, limit: Int) async throws -> [StudentRepostActivity] { [] }
 
     func fetchCreatorApplication(for authUserID: UUID) async throws -> CreatorApplicationSummary? {
         creatorApplication
@@ -2255,7 +2274,7 @@ final class DemoContentService: ContentServicing {
         )
     }
 
-    func fetchComments(for creatorPostID: UUID) async throws -> [PostComment] {
+    func fetchComments(for creatorPostID: UUID, offset: Int, limit: Int) async throws -> [PostComment] {
         []
     }
 

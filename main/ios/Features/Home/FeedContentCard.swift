@@ -247,19 +247,11 @@ private struct FeedMediaAttachmentCard: View {
         ZStack(alignment: .bottomLeading) {
             if attachment.mediaType == .image || attachment.mediaType == .gif,
                let url = URL(string: attachment.url) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .empty:
-                        placeholder
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    case .failure:
-                        placeholder
-                    @unknown default:
-                        placeholder
-                    }
+                // Session-cached loader (PDS): media stays in memory across
+                // tab switches and scrolling instead of re-downloading —
+                // bare AsyncImage kept no cache at all.
+                PDSRemoteImage(url: url) {
+                    placeholder
                 }
             } else {
                 placeholder
