@@ -7,39 +7,20 @@ private enum PathivonLoadingLayout {
     static let verticalSpacing: CGFloat = 18
 }
 
+// Score-ring reveal (2026-07-06): the intro draws the same circular ring the
+// Home hero animates moments later, then the ring's interior becomes the
+// window the app opens through. Sequence — hold → ring draws closed around
+// the wordmark → wordmark fades while the interior iris-opens → ring and
+// hole expand past the corners, revealing the destination.
 private enum PathivonIntroTiming {
-    static let initialPause = 1.5
-    static let panelSplitDuration = 0.62
-    static let backingLayerHoldDuration = 0.08
-    static let backingLayerFadeDuration = 0.12
-    static let hideDuration = 0.3
-}
-
-private struct SplashDiagonalPanelShape: Shape {
-    enum Half {
-        case topRight
-        case bottomLeft
-    }
-
-    let half: Half
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-
-        switch half {
-        case .topRight:
-            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        case .bottomLeft:
-            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        }
-
-        path.closeSubpath()
-        return path
-    }
+    static let initialPause = 0.5
+    static let ringDrawDuration = 0.45
+    static let wordmarkFadeDuration = 0.15
+    static let irisOpenDuration = 0.15
+    static let revealDuration = 0.5
+    static let ringFadeDelay = 0.22
+    static let ringFadeDuration = 0.26
+    static let hideDuration = 0.15
 }
 
 struct PathivonLoadingView: View {
@@ -119,8 +100,11 @@ struct PathivonIntroTransitionView<Destination: View>: View {
 
     @State private var showSplash = true
     @State private var hasStartedAnimation = false
-    @State private var startSplit = false
-    @State private var showBackingLayer = true
+    @State private var ringProgress: CGFloat = 0
+    @State private var ringDiameter: CGFloat = 0
+    @State private var ringOpacity: CGFloat = 1
+    @State private var holeDiameter: CGFloat = 0
+    @State private var wordmarkOpacity: CGFloat = 1
     @State private var animationTask: Task<Void, Never>?
 
     init(
@@ -158,37 +142,50 @@ struct PathivonIntroTransitionView<Destination: View>: View {
         }
     }
 
-    private func introOverlay(in size: CGSize) -> some View {
-        ZStack {
-            if showBackingLayer {
-                AppPalette.authHeroNavy
-                    .ignoresSafeArea()
-            }
-
-            splitPanel(for: .topRight, size: size)
-                .offset(
-                    x: startSplit ? size.width * 0.5 : 0,
-                    y: startSplit ? -size.height * 0.5 : 0
-                )
-
-            splitPanel(for: .bottomLeft, size: size)
-                .offset(
-                    x: startSplit ? -size.width * 0.5 : 0,
-                    y: startSplit ? size.height * 0.5 : 0
-                )
-        }
+    /// Ring size that comfortably encloses the wordmark, echoing the Home
+    /// hero's composite score ring.
+    private func ringBaseDiameter(in size: CGSize) -> CGFloat {
+        min(size.width * 0.66, size.width - 96)
     }
 
-    private func splitPanel(
-        for half: SplashDiagonalPanelShape.Half,
-        size: CGSize
-    ) -> some View {
-        AppPalette.authHeroNavy
-            .overlay {
-                introWordmark(in: size)
-            }
-            .frame(width: size.width, height: size.height)
-            .clipShape(SplashDiagonalPanelShape(half: half))
+    /// Hole size that clears every corner of the screen from center.
+    private func revealDiameter(in size: CGSize) -> CGFloat {
+        hypot(size.width, size.height) * 1.15
+    }
+
+    private func introOverlay(in size: CGSize) -> some View {
+        ZStack {
+            // Navy sheet with a growing circular hole punched through it —
+            // the destination renders through the hole.
+            AppPalette.authHeroNavy
+                .overlay {
+                    introWordmark(in: size)
+                        .opacity(wordmarkOpacity)
+                }
+                .mask {
+                    ZStack {
+                        Rectangle()
+                            .fill(.white)
+                        Circle()
+                            .frame(width: holeDiameter, height: holeDiameter)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                }
+
+            // The score ring: draws itself closed, then rides the hole's
+            // edge outward and fades as it sweeps past the corners.
+            Circle()
+                .trim(from: 0, to: ringProgress)
+                .stroke(
+                    Color.white,
+                    style: StrokeStyle(lineWidth: 4, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .frame(width: ringDiameter, height: ringDiameter)
+                .opacity(ringOpacity)
+        }
+        .frame(width: size.width, height: size.height)
     }
 
     private func introWordmark(in size: CGSize) -> some View {
@@ -218,7 +215,6 @@ struct PathivonIntroTransitionView<Destination: View>: View {
     private func startAnimationIfNeeded() {
         guard canStartAnimation, !hasStartedAnimation else { return }
         hasStartedAnimation = true
-        showBackingLayer = true
         animationTask?.cancel()
         animationTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(PathivonIntroTiming.initialPause))
@@ -233,30 +229,42 @@ struct PathivonIntroTransitionView<Destination: View>: View {
                 return
             }
 
-            withAnimation(.timingCurve(0.32, 0.0, 0.12, 1.0, duration: PathivonIntroTiming.panelSplitDuration)) {
-                startSplit = true
+            // 1. The ring draws itself closed around the wordmark.
+            ringDiameter = ringBaseDiameter(in: UIScreen.main.bounds.size)
+            withAnimation(.easeInOut(duration: PathivonIntroTiming.ringDrawDuration)) {
+                ringProgress = 1
             }
-
-            try? await Task.sleep(for: .seconds(PathivonIntroTiming.backingLayerHoldDuration))
+            try? await Task.sleep(for: .seconds(PathivonIntroTiming.ringDrawDuration))
             guard !Task.isCancelled, showSplash else { return }
 
-            withAnimation(.easeOut(duration: PathivonIntroTiming.backingLayerFadeDuration)) {
-                showBackingLayer = false
+            // 2. Wordmark fades while the ring's interior iris-opens onto
+            //    the destination.
+            withAnimation(.easeOut(duration: PathivonIntroTiming.wordmarkFadeDuration)) {
+                wordmarkOpacity = 0
             }
-
-            try? await Task.sleep(
-                for: .seconds(
-                    PathivonIntroTiming.panelSplitDuration
-                    - PathivonIntroTiming.backingLayerHoldDuration
-                )
-            )
+            withAnimation(.easeIn(duration: PathivonIntroTiming.irisOpenDuration)) {
+                holeDiameter = ringDiameter
+            }
+            try? await Task.sleep(for: .seconds(PathivonIntroTiming.irisOpenDuration))
             guard !Task.isCancelled, showSplash else { return }
 
-            withAnimation(.easeOut(duration: PathivonIntroTiming.hideDuration)) {
-                showSplash = false
+            // 3. Ring and hole expand together past the corners.
+            let target = revealDiameter(in: UIScreen.main.bounds.size)
+            withAnimation(.timingCurve(0.32, 0.0, 0.12, 1.0, duration: PathivonIntroTiming.revealDuration)) {
+                holeDiameter = target
+                ringDiameter = target
+            }
+            withAnimation(
+                .easeOut(duration: PathivonIntroTiming.ringFadeDuration)
+                .delay(PathivonIntroTiming.ringFadeDelay)
+            ) {
+                ringOpacity = 0
             }
 
-            try? await Task.sleep(for: .seconds(PathivonIntroTiming.hideDuration))
+            try? await Task.sleep(for: .seconds(PathivonIntroTiming.revealDuration))
+            guard !Task.isCancelled, showSplash else { return }
+
+            showSplash = false
             finishAnimation()
         }
     }
