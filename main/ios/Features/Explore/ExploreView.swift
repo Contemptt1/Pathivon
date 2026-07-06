@@ -18,6 +18,8 @@ struct ExploreView: View {
     @State private var selectedMode: ExploreMode = .news
     @State private var showsBackToTop = false
     @State private var showsTopicManager = false
+    @State private var pullDistance: CGFloat = 0
+    @State private var hasArmedPullRefresh = false
 
     private static let topAnchorID = "pathivonExploreTop"
 
@@ -93,12 +95,7 @@ struct ExploreView: View {
             }
             .background {
                 FeedScrollOffsetObserver { offset in
-                    // Hysteresis so the button doesn't flicker at the edge.
-                    if offset > 360, !showsBackToTop {
-                        withAnimation(.spring(duration: 0.35)) { showsBackToTop = true }
-                    } else if offset < 280, showsBackToTop {
-                        withAnimation(.spring(duration: 0.35)) { showsBackToTop = false }
-                    }
+                    handleScrollChange(offset: offset)
                 }
             }
         }
@@ -121,6 +118,18 @@ struct ExploreView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .overlay(alignment: .top) {
+            // Same pull-to-refresh as Home (founder spec 2026-07-06), tinted
+            // for the adaptive canvas.
+            FeedPullRefreshIndicator(
+                progress: min(max(pullDistance / 88, 0), 1.15),
+                isRefreshing: session.isRefreshingDashboardFeed,
+                tint: AppPalette.navy
+            )
+            .padding(.top, topContentInset + 10)
+            .offset(y: min(pullDistance * 0.38, 30))
+            .allowsHitTesting(false)
+        }
         }
         // No chrome auto-hide on Explore: the pinned topics bar hangs off the
         // top bar, so the bar hiding would leave it floating mid-air.
@@ -142,8 +151,26 @@ struct ExploreView: View {
         .task {
             await session.ensureDashboardFeedLoaded()
         }
-        .refreshable {
-            await session.refreshDashboardFeed()
+    }
+
+    private func handleScrollChange(offset: CGFloat) {
+        // Mirrors Home's pull-to-refresh exactly: 0 at rest, negative while
+        // pulled, positive when scrolled into the page.
+        let distance = max(0, -offset)
+        pullDistance = distance
+
+        if distance > 64, !hasArmedPullRefresh, !session.isRefreshingDashboardFeed {
+            hasArmedPullRefresh = true
+            FeedRefreshHaptic.trigger()
+            Task { await session.refreshDashboardFeed() }
+        } else if distance < 6, hasArmedPullRefresh, !session.isRefreshingDashboardFeed {
+            hasArmedPullRefresh = false
+        }
+
+        if offset > 360, !showsBackToTop {
+            withAnimation(.spring(duration: 0.35)) { showsBackToTop = true }
+        } else if offset < 280, showsBackToTop {
+            withAnimation(.spring(duration: 0.35)) { showsBackToTop = false }
         }
     }
 

@@ -120,7 +120,7 @@ struct HomeView: View {
             }
             }
 
-            HomePullRefreshIndicator(
+            FeedPullRefreshIndicator(
                 progress: pullProgress,
                 isRefreshing: session.isRefreshingDashboardFeed
             )
@@ -209,9 +209,7 @@ struct HomeView: View {
     }
 
     private func triggerRefreshHaptic() {
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.prepare()
-        generator.impactOccurred(intensity: 0.95)
+        FeedRefreshHaptic.trigger()
     }
 
     private var simulatorSubtitle: String {
@@ -223,9 +221,12 @@ struct HomeView: View {
     }
 }
 
-private struct HomePullRefreshIndicator: View {
+/// Shared pull-to-refresh ring for the feed pages. `tint` defaults to white
+/// for Home's fixed-navy canvas; Explore passes the adaptive brand navy.
+struct FeedPullRefreshIndicator: View {
     let progress: CGFloat
     let isRefreshing: Bool
+    var tint: Color = .white
     @State private var spinAngle: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -238,12 +239,12 @@ private struct HomePullRefreshIndicator: View {
 
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(0.18), lineWidth: 3)
+                .stroke(tint.opacity(0.18), lineWidth: 3)
 
             Circle()
                 .trim(from: 0, to: max(0.06, displayedProgress * 0.92))
                 .stroke(
-                    Color.white,
+                    tint,
                     style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
                 )
                 .rotationEffect(.degrees(isRefreshing ? spinAngle : Double(progress) * 300))
@@ -265,6 +266,16 @@ private struct HomePullRefreshIndicator: View {
                 }
             }
         }
+    }
+}
+
+/// Shared trigger haptic for the feed pull-to-refresh.
+enum FeedRefreshHaptic {
+    @MainActor
+    static func trigger() {
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.prepare()
+        generator.impactOccurred(intensity: 0.95)
     }
 }
 
