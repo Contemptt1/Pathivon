@@ -98,12 +98,15 @@ struct PathivonIntroTransitionView<Destination: View>: View {
     let onFinished: (() -> Void)?
     private let destination: Destination
 
+    // Ring and hole are FIXED-SIZE circles animated purely via scaleEffect —
+    // scale transforms composite on the GPU without per-frame layout/mask
+    // re-evaluation, which is what made the first cut hitch on device.
     @State private var showSplash = true
     @State private var hasStartedAnimation = false
     @State private var ringProgress: CGFloat = 0
-    @State private var ringDiameter: CGFloat = 0
+    @State private var ringScale: CGFloat = 1
     @State private var ringOpacity: CGFloat = 1
-    @State private var holeDiameter: CGFloat = 0
+    @State private var holeScale: CGFloat = 0.001
     @State private var wordmarkOpacity: CGFloat = 1
     @State private var animationTask: Task<Void, Never>?
 
@@ -154,7 +157,9 @@ struct PathivonIntroTransitionView<Destination: View>: View {
     }
 
     private func introOverlay(in size: CGSize) -> some View {
-        ZStack {
+        let base = ringBaseDiameter(in: size)
+
+        return ZStack {
             // Navy sheet with a growing circular hole punched through it —
             // the destination renders through the hole.
             AppPalette.authHeroNavy
@@ -167,7 +172,8 @@ struct PathivonIntroTransitionView<Destination: View>: View {
                         Rectangle()
                             .fill(.white)
                         Circle()
-                            .frame(width: holeDiameter, height: holeDiameter)
+                            .frame(width: base, height: base)
+                            .scaleEffect(holeScale)
                             .blendMode(.destinationOut)
                     }
                     .compositingGroup()
@@ -182,7 +188,8 @@ struct PathivonIntroTransitionView<Destination: View>: View {
                     style: StrokeStyle(lineWidth: 4, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
-                .frame(width: ringDiameter, height: ringDiameter)
+                .frame(width: base, height: base)
+                .scaleEffect(ringScale)
                 .opacity(ringOpacity)
         }
         .frame(width: size.width, height: size.height)
@@ -230,7 +237,6 @@ struct PathivonIntroTransitionView<Destination: View>: View {
             }
 
             // 1. The ring draws itself closed around the wordmark.
-            ringDiameter = ringBaseDiameter(in: UIScreen.main.bounds.size)
             withAnimation(.easeInOut(duration: PathivonIntroTiming.ringDrawDuration)) {
                 ringProgress = 1
             }
@@ -243,16 +249,18 @@ struct PathivonIntroTransitionView<Destination: View>: View {
                 wordmarkOpacity = 0
             }
             withAnimation(.easeIn(duration: PathivonIntroTiming.irisOpenDuration)) {
-                holeDiameter = ringDiameter
+                holeScale = 1
             }
             try? await Task.sleep(for: .seconds(PathivonIntroTiming.irisOpenDuration))
             guard !Task.isCancelled, showSplash else { return }
 
-            // 3. Ring and hole expand together past the corners.
-            let target = revealDiameter(in: UIScreen.main.bounds.size)
+            // 3. Ring and hole expand together past the corners — a pure
+            //    scale transform, so the sweep never touches layout.
+            let bounds = UIScreen.main.bounds.size
+            let targetScale = revealDiameter(in: bounds) / ringBaseDiameter(in: bounds)
             withAnimation(.timingCurve(0.32, 0.0, 0.12, 1.0, duration: PathivonIntroTiming.revealDuration)) {
-                holeDiameter = target
-                ringDiameter = target
+                holeScale = targetScale
+                ringScale = targetScale
             }
             withAnimation(
                 .easeOut(duration: PathivonIntroTiming.ringFadeDuration)
