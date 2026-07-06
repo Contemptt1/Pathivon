@@ -32,6 +32,7 @@ final class AppSession: ObservableObject {
 
     private enum StorageKeys {
         static let session = "pathivon.session"
+        static let exploreTopics = "pathivon.exploreTopics"
     }
 
     /// Founder-set page sizes (2026-07-06): content loads in small pages and
@@ -275,6 +276,7 @@ final class AppSession: ObservableObject {
             }
         }
         restoreLocalSnapshot()
+        restoreExploreTopics()
         refreshScenario()
         noteResolvedScreen(debugResolvedScreenName)
         authDebug("Initialized session.")
@@ -1834,6 +1836,98 @@ final class AppSession: ObservableObject {
             fallbackLabels: fallback,
             snapshot: personalizationSnapshot
         )
+    }
+
+    // MARK: Explore topic preferences (founder spec 2026-07-06)
+    //
+    // Users curate the Explore topics row: added topics go to the front
+    // (after the locked "For You"), and any topic except "For You" can be
+    // removed. Device-local persistence via UserDefaults — no schema work.
+
+    static let lockedExploreTopic = "For You"
+
+    @Published private(set) var customExploreTopics: [String] = []
+    @Published private(set) var removedExploreTopics: Set<String> = []
+
+    private struct ExploreTopicPreferences: Codable {
+        var custom: [String]
+        var removed: [String]
+    }
+
+    /// The Explore topics row: locked "For You" first, then user-added
+    /// topics, then the personalized defaults minus anything removed.
+    func exploreTopicLabels() -> [String] {
+        let base = personalizedTopicLabels()
+        var labels = [Self.lockedExploreTopic]
+        labels += customExploreTopics.filter { $0 != Self.lockedExploreTopic }
+        labels += base.filter {
+            $0 != Self.lockedExploreTopic
+                && !removedExploreTopics.contains($0)
+                && !customExploreTopics.contains($0)
+        }
+        return labels
+    }
+
+    /// Searchable catalog of addable topics, drawn from loaded content tags
+    /// and topic labels. Excludes topics already on the row.
+    func exploreTopicCatalog(matching query: String) -> [String] {
+        var universe = Set<String>()
+        for post in dashboardPosts {
+            if !post.topicLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                universe.insert(post.topicLabel)
+            }
+            for tag in post.tags {
+                universe.insert(Self.displayTopicName(fromTag: tag))
+            }
+        }
+        universe.formUnion(personalizedTopicLabels())
+
+        let current = Set(exploreTopicLabels())
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return universe
+            .filter { !current.contains($0) && $0 != Self.lockedExploreTopic }
+            .filter { trimmedQuery.isEmpty || $0.localizedCaseInsensitiveContains(trimmedQuery) }
+            .sorted()
+    }
+
+    func addExploreTopic(_ topic: String) {
+        let trimmed = topic.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != Self.lockedExploreTopic else { return }
+        removedExploreTopics.remove(trimmed)
+        customExploreTopics.removeAll { $0 == trimmed }
+        customExploreTopics.insert(trimmed, at: 0)
+        persistExploreTopics()
+    }
+
+    func removeExploreTopic(_ topic: String) {
+        guard topic != Self.lockedExploreTopic else { return }
+        customExploreTopics.removeAll { $0 == topic }
+        removedExploreTopics.insert(topic)
+        persistExploreTopics()
+    }
+
+    private static func displayTopicName(fromTag tag: String) -> String {
+        tag.split(separator: "-")
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+    }
+
+    private func persistExploreTopics() {
+        let preferences = ExploreTopicPreferences(
+            custom: customExploreTopics,
+            removed: Array(removedExploreTopics)
+        )
+        guard let data = try? JSONEncoder().encode(preferences) else { return }
+        defaults.set(data, forKey: StorageKeys.exploreTopics)
+    }
+
+    private func restoreExploreTopics() {
+        guard
+            let data = defaults.data(forKey: StorageKeys.exploreTopics),
+            let preferences = try? JSONDecoder().decode(ExploreTopicPreferences.self, from: data)
+        else { return }
+        customExploreTopics = preferences.custom
+        removedExploreTopics = Set(preferences.removed)
     }
 
     func personalizedHomeFeed() -> [DashboardContentMatch] {

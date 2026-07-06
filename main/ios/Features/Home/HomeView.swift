@@ -17,7 +17,6 @@ struct HomeView: View {
     // SwiftUI's .refreshable only works on List, not ScrollView — the feed's
     // pull-to-refresh is driven manually off the pull distance instead.
     @State private var hasArmedPullRefresh = false
-    @State private var containerTopY: CGFloat = 0
     @State private var showsBackToTop = false
     #if DEBUG
     // Screenshot hooks (same convention as -PathivonDebugInitialTab): open
@@ -34,19 +33,15 @@ struct HomeView: View {
         ZStack(alignment: .top) {
             ScrollViewReader { scrollProxy in
             ScrollView(showsIndicators: false) {
-                // Pull distance = how far the content's top marker travels
-                // below the container's top, measured in GLOBAL space (the
-                // named-coordinate-space variant read 0 on device, so the
-                // pull never registered).
-                GeometryReader { proxy in
-                    Color.clear
-                        .preference(
-                            key: HomePullDistancePreferenceKey.self,
-                            value: proxy.frame(in: .global).minY
-                        )
-                }
-                .frame(height: 0)
-                .id(HomeView.topAnchorID)
+                // One explicit VStack: ScrollView does NOT guarantee vertical
+                // stacking of multiple direct children, which silently broke
+                // the top/bottom markers (scrollTo no-oped, preferences never
+                // moved). The VStack is eager, so the markers stay alive at
+                // any scroll depth.
+                VStack(spacing: 0) {
+                Color.clear
+                    .frame(height: 0)
+                    .id(HomeView.topAnchorID)
 
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if feedItems.isEmpty && session.isLoadingDashboardFeed {
@@ -79,16 +74,34 @@ struct HomeView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, topContentInset + 8)
                 .padding(.bottom, 108)
-            }
-            .background {
-                GeometryReader { proxy in
-                    Color.clear
-                        .preference(
-                            key: HomeContainerTopPreferenceKey.self,
-                            value: proxy.frame(in: .global).minY
-                        )
+
+                Color.clear
+                    .frame(height: 1)
+                    .id(HomeView.bottomAnchorID)
+                }
+                .background {
+                    FeedScrollOffsetObserver { offset in
+                        handleScrollChange(offset: offset)
+                    }
                 }
             }
+            #if DEBUG
+            // Screenshot hook (same convention as the other -PathivonDebug*
+            // args): programmatically scrolls the feed down so scroll-driven
+            // UI (back-to-top button) can be verified without touch. Never
+            // ships: DEBUG-only.
+            .task {
+                if ProcessInfo.processInfo.arguments.contains("-PathivonDebugScrollFeedToBottom") {
+                    NSLog("PathivonDebug: scroll hook armed")
+                    try? await Task.sleep(for: .seconds(2))
+                    NSLog("PathivonDebug: firing scrollTo bottom")
+                    withAnimation(.easeInOut(duration: 0.6)) {
+                        scrollProxy.scrollTo(HomeView.bottomAnchorID, anchor: .bottom)
+                    }
+                    NSLog("PathivonDebug: scrollTo returned")
+                }
+            }
+            #endif
             .overlay(alignment: .bottomTrailing) {
                 if showsBackToTop {
                     PDSBackToTopButton(
@@ -147,18 +160,15 @@ struct HomeView: View {
             }
         }
         #endif
-        .onPreferenceChange(HomeContainerTopPreferenceKey.self) { value in
-            containerTopY = value
-        }
-        .onPreferenceChange(HomePullDistancePreferenceKey.self) { value in
-            handlePullChange(markerTopY: value)
-        }
     }
 
     static let topAnchorID = "pathivonHomeFeedTop"
+    static let bottomAnchorID = "pathivonHomeFeedBottom"
 
-    private func handlePullChange(markerTopY: CGFloat) {
-        let distance = max(0, markerTopY - containerTopY)
+    private func handleScrollChange(offset: CGFloat) {
+        // offset: 0 at rest top, negative while pulled down, positive when
+        // scrolled into the feed.
+        let distance = max(0, -offset)
         pullDistance = distance
 
         // Manual pull-to-refresh: fire once when the pull crosses the
@@ -174,10 +184,9 @@ struct HomeView: View {
         // Back-to-top button: slides in once the top of the page is out of
         // view, slides back off when the user returns near the top
         // (hysteresis so it doesn't flicker at the boundary).
-        let scrolledPastTop = containerTopY - markerTopY
-        if scrolledPastTop > 360, !showsBackToTop {
+        if offset > 360, !showsBackToTop {
             withAnimation(.spring(duration: 0.35)) { showsBackToTop = true }
-        } else if scrolledPastTop < 280, showsBackToTop {
+        } else if offset < 280, showsBackToTop {
             withAnimation(.spring(duration: 0.35)) { showsBackToTop = false }
         }
     }
@@ -259,19 +268,64 @@ private struct HomePullRefreshIndicator: View {
     }
 }
 
-private struct HomePullDistancePreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
+/// Streams the enclosing UIScrollView's vertical offset relative to its rest
+/// position: 0 at top, positive when scrolled down, negative while pulled.
+/// SwiftUI's GeometryReader/preference pipeline does not re-evaluate during
+/// scrolling in this shell on iOS 17 (verified with breadcrumbs), so the
+/// offset is observed at the UIKit layer — same precedent as
+/// MainTabView's SidebarPanInstaller. Place inside the scroll content
+/// (e.g. as a background) so the superview walk finds the scroll view.
+struct FeedScrollOffsetObserver: UIViewRepresentable {
+    let onChange: (CGFloat) -> Void
 
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+    func makeUIView(context: Context) -> ObserverView {
+        ObserverView(onChange: onChange)
     }
-}
 
-private struct HomeContainerTopPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
+    func updateUIView(_ view: ObserverView, context: Context) {
+        view.onChange = onChange
+    }
 
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+    final class ObserverView: UIView {
+        var onChange: (CGFloat) -> Void
+        private var observation: NSKeyValueObservation?
+
+        init(onChange: @escaping (CGFloat) -> Void) {
+            self.onChange = onChange
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("unused") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attachIfNeeded()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            attachIfNeeded()
+        }
+
+        private func attachIfNeeded() {
+            guard observation == nil else { return }
+            var candidate: UIView? = superview
+            while let view = candidate, !(view is UIScrollView) {
+                candidate = view.superview
+            }
+            guard let scrollView = candidate as? UIScrollView else { return }
+            observation = scrollView.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scrollView, _ in
+                let relative = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+                if Thread.isMainThread {
+                    self?.onChange(relative)
+                } else {
+                    DispatchQueue.main.async { self?.onChange(relative) }
+                }
+            }
+        }
     }
 }
 

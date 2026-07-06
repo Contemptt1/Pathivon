@@ -17,12 +17,12 @@ struct ExploreView: View {
     @State private var selectedTopic = "For You"
     @State private var selectedMode: ExploreMode = .news
     @State private var showsBackToTop = false
-    @State private var containerTopY: CGFloat = 0
+    @State private var showsTopicManager = false
 
     private static let topAnchorID = "pathivonExploreTop"
 
     var body: some View {
-        let topicLabels = session.personalizedTopicLabels()
+        let topicLabels = session.exploreTopicLabels()
         let feedItems = session.personalizedExploreFeed(
             selectedTopic: selectedTopic,
             searchText: searchText
@@ -39,15 +39,11 @@ struct ExploreView: View {
         // safe-area inset (not content padding) so it sticks below the bar.
         ScrollViewReader { scrollProxy in
         ScrollView(showsIndicators: false) {
-            GeometryReader { proxy in
-                Color.clear
-                    .preference(
-                        key: ExploreScrollMarkerPreferenceKey.self,
-                        value: proxy.frame(in: .global).minY
-                    )
-            }
-            .frame(height: 0)
-            .id(ExploreView.topAnchorID)
+            // Explicit VStack — same marker-layout guarantee as Home.
+            VStack(spacing: 0) {
+            Color.clear
+                .frame(height: 0)
+                .id(ExploreView.topAnchorID)
 
             LazyVStack(alignment: .leading, spacing: PDS.Space.xxl, pinnedViews: [.sectionHeaders]) {
                 ExploreHeader(anchorLabel: anchorLabel)
@@ -94,6 +90,17 @@ struct ExploreView: View {
                 }
             }
             .padding(.bottom, 108)
+            }
+            .background {
+                FeedScrollOffsetObserver { offset in
+                    // Hysteresis so the button doesn't flicker at the edge.
+                    if offset > 360, !showsBackToTop {
+                        withAnimation(.spring(duration: 0.35)) { showsBackToTop = true }
+                    } else if offset < 280, showsBackToTop {
+                        withAnimation(.spring(duration: 0.35)) { showsBackToTop = false }
+                    }
+                }
+            }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             // Opaque band, not Color.clear: scrolled content must never show
@@ -101,15 +108,6 @@ struct ExploreView: View {
             // as attached to the bar (founder fix 2026-07-06).
             AppPalette.pageBackground
                 .frame(height: topContentInset)
-        }
-        .background {
-            GeometryReader { proxy in
-                Color.clear
-                    .preference(
-                        key: ExploreContainerTopPreferenceKey.self,
-                        value: proxy.frame(in: .global).minY
-                    )
-            }
         }
         .overlay(alignment: .bottomTrailing) {
             if showsBackToTop {
@@ -123,24 +121,21 @@ struct ExploreView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .onPreferenceChange(ExploreContainerTopPreferenceKey.self) { value in
-            containerTopY = value
-        }
-        .onPreferenceChange(ExploreScrollMarkerPreferenceKey.self) { markerTopY in
-            // Content rest position sits topContentInset below the container
-            // top (the opaque safe-area band), so subtract it out.
-            let scrolledPastTop = (containerTopY + topContentInset) - markerTopY
-            if scrolledPastTop > 360, !showsBackToTop {
-                withAnimation(.spring(duration: 0.35)) { showsBackToTop = true }
-            } else if scrolledPastTop < 280, showsBackToTop {
-                withAnimation(.spring(duration: 0.35)) { showsBackToTop = false }
-            }
-        }
         }
         // No chrome auto-hide on Explore: the pinned topics bar hangs off the
         // top bar, so the bar hiding would leave it floating mid-air.
         .toolbar(.hidden, for: .navigationBar)
         .screenBackground()
+        .sheet(isPresented: $showsTopicManager) {
+            ExploreTopicManagerView(session: session)
+        }
+        .onChange(of: showsTopicManager) { _, isShowing in
+            // If the selected topic was removed in the manager, fall back to
+            // the locked default.
+            if !isShowing, !session.exploreTopicLabels().contains(selectedTopic) {
+                selectedTopic = AppSession.lockedExploreTopic
+            }
+        }
         .onAppear {
             onTopAvatarVisibilityChange(true)
         }
@@ -191,22 +186,43 @@ struct ExploreView: View {
     }
 
     /// Pinned topics bar: opaque canvas so posts scroll cleanly underneath,
-    /// hairline base to read as a bar once stuck.
+    /// hairline base to read as a bar once stuck. The fixed + on the right
+    /// opens the topic manager.
     private func topicsBar(topicLabels: [String]) -> some View {
         VStack(alignment: .leading, spacing: PDS.Space.md) {
             PDSSectionHeader(title: "Topics", eyebrow: "Browse")
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: PDS.Space.xl) {
-                    ForEach(topicLabels, id: \.self) { topic in
-                        ExploreTopicChip(
-                            title: topic,
-                            isSelected: selectedTopic == topic
-                        ) {
-                            selectedTopic = topic
+            HStack(spacing: PDS.Space.md) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: PDS.Space.xl) {
+                        ForEach(topicLabels, id: \.self) { topic in
+                            ExploreTopicChip(
+                                title: topic,
+                                isSelected: selectedTopic == topic
+                            ) {
+                                selectedTopic = topic
+                            }
                         }
                     }
                 }
+
+                Button {
+                    showsTopicManager = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppPalette.navy)
+                        .frame(width: 32, height: 32)
+                        .background(AppPalette.surfaceRaised)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: PDS.Radius.sm, style: .continuous)
+                                .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.sm, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add topic")
             }
         }
         .padding(.horizontal, 20)
@@ -234,19 +250,128 @@ struct ExploreView: View {
     }
 }
 
-private struct ExploreScrollMarkerPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
+/// Topic manager sheet (founder spec 2026-07-06): search the catalog and add
+/// topics to the front of the row; remove any current topic except the
+/// locked "For You".
+private struct ExploreTopicManagerView: View {
+    @ObservedObject var session: AppSession
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchText = ""
 
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
+    var body: some View {
+        let currentTopics = session.exploreTopicLabels()
+        let catalog = session.exploreTopicCatalog(matching: searchText)
 
-private struct ExploreContainerTopPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: PDS.Space.xl) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Manage topics")
+                        .font(PDS.TypeScale.sectionTitle)
+                        .foregroundStyle(AppPalette.ink)
 
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+                    Spacer()
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
+                }
+
+                PDSSearchBar(text: $searchText, placeholder: "Search topics to add")
+
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Your topics", eyebrow: "Current")
+                    VStack(spacing: 0) {
+                        ForEach(Array(currentTopics.enumerated()), id: \.element) { index, topic in
+                            HStack {
+                                Text(topic)
+                                    .font(PDS.TypeScale.body)
+                                    .foregroundStyle(AppPalette.ink)
+
+                                Spacer()
+
+                                if topic == AppSession.lockedExploreTopic {
+                                    Text("Default")
+                                        .font(PDS.TypeScale.label)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.18)) {
+                                            session.removeExploreTopic(topic)
+                                        }
+                                    } label: {
+                                        Image(systemName: "minus.circle")
+                                            .font(.system(size: 17, weight: .regular))
+                                            .foregroundStyle(PDS.Semantic.negative)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Remove \(topic)")
+                                }
+                            }
+                            .padding(.vertical, PDS.Space.md)
+
+                            if index < currentTopics.count - 1 {
+                                PDSDivider()
+                            }
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Add topics", eyebrow: "Browse")
+                    if catalog.isEmpty {
+                        Text(searchText.isEmpty
+                             ? "Every available topic is already on your row."
+                             : "No topics match that search.")
+                            .font(PDS.TypeScale.callout)
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, PDS.Space.md)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(catalog.enumerated()), id: \.element) { index, topic in
+                                HStack {
+                                    Text(topic)
+                                        .font(PDS.TypeScale.body)
+                                        .foregroundStyle(AppPalette.ink)
+
+                                    Spacer()
+
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.18)) {
+                                            session.addExploreTopic(topic)
+                                        }
+                                    } label: {
+                                        Image(systemName: "plus.circle")
+                                            .font(.system(size: 17, weight: .regular))
+                                            .foregroundStyle(AppPalette.navy)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Add \(topic)")
+                                }
+                                .padding(.vertical, PDS.Space.md)
+
+                                if index < catalog.count - 1 {
+                                    PDSDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.xxl)
+            .padding(.bottom, PDS.Space.huge)
+        }
+        .screenBackground()
     }
 }
 
