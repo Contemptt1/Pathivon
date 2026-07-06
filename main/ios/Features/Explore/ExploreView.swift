@@ -16,7 +16,6 @@ struct ExploreView: View {
     @State private var searchText = ""
     @State private var selectedTopic = "For You"
     @State private var selectedMode: ExploreMode = .news
-    @State private var lastScrollDirection: RootChromeScrollDirection?
 
     var body: some View {
         let topicLabels = session.personalizedTopicLabels()
@@ -82,12 +81,14 @@ struct ExploreView: View {
             .padding(.bottom, 108)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            Color.clear.frame(height: topContentInset)
+            // Opaque band, not Color.clear: scrolled content must never show
+            // between the top bar and the pinned topics row — the row reads
+            // as attached to the bar (founder fix 2026-07-06).
+            AppPalette.pageBackground
+                .frame(height: topContentInset)
         }
-        .rootChromeVisibilityDrag(
-            lastDirection: $lastScrollDirection,
-            onVisibilityChange: onTopAvatarVisibilityChange
-        )
+        // No chrome auto-hide on Explore: the pinned topics bar hangs off the
+        // top bar, so the bar hiding would leave it floating mid-air.
         .toolbar(.hidden, for: .navigationBar)
         .screenBackground()
         .onAppear {
