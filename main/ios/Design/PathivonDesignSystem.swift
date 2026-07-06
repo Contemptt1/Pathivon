@@ -1325,6 +1325,37 @@ struct PDSFeedModeTabs<Value: Hashable>: View {
     }
 }
 
+// MARK: - Back-to-top button (feed pages)
+
+/// Small boxed arrow that slides in from the trailing edge once the top of
+/// the page has scrolled out of view, and slides back off when the user
+/// returns to the top (founder spec 2026-07-06). Colors are injectable for
+/// the fixed-navy Home canvas vs. adaptive surfaces.
+struct PDSBackToTopButton: View {
+    var foreground: Color = AppPalette.ink
+    var background: Color = AppPalette.surfaceRaised
+    var border: Color = AppPalette.line
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.up")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(foreground)
+                .frame(width: 40, height: 40)
+                .background(background)
+                .overlay(
+                    RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                        .stroke(border, lineWidth: PDS.Border.hairline)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back to top")
+    }
+}
+
 // MARK: - Loading ring (media loads — determinate arc, IG reference)
 
 /// Thin white progress ring for photo/video loads (founder spec 2026-07-06):

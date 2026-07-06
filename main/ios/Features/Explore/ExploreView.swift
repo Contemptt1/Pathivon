@@ -16,6 +16,10 @@ struct ExploreView: View {
     @State private var searchText = ""
     @State private var selectedTopic = "For You"
     @State private var selectedMode: ExploreMode = .news
+    @State private var showsBackToTop = false
+    @State private var containerTopY: CGFloat = 0
+
+    private static let topAnchorID = "pathivonExploreTop"
 
     var body: some View {
         let topicLabels = session.personalizedTopicLabels()
@@ -33,7 +37,18 @@ struct ExploreView: View {
         // row pins beneath the bar and the section label below it tracks the
         // selected topic. The pinned header needs the chrome height as a
         // safe-area inset (not content padding) so it sticks below the bar.
+        ScrollViewReader { scrollProxy in
         ScrollView(showsIndicators: false) {
+            GeometryReader { proxy in
+                Color.clear
+                    .preference(
+                        key: ExploreScrollMarkerPreferenceKey.self,
+                        value: proxy.frame(in: .global).minY
+                    )
+            }
+            .frame(height: 0)
+            .id(ExploreView.topAnchorID)
+
             LazyVStack(alignment: .leading, spacing: PDS.Space.xxl, pinnedViews: [.sectionHeaders]) {
                 ExploreHeader(anchorLabel: anchorLabel)
                     .padding(.horizontal, 20)
@@ -86,6 +101,41 @@ struct ExploreView: View {
             // as attached to the bar (founder fix 2026-07-06).
             AppPalette.pageBackground
                 .frame(height: topContentInset)
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .preference(
+                        key: ExploreContainerTopPreferenceKey.self,
+                        value: proxy.frame(in: .global).minY
+                    )
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if showsBackToTop {
+                PDSBackToTopButton {
+                    withAnimation(.easeInOut(duration: 0.4)) {
+                        scrollProxy.scrollTo(ExploreView.topAnchorID, anchor: .top)
+                    }
+                }
+                .padding(.trailing, 14)
+                .padding(.bottom, 124)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .onPreferenceChange(ExploreContainerTopPreferenceKey.self) { value in
+            containerTopY = value
+        }
+        .onPreferenceChange(ExploreScrollMarkerPreferenceKey.self) { markerTopY in
+            // Content rest position sits topContentInset below the container
+            // top (the opaque safe-area band), so subtract it out.
+            let scrolledPastTop = (containerTopY + topContentInset) - markerTopY
+            if scrolledPastTop > 360, !showsBackToTop {
+                withAnimation(.spring(duration: 0.35)) { showsBackToTop = true }
+            } else if scrolledPastTop < 280, showsBackToTop {
+                withAnimation(.spring(duration: 0.35)) { showsBackToTop = false }
+            }
+        }
         }
         // No chrome auto-hide on Explore: the pinned topics bar hangs off the
         // top bar, so the bar hiding would leave it floating mid-air.
@@ -181,6 +231,22 @@ struct ExploreView: View {
 
         let goal = session.profile.primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines)
         return goal.isEmpty ? "the paths you care about" : goal.lowercased()
+    }
+}
+
+private struct ExploreScrollMarkerPreferenceKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+private struct ExploreContainerTopPreferenceKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 

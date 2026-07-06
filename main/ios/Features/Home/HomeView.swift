@@ -18,6 +18,7 @@ struct HomeView: View {
     // pull-to-refresh is driven manually off the pull distance instead.
     @State private var hasArmedPullRefresh = false
     @State private var containerTopY: CGFloat = 0
+    @State private var showsBackToTop = false
     #if DEBUG
     // Screenshot hooks (same convention as -PathivonDebugInitialTab): open
     // the first feed post's detail or its creator's public profile directly.
@@ -31,6 +32,7 @@ struct HomeView: View {
         let feedItems = displayedFeedItems
 
         ZStack(alignment: .top) {
+            ScrollViewReader { scrollProxy in
             ScrollView(showsIndicators: false) {
                 // Pull distance = how far the content's top marker travels
                 // below the container's top, measured in GLOBAL space (the
@@ -44,6 +46,7 @@ struct HomeView: View {
                         )
                 }
                 .frame(height: 0)
+                .id(HomeView.topAnchorID)
 
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if feedItems.isEmpty && session.isLoadingDashboardFeed {
@@ -85,6 +88,23 @@ struct HomeView: View {
                             value: proxy.frame(in: .global).minY
                         )
                 }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if showsBackToTop {
+                    PDSBackToTopButton(
+                        foreground: .white,
+                        background: .white.opacity(0.14),
+                        border: .white.opacity(0.22)
+                    ) {
+                        withAnimation(.easeInOut(duration: 0.4)) {
+                            scrollProxy.scrollTo(HomeView.topAnchorID, anchor: .top)
+                        }
+                    }
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 124)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
             }
 
             HomePullRefreshIndicator(
@@ -135,6 +155,8 @@ struct HomeView: View {
         }
     }
 
+    static let topAnchorID = "pathivonHomeFeedTop"
+
     private func handlePullChange(markerTopY: CGFloat) {
         let distance = max(0, markerTopY - containerTopY)
         pullDistance = distance
@@ -147,6 +169,16 @@ struct HomeView: View {
             Task { await session.refreshDashboardFeed() }
         } else if distance < 6, hasArmedPullRefresh, !session.isRefreshingDashboardFeed {
             hasArmedPullRefresh = false
+        }
+
+        // Back-to-top button: slides in once the top of the page is out of
+        // view, slides back off when the user returns near the top
+        // (hysteresis so it doesn't flicker at the boundary).
+        let scrolledPastTop = containerTopY - markerTopY
+        if scrolledPastTop > 360, !showsBackToTop {
+            withAnimation(.spring(duration: 0.35)) { showsBackToTop = true }
+        } else if scrolledPastTop < 280, showsBackToTop {
+            withAnimation(.spring(duration: 0.35)) { showsBackToTop = false }
         }
     }
 
