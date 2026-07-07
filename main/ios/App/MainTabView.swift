@@ -553,7 +553,7 @@ private struct StudentShellTopBar: View {
                     .frame(height: totalHeight)
                     .overlay(alignment: .bottom) {
                         Rectangle()
-                            .fill(homeFeedMode == nil ? AppPalette.line : Color.white.opacity(0.08))
+                            .fill(AppPalette.line)
                             .frame(height: PDS.Border.hairline)
                     }
 
@@ -568,16 +568,14 @@ private struct StudentShellTopBar: View {
                         if let searchText {
                             PDSSearchBar(text: searchText, placeholder: "Search messages", maxWidth: 214)
                         } else {
+                            // The bar is adaptive on every tab now (white in
+                            // light mode) — the asset's own appearance
+                            // variants resolve correctly, no forced scheme.
                             Image("BrandLogo")
                                 .resizable()
                                 .renderingMode(.original)
                                 .scaledToFit()
                                 .frame(width: 188, height: 36)
-                                // Home's bar is fixed navy in both system schemes, so the
-                                // wordmark must resolve to its white (dark-appearance)
-                                // variant there. Other tabs' bars are adaptive and the
-                                // asset's appearance variants are already correct.
-                                .environment(\.colorScheme, homeFeedMode != nil ? .dark : colorScheme)
                                 .accessibilityHidden(true)
                         }
 
@@ -618,7 +616,8 @@ private struct HomeFeedModePicker: View {
         PDSFeedModeTabs(
             options: HomeFeedMode.allCases,
             selection: $selection,
-            title: { $0.rawValue }
+            title: { $0.rawValue },
+            foreground: AppPalette.ink
         )
         .frame(maxWidth: .infinity, alignment: .center)
     }
