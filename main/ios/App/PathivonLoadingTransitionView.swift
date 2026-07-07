@@ -26,25 +26,28 @@ private enum PathivonIntroTiming {
 struct PathivonLoadingView: View {
     var message: String?
     var showsProgress: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                AppPalette.authHeroNavy
+                // Founder decision 2026-07-06: light mode inverts — white
+                // canvas, navy wordmark. Dark mode keeps the navy splash.
+                (colorScheme == .dark ? AppPalette.authHeroNavy : AppPalette.pageBackground)
 
                 VStack(spacing: PathivonLoadingLayout.verticalSpacing) {
                     introWordmark(in: geometry.size)
 
                     if showsProgress {
                         ProgressView()
-                            .tint(.white.opacity(0.9))
+                            .tint(colorScheme == .dark ? .white.opacity(0.9) : AppPalette.navy)
                             .controlSize(.regular)
                     }
 
                     if let message, !message.isEmpty, showsProgress {
                         Text(message)
                             .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.72))
+                            .foregroundStyle(colorScheme == .dark ? .white.opacity(0.72) : .secondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 24)
                     }
@@ -62,7 +65,7 @@ struct PathivonLoadingView: View {
     private var fallbackWordmark: some View {
         Text("Pathivon")
             .font(.system(size: 30, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(colorScheme == .dark ? .white : AppPalette.ink)
             .tracking(0.2)
             .minimumScaleFactor(0.85)
             .lineLimit(1)
@@ -71,16 +74,14 @@ struct PathivonLoadingView: View {
     private func introWordmark(in size: CGSize) -> some View {
         Group {
             if usesBrandLogoAsset {
+                // The asset carries light (navy) and dark (white) variants —
+                // let it follow the scheme now that the canvas inverts.
                 Image("BrandLogo")
                     .resizable()
                     .renderingMode(.original)
                     .scaledToFit()
-                    // The splash canvas is fixed navy in both system schemes —
-                    // always use the white (dark-appearance) wordmark variant.
-                    .environment(\.colorScheme, .dark)
             } else {
                 fallbackWordmark
-                    .foregroundStyle(.white)
             }
         }
         .frame(
@@ -93,6 +94,7 @@ struct PathivonLoadingView: View {
 
 struct PathivonIntroTransitionView<Destination: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     let canStartAnimation: Bool
     let onFinished: (() -> Void)?
@@ -160,9 +162,10 @@ struct PathivonIntroTransitionView<Destination: View>: View {
         let base = ringBaseDiameter(in: size)
 
         return ZStack {
-            // Navy sheet with a growing circular hole punched through it —
-            // the destination renders through the hole.
-            AppPalette.authHeroNavy
+            // Splash sheet with a growing circular hole punched through it —
+            // the destination renders through the hole. Light mode inverts:
+            // white sheet, navy ring (founder decision 2026-07-06).
+            (colorScheme == .dark ? AppPalette.authHeroNavy : AppPalette.pageBackground)
                 .overlay {
                     introWordmark(in: size)
                         .opacity(wordmarkOpacity)
@@ -184,7 +187,7 @@ struct PathivonIntroTransitionView<Destination: View>: View {
             Circle()
                 .trim(from: 0, to: ringProgress)
                 .stroke(
-                    Color.white,
+                    colorScheme == .dark ? Color.white : AppPalette.navy,
                     style: StrokeStyle(lineWidth: 4, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
@@ -202,12 +205,10 @@ struct PathivonIntroTransitionView<Destination: View>: View {
                     .resizable()
                     .renderingMode(.original)
                     .scaledToFit()
-                    // Same fixed-navy canvas as the loading view above.
-                    .environment(\.colorScheme, .dark)
             } else {
                 Text("Pathivon")
                     .font(.system(size: 48, weight: .regular))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(colorScheme == .dark ? .white : AppPalette.ink)
                     .minimumScaleFactor(0.85)
                     .lineLimit(1)
             }

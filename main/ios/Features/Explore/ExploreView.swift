@@ -119,12 +119,10 @@ struct ExploreView: View {
             }
         }
         .overlay(alignment: .top) {
-            // Same pull-to-refresh as Home (founder spec 2026-07-06), tinted
-            // for the adaptive canvas.
+            // Same pull-to-refresh as Home — identical adaptive tint.
             FeedPullRefreshIndicator(
                 progress: min(max(pullDistance / 88, 0), 1.15),
-                isRefreshing: session.isRefreshingDashboardFeed,
-                tint: AppPalette.navy
+                isRefreshing: session.isRefreshingDashboardFeed
             )
             .padding(.top, topContentInset + 10)
             .offset(y: min(pullDistance * 0.38, 30))
@@ -189,7 +187,7 @@ struct ExploreView: View {
                 )
             } else {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    FeedContentCard(session: session, item: item, canvasStyle: .adaptive)
+                    FeedContentCard(session: session, item: item)
                         .onAppear {
                             if index >= max(0, items.count - 3) {
                                 Task { await session.loadMoreDashboardFeedIfNeeded(after: item.post.id) }

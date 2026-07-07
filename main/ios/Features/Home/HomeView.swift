@@ -65,7 +65,6 @@ struct HomeView: View {
 
                         if session.isLoadingMoreDashboardFeed {
                             ProgressView()
-                                .tint(.white.opacity(0.92))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 16)
                         }
@@ -104,11 +103,7 @@ struct HomeView: View {
             #endif
             .overlay(alignment: .bottomTrailing) {
                 if showsBackToTop {
-                    PDSBackToTopButton(
-                        foreground: .white,
-                        background: .white.opacity(0.14),
-                        border: .white.opacity(0.22)
-                    ) {
+                    PDSBackToTopButton {
                         withAnimation(.easeInOut(duration: 0.4)) {
                             scrollProxy.scrollTo(HomeView.topAnchorID, anchor: .top)
                         }
@@ -133,7 +128,7 @@ struct HomeView: View {
             onVisibilityChange: onTopAvatarVisibilityChange
         )
         .toolbar(.hidden, for: .navigationBar)
-        .background(AppPalette.homeHeroNavy)
+        .screenBackground()
         .onAppear {
             onTopAvatarVisibilityChange(true)
         }
@@ -221,14 +216,19 @@ struct HomeView: View {
     }
 }
 
-/// Shared pull-to-refresh ring for the feed pages. `tint` defaults to white
-/// for Home's fixed-navy canvas; Explore passes the adaptive brand navy.
+/// Shared pull-to-refresh ring for the feed pages. One adaptive tint
+/// everywhere (founder spec 2026-07-06): white in dark mode, brand navy in
+/// light mode — identical on Home and Explore.
 struct FeedPullRefreshIndicator: View {
     let progress: CGFloat
     let isRefreshing: Bool
-    var tint: Color = .white
     @State private var spinAngle: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var tint: Color {
+        colorScheme == .dark ? .white : AppPalette.navy
+    }
 
     private var displayedProgress: CGFloat {
         isRefreshing ? 0.78 : min(progress, 1)
@@ -350,16 +350,16 @@ private struct HomeFeedEmptyState: View {
         VStack(spacing: PDS.Space.md) {
             Image(systemName: "square.stack")
                 .font(.system(size: 28, weight: .regular))
-                .foregroundStyle(.white.opacity(0.4))
+                .foregroundStyle(.tertiary)
 
             Text(title)
                 .font(PDS.TypeScale.sectionTitle)
-                .foregroundStyle(.white)
+                .foregroundStyle(AppPalette.ink)
                 .multilineTextAlignment(.center)
 
             Text(detail)
                 .font(PDS.TypeScale.callout)
-                .foregroundStyle(.white.opacity(0.72))
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -372,10 +372,10 @@ private struct HomeFeedEmptyState: View {
 /// One ghost post with the PDS gloss sweep while the first page loads
 /// (founder spec 2026-07-06, Instagram reference: the page opens first,
 /// a single shimmering post template holds the space, real posts replace
-/// it). White-tinted because the Home canvas is always navy.
+/// it). Adaptive tints — the canvas is the page background in both modes.
 private struct HomeFeedSkeleton: View {
-    private let ghost = Color.white.opacity(0.10)
-    private let ghostBright = Color.white.opacity(0.13)
+    private let ghost = AppPalette.line.opacity(0.7)
+    private let ghostBright = AppPalette.line
 
     var body: some View {
         VStack(alignment: .leading, spacing: PDS.Space.md) {

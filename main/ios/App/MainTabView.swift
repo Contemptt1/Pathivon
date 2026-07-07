@@ -422,31 +422,18 @@ struct MainTabView: View {
         true
     }
 
+    // Founder decision 2026-07-06: the whole app sits on the adaptive page
+    // background (white in light mode) — Home's fixed-navy canvas is gone.
     private var rootChromeColor: Color {
-        switch selectedTab {
-        case .home:
-            return AppPalette.homeHeroNavy
-        case .explore, .simulator, .dm, .profile:
-            return AppPalette.pageBackground
-        }
+        AppPalette.pageBackground
     }
 
     private var rootShellBackgroundColor: Color {
-        switch selectedTab {
-        case .home:
-            return AppPalette.homeHeroNavy
-        case .explore, .simulator, .dm, .profile:
-            return AppPalette.pageBackground
-        }
+        AppPalette.pageBackground
     }
 
     private var rootChromeForegroundColor: Color {
-        switch selectedTab {
-        case .home:
-            return .white
-        case .explore, .simulator, .dm, .profile:
-            return AppPalette.ink
-        }
+        AppPalette.ink
     }
 
     private var bottomChromeOpacity: Double {

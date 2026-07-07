@@ -119,7 +119,7 @@ struct SimulatorOverviewView: View {
             }
 
             if showsDashboardBackButton {
-                AppBackButton(color: .white) {
+                AppBackButton(color: AppPalette.ink) {
                     dismiss()
                 }
                 .padding(.leading, 12)
@@ -342,6 +342,7 @@ private struct HomeSection<Content: View>: View {
 private struct HomeHeroDashboard: View {
     let scenario: PathScenario
     var topInset: CGFloat = 56
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .center, spacing: 18) {
@@ -352,7 +353,7 @@ private struct HomeHeroDashboard: View {
 
                 Text("Pathivon score")
                     .font(PDS.TypeScale.label)
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(HeroInk.muted(colorScheme, 0.62))
             }
 
             CompositeScoreRing(
@@ -385,7 +386,7 @@ private struct HomeHeroDashboard: View {
         }
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.white.opacity(0.12))
+                .fill(colorScheme == .dark ? Color.white.opacity(0.12) : AppPalette.line)
                 .frame(height: 1)
         }
     }
@@ -394,7 +395,7 @@ private struct HomeHeroDashboard: View {
         VStack(alignment: .center, spacing: 12) {
             Text(scenario.primaryRecommendation.label)
                 .font(heroTitleFont)
-                .foregroundStyle(.white)
+                .foregroundStyle(HeroInk.primary(colorScheme))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .minimumScaleFactor(0.72)
@@ -403,14 +404,14 @@ private struct HomeHeroDashboard: View {
 
             Text(scenario.primaryRecommendation.summary)
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.84))
+                .foregroundStyle(HeroInk.muted(colorScheme, 0.84))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text("This is the strongest current direction once fit, timing, upside, flexibility, and switching friction are blended together.")
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.76))
+                .foregroundStyle(HeroInk.muted(colorScheme, 0.76))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
         }
@@ -432,23 +433,40 @@ private struct HomeHeroDashboard: View {
     }
 }
 
-// The hero band is fixed navy in both system schemes: every element inside it
-// (eyebrow, score ring, headline, strip labels) is hardcoded white, so the old
-// light-mode branch (pageBackground = white) rendered white-on-white.
+// Founder decision 2026-07-06: white canvas app-wide in light mode — the
+// hero inverts (white band, navy ink/ring); dark mode keeps the brand navy.
 private struct HeroBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        AppPalette.homeHeroNavy
+        colorScheme == .dark ? AppPalette.homeHeroNavy : AppPalette.pageBackground
+    }
+}
+
+/// Adaptive foreground colors for the hero band.
+private enum HeroInk {
+    static func primary(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? .white : AppPalette.ink
+    }
+
+    static func muted(_ scheme: ColorScheme, _ opacity: Double) -> Color {
+        scheme == .dark ? .white.opacity(opacity) : AppPalette.ink.opacity(opacity * 0.82)
+    }
+
+    static func accent(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? .white : AppPalette.navy
     }
 }
 
 private struct HeroEyebrow: View {
     let text: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Text(text.uppercased())
             .font(PDS.TypeScale.label)
             .tracking(1.4)
-            .foregroundStyle(.white.opacity(0.68))
+            .foregroundStyle(HeroInk.muted(colorScheme, 0.68))
     }
 }
 
@@ -456,23 +474,24 @@ private struct CompositeScoreRing: View {
     let score: Int
     let confidence: String
     @State private var animatedScore: CGFloat = 0
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(0.14), lineWidth: 12)
+                .stroke(HeroInk.accent(colorScheme).opacity(0.14), lineWidth: 12)
 
             Circle()
                 .trim(from: 0, to: animatedScore)
                 .stroke(
-                    Color.white,
+                    HeroInk.accent(colorScheme),
                     style: StrokeStyle(lineWidth: 12, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
 
             Text("\(score)")
                 .font(.system(size: 38, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(HeroInk.primary(colorScheme))
                 .monospacedDigit()
         }
         .frame(width: 134, height: 134)
@@ -496,18 +515,21 @@ private struct CompositeScoreRing: View {
 
 private struct HeroStripLabel: View {
     let text: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Text(text)
             .font(PDS.TypeScale.label)
-            .foregroundStyle(.white.opacity(0.86))
+            .foregroundStyle(HeroInk.muted(colorScheme, 0.86))
     }
 }
 
 private struct HeroStripDivider: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.22))
+            .fill(colorScheme == .dark ? Color.white.opacity(0.22) : AppPalette.line)
             .frame(width: 1, height: 14)
     }
 }

@@ -1338,21 +1338,29 @@ struct PDSBackToTopButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "arrow.up")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(foreground)
-                .frame(width: 40, height: 40)
-                .background(background)
-                .overlay(
-                    RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
-                        .stroke(border, lineWidth: PDS.Border.hairline)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Back to top")
+        Image(systemName: "arrow.up")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(foreground)
+            .frame(width: 40, height: 40)
+            .background(background)
+            .overlay(
+                RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                    .stroke(border, lineWidth: PDS.Border.hairline)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
+            .contentShape(Rectangle())
+            // Fires on touch-DOWN (not up) so the tap lands even while the
+            // feed is mid-scroll/decelerating (founder spec 2026-07-06).
+            .onLongPressGesture(
+                minimumDuration: 0,
+                maximumDistance: 12,
+                perform: {},
+                onPressingChanged: { pressing in
+                    if pressing { action() }
+                }
+            )
+            .accessibilityLabel("Back to top")
+            .accessibilityAddTraits(.isButton)
     }
 }
 
