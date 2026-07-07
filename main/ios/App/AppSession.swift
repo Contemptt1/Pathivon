@@ -59,6 +59,8 @@ final class AppSession: ObservableObject {
     // Datacenter "show your work" citations. Fail-closed: empty unless the
     // bridge artifact exists, passes every gate, and is founder-approved.
     private let occupationInsights = OccupationInsightService.loadInsights().insights
+    /// Read-only view of the gated insights for Explore "Paths" (D10).
+    var explorePathInsights: [OccupationInsight] { occupationInsights }
     private let supabaseProjectHost: String?
     private let supabaseAuthBaseURL: URL?
     private let supabaseAnonKey: String?

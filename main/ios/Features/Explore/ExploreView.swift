@@ -7,6 +7,7 @@ import SwiftUI
 enum ExploreMode: String, CaseIterable {
     case news = "News"
     case voices = "Voices"
+    case paths = "Paths"
 }
 
 struct ExploreView: View {
@@ -15,13 +16,27 @@ struct ExploreView: View {
     let onTopAvatarVisibilityChange: (Bool) -> Void
     @State private var searchText = ""
     @State private var selectedTopic = "For You"
-    @State private var selectedMode: ExploreMode = .news
+    @State private var selectedMode: ExploreMode = ExploreView.initialMode
     @State private var showsBackToTop = false
     @State private var showsTopicManager = false
     @State private var pullDistance: CGFloat = 0
     @State private var hasArmedPullRefresh = false
+    @State private var selectedPathField: OccupationInsight?
 
     private static let topAnchorID = "pathivonExploreTop"
+
+    /// DEBUG-only screenshot hook (same convention as -PathivonDebugInitialTab):
+    /// `-PathivonDebugExploreMode paths|news|voices` preselects the mode pill.
+    private static var initialMode: ExploreMode {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-PathivonDebugExploreMode"), idx + 1 < args.count,
+           let mode = ExploreMode(rawValue: args[idx + 1].capitalized) {
+            return mode
+        }
+        #endif
+        return .news
+    }
 
     var body: some View {
         let topicLabels = session.exploreTopicLabels()
@@ -56,19 +71,18 @@ struct ExploreView: View {
 
                 PDSSearchBar(
                     text: $searchText,
-                    placeholder: selectedMode == .news
-                        ? "Search news, topics, industries, or schools"
-                        : "Search voices, posts, educators, or organizations"
+                    placeholder: searchPlaceholder
                 )
                 .padding(.horizontal, 20)
 
                 Section {
                     Group {
-                        if selectedMode == .news {
+                        switch selectedMode {
+                        case .news:
                             ExploreSection(title: "Market updates", eyebrow: sectionEyebrow) {
                                 feedList(items: visibleFeedItems)
                             }
-                        } else {
+                        case .voices:
                             ExploreSection(title: "Trusted voices", eyebrow: sectionEyebrow) {
                                 feedList(items: visibleFeedItems)
                             }
@@ -84,11 +98,22 @@ struct ExploreView: View {
                                     }
                                 }
                             }
+                        case .paths:
+                            ExplorePathsSection(
+                                insights: session.explorePathInsights,
+                                anchorSubject: pathsAnchorSubject,
+                                searchText: searchText,
+                                selectedField: $selectedPathField
+                            )
                         }
                     }
                     .padding(.horizontal, 20)
                 } header: {
-                    topicsBar(topicLabels: topicLabels)
+                    if selectedMode == .paths {
+                        pathsBar
+                    } else {
+                        topicsBar(topicLabels: topicLabels)
+                    }
                 }
             }
             .padding(.bottom, 108)
@@ -132,6 +157,11 @@ struct ExploreView: View {
         // No chrome auto-hide on Explore: the pinned topics bar hangs off the
         // top bar, so the bar hiding would leave it floating mid-air.
         .toolbar(.hidden, for: .navigationBar)
+        // Attached here, not inside the lazy stack: navigationDestination
+        // must live outside lazy containers.
+        .navigationDestination(item: $selectedPathField) { insight in
+            ExplorePathDetailView(insight: insight)
+        }
         .screenBackground()
         .sheet(isPresented: $showsTopicManager) {
             ExploreTopicManagerView(session: session)
@@ -208,6 +238,43 @@ struct ExploreView: View {
     /// (was hard-stuck on "For you").
     private var sectionEyebrow: String {
         selectedTopic == "For You" ? "For you" : selectedTopic
+    }
+
+    private var searchPlaceholder: String {
+        switch selectedMode {
+        case .news: return "Search news, topics, industries, or schools"
+        case .voices: return "Search voices, posts, educators, or organizations"
+        case .paths: return "Search fields of study or occupations"
+        }
+    }
+
+    /// Subject used to match the student's anchor field in Paths mode:
+    /// the live recommendation first, then the declared major. No fuzzy
+    /// fallback — an unmatchable anchor just means no anchor card.
+    private var pathsAnchorSubject: String? {
+        if let scenario = session.currentScenario {
+            return scenario.primaryRecommendation.label
+        }
+        let major = session.profile.currentMajorValue
+        return major.isEmpty ? nil : major
+    }
+
+    /// Pinned bar for Paths mode. Topic chips deliberately don't appear:
+    /// they filter the personalized feed, and pretending they filter the
+    /// insight catalog would be a fake control.
+    private var pathsBar: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            PDSSectionHeader(title: "Paths", eyebrow: "Sourced data")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, PDS.Space.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppPalette.pageBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(AppPalette.line)
+                .frame(height: PDS.Border.hairline)
+        }
     }
 
     /// Pinned topics bar: opaque canvas so posts scroll cleanly underneath,
