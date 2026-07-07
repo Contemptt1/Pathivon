@@ -24,7 +24,12 @@ struct FeedContentCard: View {
     @State private var showingPostInfo = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PDS.Space.md) {
+        // Twitter-style anatomy (founder spec 2026-07-06): the avatar forms a
+        // left rail and ALL wording/media indents into the content column.
+        HStack(alignment: .top, spacing: PDS.Space.sm + 2) {
+            avatarColumn
+
+            VStack(alignment: .leading, spacing: PDS.Space.md) {
             header
 
             PreciseTapButton(interactionLocked: interactionLocked) {
@@ -49,6 +54,7 @@ struct FeedContentCard: View {
             }
 
             bottomRow
+            }
         }
         .padding(.horizontal, PDS.Space.xxs)
         .padding(.vertical, PDS.Space.xl)
@@ -83,32 +89,45 @@ struct FeedContentCard: View {
         return body.isEmpty ? item.post.summary : body
     }
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: PDS.Space.sm) {
+    private var avatarColumn: some View {
+        Group {
             if let creator = item.creator {
                 PreciseTapButton(interactionLocked: interactionLocked) {
                     showingCreatorProfile = true
                 } label: {
-                    HStack(spacing: PDS.Space.sm) {
-                        PDSAvatar(initials: FeedPostDate.initials(from: creator.displayName), size: .medium)
+                    PDSAvatar(initials: FeedPostDate.initials(from: creator.displayName), size: .medium)
+                }
+            } else {
+                PDSAvatar(initials: FeedPostDate.initials(from: item.post.sourceLabel), size: .medium)
+            }
+        }
+    }
 
-                        Text(creator.displayName)
-                            .font(PDS.TypeScale.bodyStrong)
-                            .foregroundStyle(AppPalette.ink)
-                            .lineLimit(1)
+    private var header: some View {
+        HStack(alignment: .top, spacing: PDS.Space.sm) {
+            if let creator = item.creator {
+                PreciseTapButton(interactionLocked: interactionLocked) {
+                    showingCreatorProfile = true
+                } label: {
+                    // Handle sits under the display name (founder spec).
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text(creator.displayName)
+                                .font(PDS.TypeScale.bodyStrong)
+                                .foregroundStyle(AppPalette.ink)
+                                .lineLimit(1)
 
-                        if creator.isVerified {
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppPalette.navy)
+                            if creator.isVerified {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(AppPalette.navy)
+                            }
                         }
 
                         Text("@\(creator.handle)")
                             .font(PDS.TypeScale.callout)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .layoutPriority(-1)
-                            .frame(minWidth: 44, alignment: .leading)
                     }
                 }
 
@@ -119,8 +138,6 @@ struct FeedContentCard: View {
                     Task { await session.toggleCreatorFollow(creatorID: creator.id) }
                 }
             } else {
-                PDSAvatar(initials: FeedPostDate.initials(from: item.post.sourceLabel), size: .medium)
-
                 Text(item.post.sourceLabel)
                     .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(AppPalette.ink)

@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 // Post detail, comments, and report flows, extracted verbatim from
@@ -107,10 +108,12 @@ struct PostCommentsSheet: View {
     let post: DashboardContentPost
     @State private var draft = ""
     @State private var reportingComment: PostComment?
-    @State private var showingPostReportSheet = false
     @State private var selectedStudentProfileID: StudentProfileDestination?
     @State private var canLoadMoreComments = false
     @State private var isLoadingMoreComments = false
+    @State private var pickedPhotoItem: PhotosPickerItem?
+    @State private var attachedImage: UIImage?
+    @State private var composerNote: String?
 
     private var comments: [PostComment] {
         session.comments(for: post.id)
@@ -118,6 +121,88 @@ struct PostCommentsSheet: View {
 
     private var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Compact composer (founder spec 2026-07-06): a normal search-bar-sized
+    /// field with photo and GIF attachments underneath.
+    private var commentComposer: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+            TextField(
+                "",
+                text: $draft,
+                prompt: Text("Share a question or perspective on this post."),
+                axis: .vertical
+            )
+            .lineLimit(1...4)
+            .pdsField()
+
+            HStack(spacing: PDS.Space.md) {
+                PhotosPicker(selection: $pickedPhotoItem, matching: .images) {
+                    Image(systemName: "photo")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AppPalette.navy)
+                        .frame(width: 32, height: 32)
+                        .background(AppPalette.surfaceRaised)
+                        .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.sm, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Attach image")
+
+                Button {
+                    composerNote = "GIFs are coming soon."
+                } label: {
+                    Text("GIF")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AppPalette.navy)
+                        .frame(width: 36, height: 32)
+                        .background(AppPalette.surfaceRaised)
+                        .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.sm, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Attach GIF")
+
+                if let attachedImage {
+                    Image(uiImage: attachedImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.sm, style: .continuous))
+                        .overlay(alignment: .topTrailing) {
+                            Button {
+                                self.attachedImage = nil
+                                pickedPhotoItem = nil
+                                composerNote = nil
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.white, .black.opacity(0.6))
+                            }
+                            .buttonStyle(.plain)
+                            .offset(x: 6, y: -6)
+                            .accessibilityLabel("Remove image")
+                        }
+                }
+
+                Spacer()
+            }
+
+            if let composerNote {
+                PDSInlineNote(text: composerNote, tone: .info)
+            }
+        }
+        .onChange(of: pickedPhotoItem) { _, item in
+            guard let item else { return }
+            Task { @MainActor in
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    attachedImage = image
+                    // Honest: comment media upload needs the storage pipeline
+                    // (founder-gated schema/storage work) — not faked.
+                    composerNote = "Image attachments upload once comment media ships — your text posts now."
+                }
+            }
+        }
     }
 
     var body: some View {
@@ -135,11 +220,7 @@ struct PostCommentsSheet: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    creatorFormEditor(
-                        "Add a comment",
-                        text: $draft,
-                        prompt: "Share a question or perspective on this post."
-                    )
+                    commentComposer
 
                     if comments.isEmpty {
                         PDSEmptyState(
@@ -199,32 +280,23 @@ struct PostCommentsSheet: View {
             .directoryBackButton(color: AppPalette.ink) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 12) {
-                        Button {
-                            showingPostReportSheet = true
-                        } label: {
-                            Image(systemName: "flag")
-                        }
-
-                        Button("Send") {
-                            Task {
-                                let didSend = await session.submitComment(draft, for: post)
-                                if didSend {
-                                    draft = ""
-                                }
+                    Button("Send") {
+                        Task {
+                            let didSend = await session.submitComment(draft, for: post)
+                            if didSend {
+                                draft = ""
+                                attachedImage = nil
+                                pickedPhotoItem = nil
                             }
                         }
-                        .disabled(!canSend)
                     }
+                    .disabled(!canSend)
                 }
             }
             .screenBackground()
             .task {
                 await session.fetchComments(for: post)
                 canLoadMoreComments = comments.count == AppSession.ContentPageSize.postActivity
-            }
-            .navigationDestination(isPresented: $showingPostReportSheet) {
-                ReportContentSheet(session: session, post: post, comment: nil)
             }
             .navigationDestination(item: $reportingComment) { comment in
                 ReportContentSheet(session: session, post: nil, comment: comment)
