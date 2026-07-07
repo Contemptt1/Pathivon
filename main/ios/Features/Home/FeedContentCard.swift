@@ -1,183 +1,64 @@
 import AVFoundation
+import LinkPresentation
 import SwiftUI
 
 // Feed post card and its media/tag subviews, extracted verbatim from
 // HomeView.swift (2026-07-02 structure pass). Rendered by Home and Explore.
 
-/// Which canvas the card sits on. Home's canvas is fixed navy in both system
-/// schemes, so it needs hardcoded white text; Explore hosts the same card on
-/// an adaptive background, where white text disappears in light mode.
-enum FeedCardCanvas {
-    case navy
-    case adaptive
-}
+// MARK: - Post card (founder architecture spec 2026-07-06)
+//
+// Header: avatar · name · grey @handle · Follow box — relative date · ⋯ menu
+// (Info page / Not interested / Report / Block). Then title, information
+// clamped to 10 lines with Show more, media, link embed, and the bottom row
+// (like, dislike, repost, comments, save, share). Adaptive canvas — the
+// whole app sits on the page background now.
 
 struct FeedContentCard: View {
     @ObservedObject var session: AppSession
     let item: DashboardContentMatch
     var interactionLocked: Bool = false
-    var canvasStyle: FeedCardCanvas = .navy
     @State private var showingPostDetail = false
     @State private var showingComments = false
     @State private var showingReportSheet = false
     @State private var showingCreatorProfile = false
-
-    private var primaryText: Color {
-        canvasStyle == .navy ? .white : AppPalette.ink
-    }
-
-    private func muted(_ opacity: Double) -> Color {
-        canvasStyle == .navy ? .white.opacity(opacity) : .secondary
-    }
-
-    private var sealColor: Color {
-        canvasStyle == .navy ? .white.opacity(0.9) : AppPalette.navy
-    }
-
-    private var separatorColor: Color {
-        canvasStyle == .navy ? Color.white.opacity(0.08) : AppPalette.line
-    }
+    @State private var showingPostInfo = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: PDS.Space.md) {
-            HStack(spacing: PDS.Space.sm) {
-                Text(item.post.contentFormat.title.uppercased())
-                    .font(PDS.TypeScale.label)
-                    .tracking(PDS.TypeScale.eyebrowTracking)
-                    .foregroundStyle(muted(0.62))
-
-                if let creator = item.creator, creator.isVerified {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(sealColor)
-                }
-
-                Spacer()
-
-                Text(item.post.timestampLabel)
-                    .font(PDS.TypeScale.callout)
-                    .foregroundStyle(muted(0.56))
-            }
-
-            if let creator = item.creator {
-                PreciseTapButton(interactionLocked: interactionLocked) {
-                    showingCreatorProfile = true
-                } label: {
-                    VStack(alignment: .leading, spacing: PDS.Space.xxs) {
-                        Text(creator.displayName)
-                            .font(PDS.TypeScale.bodyStrong)
-                            .foregroundStyle(primaryText)
-                        Text("\(creator.roleTitle) • \(creator.organization)")
-                            .font(PDS.TypeScale.callout)
-                            .foregroundStyle(muted(0.64))
-                    }
-                }
-            } else {
-                Text(item.post.sourceLabel)
-                    .font(PDS.TypeScale.callout.weight(.semibold))
-                    .foregroundStyle(muted(0.64))
-            }
+            header
 
             PreciseTapButton(interactionLocked: interactionLocked) {
                 showingPostDetail = true
             } label: {
-                VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
-                    Text(item.post.headline)
-                        .font(item.post.isArticle ? PDS.TypeScale.sectionTitle : PDS.TypeScale.bodyStrong)
-                        .foregroundStyle(primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(item.post.summary)
-                        .font(PDS.TypeScale.body)
-                        .foregroundStyle(muted(0.72))
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if item.post.hasMedia {
-                        FeedMediaAttachmentStrip(attachments: item.post.mediaAttachments)
-                    }
-
-                    if !item.post.hashtags.isEmpty {
-                        HashtagRowView(
-                            tags: item.post.hashtags,
-                            foreground: canvasStyle == .navy ? .white.opacity(0.85) : AppPalette.navy,
-                            background: canvasStyle == .navy ? .white.opacity(0.08) : AppPalette.navy.opacity(0.10)
-                        )
-                    }
-
-                    Text(item.relevanceReason)
-                        .font(PDS.TypeScale.callout)
-                        .foregroundStyle(muted(0.58))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(item.post.headline)
+                    .font(item.post.isArticle ? PDS.TypeScale.sectionTitle : PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            HStack(spacing: PDS.Space.sm + 2) {
-                if let creator = item.creator {
-                    FollowPillButton(
-                        isFollowing: session.isFollowingCreator(creator.id),
-                        count: session.followerCount(for: creator.id),
-                        interactionLocked: interactionLocked
-                    ) {
-                        Task { await session.toggleCreatorFollow(creatorID: creator.id) }
-                    }
-                }
+            FeedExpandableText(text: postInformation)
 
-                Spacer()
-
-                if item.post.kind != .marketUpdate {
-                    ReactionPillButton(
-                        systemImage: "hand.thumbsup",
-                        count: session.likeCount(for: item.post.id),
-                        isSelected: session.currentReaction(for: item.post.id) == .like,
-                        interactionLocked: interactionLocked
-                    ) {
-                        Task { await session.toggleReaction(.like, for: item.post) }
-                    }
-
-                    ReactionPillButton(
-                        systemImage: "hand.thumbsdown",
-                        count: session.dislikeCount(for: item.post.id),
-                        isSelected: session.currentReaction(for: item.post.id) == .dislike,
-                        interactionLocked: interactionLocked
-                    ) {
-                        Task { await session.toggleReaction(.dislike, for: item.post) }
-                    }
-
-                    CommentsPillButton(
-                        count: session.commentCount(for: item.post.id),
-                        interactionLocked: interactionLocked
-                    ) {
-                        showingComments = true
-                    }
-
-                    ReportIconButton(interactionLocked: interactionLocked) {
-                        showingReportSheet = true
-                    }
-                }
-
-                BlockIconButton(interactionLocked: interactionLocked) {
-                    if let creatorID = item.creator?.id, item.post.kind != .marketUpdate {
-                        Task { await session.blockCreator(creatorID: creatorID) }
-                    } else {
-                        Task { await session.blockContent(item.post) }
-                    }
-                }
-
-                SaveIconButton(
-                    isSaved: session.isSavedContent(item.post),
-                    interactionLocked: interactionLocked
-                ) {
-                    Task { await session.toggleSavedContent(item.post) }
-                }
+            if item.post.hasMedia {
+                FeedMediaAttachmentStrip(attachments: item.post.mediaAttachments)
             }
+
+            if let sourceURL = item.post.sourceURL,
+               let url = URL(string: sourceURL) {
+                FeedLinkEmbedCard(url: url, fallbackTitle: item.post.sourceLabel)
+            }
+
+            bottomRow
         }
         .padding(.horizontal, PDS.Space.xxs)
         .padding(.vertical, PDS.Space.xl)
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(separatorColor)
+                .fill(AppPalette.line)
                 .frame(height: PDS.Border.hairline)
+        }
+        .sheet(isPresented: $showingPostInfo) {
+            FeedPostInfoSheet(session: session, item: item)
         }
         .navigationDestination(isPresented: $showingPostDetail) {
             FeedPostDetailView(session: session, item: item)
@@ -194,13 +75,163 @@ struct FeedContentCard: View {
             }
         }
     }
+
+    /// The card shows the full information text (clamped by the expandable
+    /// view); summary is the fallback when a post has no long body.
+    private var postInformation: String {
+        let body = item.post.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        return body.isEmpty ? item.post.summary : body
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: PDS.Space.sm) {
+            if let creator = item.creator {
+                PreciseTapButton(interactionLocked: interactionLocked) {
+                    showingCreatorProfile = true
+                } label: {
+                    HStack(spacing: PDS.Space.sm) {
+                        PDSAvatar(initials: FeedPostDate.initials(from: creator.displayName), size: .medium)
+
+                        Text(creator.displayName)
+                            .font(PDS.TypeScale.bodyStrong)
+                            .foregroundStyle(AppPalette.ink)
+                            .lineLimit(1)
+
+                        if creator.isVerified {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AppPalette.navy)
+                        }
+
+                        Text("@\(creator.handle)")
+                            .font(PDS.TypeScale.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .layoutPriority(-1)
+                            .frame(minWidth: 44, alignment: .leading)
+                    }
+                }
+
+                FollowBoxButton(
+                    isFollowing: session.isFollowingCreator(creator.id),
+                    interactionLocked: interactionLocked
+                ) {
+                    Task { await session.toggleCreatorFollow(creatorID: creator.id) }
+                }
+            } else {
+                PDSAvatar(initials: FeedPostDate.initials(from: item.post.sourceLabel), size: .medium)
+
+                Text(item.post.sourceLabel)
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: PDS.Space.sm)
+
+            Text(FeedPostDate.relativeLabel(for: item.post.publishedAt, fallback: item.post.timestampLabel))
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            postMenu
+        }
+    }
+
+    private var postMenu: some View {
+        Menu {
+            Button {
+                showingPostInfo = true
+            } label: {
+                Label("Info", systemImage: "info.circle")
+            }
+
+            Button {
+                Task { await session.blockContent(item.post) }
+            } label: {
+                Label("Not interested in this post", systemImage: "hand.raised")
+            }
+
+            if item.post.kind != .marketUpdate {
+                Button {
+                    showingReportSheet = true
+                } label: {
+                    Label("Report", systemImage: "flag")
+                }
+            }
+
+            if let creator = item.creator, item.post.kind != .marketUpdate {
+                Button(role: .destructive) {
+                    Task { await session.blockCreator(creatorID: creator.id) }
+                } label: {
+                    Label("Block \(creator.displayName)", systemImage: "nosign")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .disabled(interactionLocked)
+    }
+
+    private var bottomRow: some View {
+        HStack(spacing: PDS.Space.sm + 2) {
+            if item.post.kind != .marketUpdate {
+                ReactionPillButton(
+                    systemImage: "hand.thumbsup",
+                    count: session.likeCount(for: item.post.id),
+                    isSelected: session.currentReaction(for: item.post.id) == .like,
+                    interactionLocked: interactionLocked
+                ) {
+                    Task { await session.toggleReaction(.like, for: item.post) }
+                }
+
+                ReactionPillButton(
+                    systemImage: "hand.thumbsdown",
+                    count: session.dislikeCount(for: item.post.id),
+                    isSelected: session.currentReaction(for: item.post.id) == .dislike,
+                    interactionLocked: interactionLocked
+                ) {
+                    Task { await session.toggleReaction(.dislike, for: item.post) }
+                }
+
+                ReactionPillButton(
+                    systemImage: "arrow.2.squarepath",
+                    count: session.repostCount(for: item.post.id),
+                    isSelected: session.currentUserRepostedPostIDs.contains(item.post.id),
+                    interactionLocked: interactionLocked
+                ) {
+                    Task { await session.toggleRepost(for: item.post) }
+                }
+
+                CommentsPillButton(
+                    count: session.commentCount(for: item.post.id),
+                    interactionLocked: interactionLocked
+                ) {
+                    showingComments = true
+                }
+            }
+
+            Spacer()
+
+            SaveIconButton(
+                isSaved: session.isSavedContent(item.post),
+                interactionLocked: interactionLocked
+            ) {
+                Task { await session.toggleSavedContent(item.post) }
+            }
+
+            FeedShareButton(post: item.post, interactionLocked: interactionLocked)
+        }
+    }
 }
 
 struct HashtagRowView: View {
     let tags: [String]
-    /// Defaults are the adaptive treatment for standard surfaces (post
-    /// detail). The Home card overrides with fixed white styling because its
-    /// canvas is always navy — adaptive navy vanishes there in light mode.
+    /// Adaptive treatment; used by the post detail surface.
     var foreground: Color = AppPalette.navy
     var background: Color = AppPalette.navy.opacity(0.10)
 
@@ -635,5 +666,376 @@ private struct FeedVideoFullscreenView: View {
         .onDisappear {
             model.player.isMuted = true
         }
+    }
+}
+
+// MARK: - Post header/date helpers (founder spec 2026-07-06)
+
+enum FeedPostDate {
+    /// Relative label: seconds under a minute, minutes under an hour, hours
+    /// under a day, days under a week, weeks under four weeks, then the
+    /// actual date.
+    static func relativeLabel(for date: Date?, fallback: String) -> String {
+        guard let date else { return fallback }
+        let seconds = max(0, Date().timeIntervalSince(date))
+
+        if seconds < 60 { return "\(max(1, Int(seconds)))s" }
+        let minutes = Int(seconds / 60)
+        if minutes < 60 { return "\(minutes)m" }
+        let hours = Int(seconds / 3600)
+        if hours < 24 { return "\(hours)h" }
+        let days = Int(seconds / 86_400)
+        if days < 7 { return "\(days)d" }
+        let weeks = days / 7
+        if weeks < 4 { return "\(weeks)w" }
+        return Self.dayFormatter.string(from: date)
+    }
+
+    static func exactLabel(for date: Date?, fallback: String) -> String {
+        guard let date else { return fallback }
+        return Self.exactFormatter.string(from: date)
+    }
+
+    static func initials(from name: String) -> String {
+        let parts = name.split(whereSeparator: \.isWhitespace)
+        let letters = parts.prefix(2).compactMap { $0.first.map(String.init) }
+        return letters.isEmpty ? "P" : letters.joined().uppercased()
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }()
+
+    private static let exactFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .short
+        return formatter
+    }()
+}
+
+/// Boxed follow control in the post header: "Follow +" → "Following".
+struct FollowBoxButton: View {
+    let isFollowing: Bool
+    var interactionLocked: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            guard !interactionLocked else { return }
+            action()
+        } label: {
+            Text(isFollowing ? "Following" : "Follow +")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(isFollowing ? AnyShapeStyle(.secondary) : AnyShapeStyle(AppPalette.navy))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .overlay(
+                    RoundedRectangle(cornerRadius: PDS.Radius.sm, style: .continuous)
+                        .stroke(isFollowing ? AppPalette.line : AppPalette.navy.opacity(0.55), lineWidth: PDS.Border.hairline)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isFollowing ? "Unfollow" : "Follow")
+    }
+}
+
+// MARK: - Expandable information text (10-line clamp + Show more)
+
+struct FeedExpandableText: View {
+    let text: String
+    var lineLimit: Int = 10
+    @State private var expanded = false
+    @State private var clampedHeight: CGFloat = 0
+    @State private var fullHeight: CGFloat = 0
+
+    private var isTruncated: Bool {
+        fullHeight > clampedHeight + 2
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.xs + 2) {
+            Text(text)
+                .font(PDS.TypeScale.body)
+                .foregroundStyle(.secondary)
+                .lineLimit(expanded ? nil : lineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+                .background {
+                    GeometryReader { proxy in
+                        // task(id:) re-fires when layout settles — a single
+                        // onAppear read races the first layout pass and
+                        // produced phantom "Show more" buttons.
+                        Color.clear.task(id: proxy.size.height) { clampedHeight = proxy.size.height }
+                    }
+                }
+                .background {
+                    // Hidden unclamped copy measures the natural height so
+                    // "Show more" appears only when the text is actually cut.
+                    Text(text)
+                        .font(PDS.TypeScale.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .hidden()
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.task(id: proxy.size.height) { fullHeight = proxy.size.height }
+                            }
+                        }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if isTruncated, !expanded {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        expanded = true
+                    }
+                } label: {
+                    Text("Show more")
+                        .font(PDS.TypeScale.callout.weight(.semibold))
+                        .foregroundStyle(AppPalette.navy)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+// MARK: - Link embed (article/website attachment)
+
+/// Session cache for link metadata so cards don't refetch on every rebuild.
+@MainActor
+private enum FeedLinkMetadataStore {
+    struct Entry {
+        var title: String?
+        var image: UIImage?
+    }
+
+    static var entries: [URL: Entry] = [:]
+    static var failed: Set<URL> = []
+}
+
+/// Embedded link card: image from the site, then title and host. Falls back
+/// to an honest icon + host row when metadata can't be fetched.
+private struct FeedLinkEmbedCard: View {
+    let url: URL
+    let fallbackTitle: String
+    @Environment(\.openURL) private var openURL
+    @State private var title: String?
+    @State private var image: UIImage?
+    @State private var isLoading = true
+
+    var body: some View {
+        Button {
+            openURL(url)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 140)
+                        .clipped()
+                }
+
+                VStack(alignment: .leading, spacing: PDS.Space.xs + 2) {
+                    HStack(spacing: PDS.Space.xs + 2) {
+                        if image == nil {
+                            Image(systemName: "link")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(url.host() ?? url.absoluteString)
+                            .font(PDS.TypeScale.label)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        if isLoading {
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
+                    }
+
+                    Text(title ?? fallbackTitle)
+                        .font(PDS.TypeScale.bodyStrong)
+                        .foregroundStyle(AppPalette.ink)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(PDS.Space.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(AppPalette.surfaceRaised)
+            .overlay(
+                RoundedRectangle(cornerRadius: PDS.Radius.lg, style: .continuous)
+                    .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.lg, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .task(id: url) {
+            await loadMetadata()
+        }
+        .accessibilityLabel("Open link: \(title ?? fallbackTitle)")
+    }
+
+    private func loadMetadata() async {
+        if let cached = FeedLinkMetadataStore.entries[url] {
+            title = cached.title
+            image = cached.image
+            isLoading = false
+            return
+        }
+        if FeedLinkMetadataStore.failed.contains(url) {
+            isLoading = false
+            return
+        }
+
+        defer { isLoading = false }
+        let provider = LPMetadataProvider()
+        guard let metadata = try? await provider.startFetchingMetadata(for: url) else {
+            FeedLinkMetadataStore.failed.insert(url)
+            return
+        }
+
+        let fetchedTitle = metadata.title
+        var fetchedImage: UIImage?
+        if let imageProvider = metadata.imageProvider {
+            fetchedImage = await withCheckedContinuation { continuation in
+                imageProvider.loadObject(ofClass: UIImage.self) { object, _ in
+                    continuation.resume(returning: object as? UIImage)
+                }
+            }
+        }
+
+        title = fetchedTitle
+        image = fetchedImage
+        FeedLinkMetadataStore.entries[url] = .init(title: fetchedTitle, image: fetchedImage)
+    }
+}
+
+// MARK: - Share button (bottom row)
+
+struct FeedShareButton: View {
+    let post: DashboardContentPost
+    var interactionLocked: Bool = false
+
+    var body: some View {
+        ShareLink(item: shareText) {
+            Image(systemName: "square.and.arrow.up")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(interactionLocked)
+        .accessibilityLabel("Share post")
+    }
+
+    private var shareText: String {
+        if let sourceURL = post.sourceURL, !sourceURL.isEmpty {
+            return "\(post.title) — \(sourceURL)"
+        }
+        return "\(post.title) — shared from Pathivon"
+    }
+}
+
+// MARK: - Post info sheet (⋯ → Info)
+
+/// Account, exact post date, and per-post analytics. Saves and views are not
+/// tracked yet — shown honestly rather than faked.
+private struct FeedPostInfoSheet: View {
+    @ObservedObject var session: AppSession
+    let item: DashboardContentMatch
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: PDS.Space.xl) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Post info")
+                        .font(PDS.TypeScale.sectionTitle)
+                        .foregroundStyle(AppPalette.ink)
+
+                    Spacer()
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
+                }
+
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Account", eyebrow: "Posted by")
+                    if let creator = item.creator {
+                        PDSPersonRow(
+                            displayName: creator.displayName,
+                            handle: creator.handle,
+                            subtitle: "\(creator.roleTitle) • \(creator.organization)",
+                            isVerified: creator.isVerified
+                        ) { EmptyView() }
+                    } else {
+                        Text(item.post.sourceLabel)
+                            .font(PDS.TypeScale.bodyStrong)
+                            .foregroundStyle(AppPalette.ink)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Posted", eyebrow: "Date")
+                    Text(FeedPostDate.exactLabel(for: item.post.publishedAt, fallback: item.post.timestampLabel))
+                        .font(PDS.TypeScale.body)
+                        .foregroundStyle(AppPalette.ink)
+                }
+
+                VStack(alignment: .leading, spacing: PDS.Space.md) {
+                    PDSSectionHeader(title: "Analytics", eyebrow: "This post")
+                    VStack(spacing: 0) {
+                        analyticsRow("Likes", value: "\(session.likeCount(for: item.post.id))")
+                        PDSDivider()
+                        analyticsRow("Dislikes", value: "\(session.dislikeCount(for: item.post.id))")
+                        PDSDivider()
+                        analyticsRow("Comments", value: "\(session.commentCount(for: item.post.id))")
+                        PDSDivider()
+                        analyticsRow("Reposts", value: "\(session.repostCount(for: item.post.id))")
+                        PDSDivider()
+                        analyticsRow("Saves", value: "Not tracked yet")
+                        PDSDivider()
+                        analyticsRow("Views", value: "Not tracked yet")
+                    }
+                }
+            }
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.xxl)
+            .padding(.bottom, PDS.Space.huge)
+        }
+        .screenBackground()
+        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private func analyticsRow(_ label: String, value: String) -> some View {
+        HStack {
+            Text(label)
+                .font(PDS.TypeScale.body)
+                .foregroundStyle(AppPalette.ink)
+            Spacer()
+            Text(value)
+                .font(PDS.TypeScale.bodyStrong)
+                .foregroundStyle(value.hasPrefix("Not") ? AnyShapeStyle(.secondary) : AnyShapeStyle(AppPalette.ink))
+                .monospacedDigit()
+        }
+        .padding(.vertical, PDS.Space.md)
     }
 }

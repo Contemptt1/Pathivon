@@ -2212,6 +2212,7 @@ final class AppSession: ObservableObject {
         }
     }
 
+
     func toggleRepost(for post: DashboardContentPost) async {
         guard isAuthenticated else {
             syncStatusMessage = "Sign in before reposting posts."
