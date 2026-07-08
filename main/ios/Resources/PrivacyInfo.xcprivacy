@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  Pathivon (target "main") privacy manifest.
+
+	  - NSPrivacyTracking = false: the app does not track users (no ATT, no
+	    cross-app/website tracking, no data shared with data brokers).
+	  - NSPrivacyTrackingDomains is empty for the same reason.
+	  - NSPrivacyCollectedDataTypes is intentionally empty here: first-party
+	    collected-data disclosure (account email, name, user content, etc.) is
+	    declared in the App Store Connect privacy questionnaire, which is the
+	    authoritative source for a first-party app and is founder-owned. Update
+	    this array only if a third-party SDK's collection needs aggregating.
+	  - NSPrivacyAccessedAPITypes declares the Apple "required-reason" APIs the
+	    app's own code uses (verified by source audit 2026-07-08). Bundled Swift
+	    packages (e.g. Supabase) ship their own PrivacyInfo.xcprivacy.
+	-->
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<!-- UserDefaults: session/profile persistence + debug launch flags. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<!-- ProcessInfo.systemUptime: measuring elapsed time between in-app auth events. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
