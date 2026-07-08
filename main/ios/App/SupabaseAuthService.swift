@@ -8,6 +8,22 @@ enum PathivonAuthStorage {
     static let sessionKey = "com.projectgrad.pathivon.auth.session"
 }
 
+// MARK: — D12 email OTP verification: live-send gate
+//
+// Mirrors PaywallConfig.purchasesEnabled / SchoolEmailVerificationConfig
+// .serverPersistenceEnabled: default OFF, flips only on a separate founder
+// decision. While false, sendEmailOTP/verifyEmailOTP never reach Supabase —
+// they fail closed before any network call. AppSession.beginEmailVerification()
+// only presents the verification cover after a successful send, so a
+// disabled flag also keeps that screen from ever appearing for a real
+// sign-up; the flow stays non-blocking either way (see AppSession.swift).
+// DEBUG screenshot hooks (-PathivonDebugEmailVerification /
+// -PathivonDebugAutoVerifyEmailOTP) bypass this service entirely and are
+// unaffected by this flag.
+enum EmailOTPConfig {
+    static let sendingEnabled = false
+}
+
 enum SupabaseClientFactory {
     static func makeClient(config: SupabaseConfig) -> SupabaseClient {
         SupabaseClient(
@@ -302,6 +318,10 @@ final class SupabaseAuthService: AuthServicing, @unchecked Sendable {
     }
 
     func sendEmailOTP(email: String) async throws {
+        guard EmailOTPConfig.sendingEnabled else {
+            authDebug("sendEmailOTP.disabled email=\(email)")
+            throw AuthServiceError.otpSendingDisabled
+        }
         let start = ProcessInfo.processInfo.systemUptime
         authDebug("sendEmailOTP.enter email=\(email)", start: start)
         do {
@@ -314,6 +334,10 @@ final class SupabaseAuthService: AuthServicing, @unchecked Sendable {
     }
 
     func verifyEmailOTP(email: String, code: String) async throws {
+        guard EmailOTPConfig.sendingEnabled else {
+            authDebug("verifyEmailOTP.disabled email=\(email)")
+            throw AuthServiceError.otpSendingDisabled
+        }
         let start = ProcessInfo.processInfo.systemUptime
         authDebug("verifyEmailOTP.enter email=\(email)", start: start)
         do {
@@ -577,6 +601,7 @@ enum AuthServiceError: LocalizedError {
     case emailNotConfirmed
     case rateLimited(String)
     case remote(String)
+    case otpSendingDisabled
 
     var errorDescription: String? {
         switch self {
@@ -588,6 +613,8 @@ enum AuthServiceError: LocalizedError {
             return message
         case .remote(let message):
             return message
+        case .otpSendingDisabled:
+            return "Email OTP sending is disabled in this build (EmailOTPConfig.sendingEnabled = false)."
         }
     }
 }

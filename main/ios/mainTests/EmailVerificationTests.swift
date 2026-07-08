@@ -15,6 +15,98 @@ final class SchoolEmailVerificationConfigTests: XCTestCase {
     }
 }
 
+/// The live-send kill switch (2026-07-08 backup-push follow-up). The D12
+/// approval memo scoped OTP delivery to local implementation only — this
+/// flag is what actually keeps `sendEmailOTP`/`verifyEmailOTP` from reaching
+/// Supabase on a real device/TestFlight build until a founder separately
+/// approves flipping it.
+final class EmailOTPConfigTests: XCTestCase {
+
+    func testSendingDisabledByDefault() {
+        XCTAssertFalse(
+            EmailOTPConfig.sendingEnabled,
+            "Live OTP sending must stay off until the founder separately approves shipping it"
+        )
+    }
+
+    private func makeDisabledAuthService() -> SupabaseAuthService {
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "test-anon-key")
+        let client = SupabaseClientFactory.makeClient(config: config)
+        return SupabaseAuthService(
+            client: client,
+            authBaseURL: config.url.appendingPathComponent("auth/v1"),
+            anonKey: config.anonKey
+        )
+    }
+
+    func testSendEmailOTPThrowsDisabledWithoutNetworkCall() async {
+        let service = makeDisabledAuthService()
+        do {
+            try await service.sendEmailOTP(email: "student@example.edu")
+            XCTFail("Expected sendEmailOTP to throw while EmailOTPConfig.sendingEnabled is false")
+        } catch AuthServiceError.otpSendingDisabled {
+            // Expected: the guard fires before any Supabase network call.
+        } catch {
+            XCTFail("Expected AuthServiceError.otpSendingDisabled, got \(error)")
+        }
+    }
+
+    func testVerifyEmailOTPThrowsDisabledWithoutNetworkCall() async {
+        let service = makeDisabledAuthService()
+        do {
+            try await service.verifyEmailOTP(email: "student@example.edu", code: "123456")
+            XCTFail("Expected verifyEmailOTP to throw while EmailOTPConfig.sendingEnabled is false")
+        } catch AuthServiceError.otpSendingDisabled {
+            // Expected: the guard fires before any Supabase network call.
+        } catch {
+            XCTFail("Expected AuthServiceError.otpSendingDisabled, got \(error)")
+        }
+    }
+}
+
+/// End-to-end proof against the real (non-mock) auth service: with the
+/// kill switch off, a real student sign-up never sends a live email and
+/// never presents the verification cover.
+@MainActor
+final class AppSessionRealAuthEmailOTPGateTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suiteName: String!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "pathivon.tests.emailOTPGate.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        suiteName = nil
+        super.tearDown()
+    }
+
+    func testBeginEmailVerificationNeverPresentsSheetWithRealServiceWhileDisabled() async {
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "test-anon-key")
+        let client = SupabaseClientFactory.makeClient(config: config)
+        let realAuthService = SupabaseAuthService(
+            client: client,
+            authBaseURL: config.url.appendingPathComponent("auth/v1"),
+            anonKey: config.anonKey
+        )
+        let session = AppSession(defaults: defaults, authService: realAuthService)
+        session.profile.schoolEmail = "student@example.edu"
+
+        await session.beginEmailVerification()
+
+        XCTAssertFalse(
+            session.isPresentingEmailVerification,
+            "The verification cover must not appear from a real send while EmailOTPConfig.sendingEnabled is false"
+        )
+        XCTAssertNil(session.emailVerificationResendAvailableAt)
+        XCTAssertNil(session.profile.schoolEmailVerifiedAt)
+    }
+}
+
 final class StudentProfileEmailVerificationCodableTests: XCTestCase {
 
     func testNewProfilesStartUnverified() {
