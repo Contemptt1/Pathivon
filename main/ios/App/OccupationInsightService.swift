@@ -128,10 +128,25 @@ struct OccupationInsightService: Sendable {
         "/Users/lukelemay/Documents/ProjectGrad/data/product_app_bridge/insights/latest.json"
     #endif
 
+    /// The insights export bundled into the app.
+    ///
+    /// The Datacenter export (`data/product_app_bridge/insights/latest.json`)
+    /// is added to the app target's Resources build phase by a *direct
+    /// reference to the source of truth* — no copy is kept in the repo, so the
+    /// bundled artifact can never silently drift from the export. Xcode copies
+    /// it into the app bundle under its on-disk name, `latest.json`. The older
+    /// `insights-latest.json` name is still accepted so an explicitly-renamed
+    /// bundled copy also resolves. This is the path Release/device/TestFlight
+    /// builds always take (no launch arg, no DEBUG path).
+    static func bundledInsightsFileURL() -> URL? {
+        Bundle.main.url(forResource: "latest", withExtension: "json")
+            ?? Bundle.main.url(forResource: "insights-latest", withExtension: "json")
+    }
+
     /// File resolution order (mirrors ProductBridgeActivation):
     ///   1. `-PathivonInsightsFile <abs-path>` launch argument (any build).
     ///   2. DEBUG-only: `debugDefaultInsightsPath`.
-    ///   3. Bundle.main resource `insights-latest.json`.
+    ///   3. Bundle.main resource (`latest.json`, then `insights-latest.json`).
     static func resolveInsightsFileURL() -> URL? {
         let args = ProcessInfo.processInfo.arguments
         if let idx = args.firstIndex(of: "-PathivonInsightsFile"), idx + 1 < args.count {
@@ -142,7 +157,7 @@ struct OccupationInsightService: Sendable {
         let debugURL = URL(fileURLWithPath: debugDefaultInsightsPath)
         if FileManager.default.fileExists(atPath: debugURL.path) { return debugURL }
         #endif
-        return Bundle.main.url(forResource: "insights-latest", withExtension: "json")
+        return bundledInsightsFileURL()
     }
 
     /// Validation gates — every failure is a reason the whole file is refused.
