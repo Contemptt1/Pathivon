@@ -297,9 +297,20 @@ struct MainTabView: View {
         scheduleSidebarShellDeactivation()
     }
 
+    /// Resigns any active text input app-wide. Called as the drawer opens so the
+    /// keyboard never lingers behind/alongside the sidebar overlay (the drawer
+    /// is an in-hierarchy overlay, so a focused field otherwise keeps the
+    /// keyboard docked underneath it).
+    private func dismissActiveKeyboard() {
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+        )
+    }
+
     private func toggleSidebar() {
         guard canInteractWithSidebar else { return }
         let willOpenSidebar = !isShowingSidebar
+        if willOpenSidebar { dismissActiveKeyboard() }
         isSidebarShellActive = true
         withAnimation(sidebarSettleAnimation) {
             isShowingSidebar.toggle()
@@ -323,6 +334,12 @@ struct MainTabView: View {
 
     private func handleSidebarPanChanged(translationX: CGFloat, drawerWidth: CGFloat) {
         guard canInteractWithSidebar, drawerWidth > 0 else { return }
+        // First frame of an opening drag (was at rest, moving right): drop the
+        // keyboard so it doesn't ride along behind the drawer. Idempotent, but
+        // gated so it fires once per gesture rather than every frame.
+        if !isShowingSidebar, sidebarDragTranslation == 0, translationX > 0 {
+            dismissActiveKeyboard()
+        }
         isSidebarShellActive = true
         if isShowingSidebar {
             sidebarDragTranslation = max(-drawerWidth, min(0, translationX))

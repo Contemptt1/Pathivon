@@ -149,9 +149,8 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: compactLayout ? 12 : 16) {
                     VStack(alignment: .leading, spacing: isEditingForm ? 6 : (compactLayout ? 8 : 10)) {
                         SectionEyebrow(text: "Onboarding")
-                        ProgressDots(total: steps.count, current: stepIndex)
-                    Text("Getting Things Set Up")
-                        .font(AppTypography.onboardingTitle(compact: compactLayout, isEditing: isEditingForm))
+                        Text("Getting Things Set Up")
+                            .font(AppTypography.onboardingTitle(compact: compactLayout, isEditing: isEditingForm))
                     ZStack(alignment: .leading) {
                         ForEach(Array(heroMessages.enumerated()), id: \.offset) { index, message in
                             Text(message)
@@ -184,7 +183,6 @@ struct OnboardingView: View {
 
                     AppSurface {
                         VStack(alignment: .leading, spacing: compactLayout ? 12 : 16) {
-                            SectionEyebrow(text: "Step \(stepIndex + 1) of \(steps.count)")
                             Text(stepDescription)
                                 .font(compactLayout ? .footnote : .subheadline)
                                 .foregroundStyle(.secondary)

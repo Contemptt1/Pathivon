@@ -337,6 +337,13 @@ final class AppSession: ObservableObject {
             profile.preferredName = ""
         }
 
+        // Screenshot hook: routes to the student onboarding flow headlessly
+        // (RootView shows OnboardingView while !isOnboarded). Never ships:
+        // DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugOnboarding") {
+            isOnboarded = false
+        }
+
         // Screenshot hook (same convention as -PathivonDebugInitialTab):
         // adds an approved local-only creator record so the creator shell is
         // reachable headlessly. Never ships: DEBUG-only.

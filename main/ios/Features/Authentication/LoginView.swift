@@ -8,6 +8,41 @@ private enum AuthMode: String, CaseIterable {
     case logIn = "Log in"
 }
 
+/// Sign-up role choice. Client-side routing only — there is no persisted role
+/// column on the profile. `.student` is the app's baseline account (school
+/// verification → student onboarding). `.trustedVoice` routes to the existing
+/// trusted-voice entry (sign in / apply for access), which is the genuine,
+/// server-backed creator path (admin-approved `creator_access` records). See
+/// the role-foundation decision memo for what a persisted role field would
+/// require.
+private enum AuthRole: String, CaseIterable {
+    case student
+    case trustedVoice
+
+    var title: String {
+        switch self {
+        case .student: return "Student"
+        case .trustedVoice: return "Trusted Voice / Creator"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .student:
+            return "Get a data-grounded read on whether to stay, switch, or add a path."
+        case .trustedVoice:
+            return "Publish sourced insights as an approved voice or creator."
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .student: return "graduationcap"
+        case .trustedVoice: return "checkmark.seal"
+        }
+    }
+}
+
 // The auth flow is a deliberate dark-navy entry surface in both system
 // schemes (PDS direction: near-black / deep-navy canvases). Pinning the
 // scheme makes every adaptive token resolve to its dark variant, which is
@@ -23,6 +58,7 @@ struct LoginView: View {
 
     @ObservedObject var session: AppSession
     @State private var mode: AuthMode = .logIn
+    @State private var role: AuthRole = .student
     @State private var showingNonStudentAuth = false
     @State private var email: String
     @State private var dateOfBirth: Date
@@ -45,6 +81,12 @@ struct LoginView: View {
         // Never ships: DEBUG-only.
         if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAuthSignUp") {
             _mode = State(initialValue: .signUp)
+        }
+        // Preselects the Trusted Voice / Creator sign-up role for headless
+        // verification of the role-routing panel. Never ships: DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAuthTrustedVoice") {
+            _mode = State(initialValue: .signUp)
+            _role = State(initialValue: .trustedVoice)
         }
         #endif
     }
@@ -80,6 +122,13 @@ struct LoginView: View {
         focusedField != nil
     }
 
+    /// The student sign-up/log-in form shows for every log-in and for the
+    /// Student sign-up role. The Trusted Voice / Creator role swaps in its own
+    /// routing panel instead of the school-email form.
+    private var showsStudentForm: Bool {
+        mode == .logIn || role == .student
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: PDS.Space.xxl) {
@@ -95,9 +144,17 @@ struct LoginView: View {
                     Spacer(minLength: 0)
                 }
 
-                formSection
+                if mode == .signUp {
+                    roleChooser
+                }
 
-                actionSection
+                if showsStudentForm {
+                    formSection
+
+                    actionSection
+                } else {
+                    trustedVoicePanel
+                }
             }
             .padding(.horizontal, PDS.Space.screenH)
             .padding(.top, PDS.Space.xl)
@@ -125,6 +182,7 @@ struct LoginView: View {
         }
         .environment(\.colorScheme, authCanvasScheme)
         .animation(PDS.Motion.expand, value: mode)
+        .animation(PDS.Motion.expand, value: role)
         .animation(PDS.Motion.expand, value: isEditingForm)
         .fullScreenCover(isPresented: $showingNonStudentAuth) {
             NonStudentLoginView(session: session)
@@ -302,14 +360,50 @@ struct LoginView: View {
             }
             .pdsButton(.primary)
             .disabled(!canContinue || isSubmitting)
+        }
+    }
 
-            if mode == .signUp {
-                Button("Non-student sign in") {
-                    focusedField = nil
-                    showingNonStudentAuth = true
+    // MARK: Role choice (sign-up)
+
+    /// Sign-up role selector. Reuses PDS tokens; no new persisted state.
+    private var roleChooser: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+            Text("I'm signing up as")
+                .font(PDS.TypeScale.label)
+                .foregroundStyle(.secondary)
+
+            VStack(spacing: PDS.Space.sm) {
+                ForEach(AuthRole.allCases, id: \.self) { option in
+                    RoleOptionCard(
+                        role: option,
+                        isSelected: role == option
+                    ) {
+                        guard role != option else { return }
+                        focusedField = nil
+                        session.setAuthError(nil)
+                        withAnimation(PDS.Motion.expand) { role = option }
+                    }
                 }
-                .pdsButton(.ghost, fullWidth: false)
             }
+        }
+    }
+
+    /// Shown when the Trusted Voice / Creator role is selected at sign-up.
+    /// Routes into the existing, server-backed trusted-voice entry
+    /// (`NonStudentLoginView`: sign in for approved voices + apply for access).
+    private var trustedVoicePanel: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            PDSInlineNote(
+                text: "Trusted voices and creators publish sourced insights on Pathivon. Access is reviewed by our team — sign in if you're already approved, or apply for access.",
+                tone: .info
+            )
+
+            Button("Continue") {
+                focusedField = nil
+                session.setAuthError(nil)
+                showingNonStudentAuth = true
+            }
+            .pdsButton(.primary)
         }
     }
 
@@ -444,6 +538,60 @@ private func submitWithTimeout(
         let result = try await group.next()
         group.cancelAll()
         _ = result
+    }
+}
+
+/// Selectable role row for the sign-up role chooser. Styled from PDS tokens on
+/// the dark auth canvas; selected state uses the ink (white) accent for
+/// contrast — no new brand color.
+private struct RoleOptionCard: View {
+    let role: AuthRole
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: PDS.Space.md) {
+                Image(systemName: role.systemImage)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(isSelected ? AppPalette.ink : Color.secondary)
+                    .frame(width: 24)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(role.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AppPalette.ink)
+                    Text(role.summary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundStyle(isSelected ? AppPalette.ink : AppPalette.line)
+            }
+            .padding(PDS.Space.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                    .fill(AppPalette.surfaceRaised)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                    .stroke(
+                        isSelected ? AppPalette.ink : AppPalette.line,
+                        lineWidth: isSelected ? 1.5 : PDS.Border.hairline
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(role.title). \(role.summary)")
+        .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : [.isButton])
     }
 }
 
