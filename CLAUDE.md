@@ -64,13 +64,15 @@ Before any task is marked done: **the iOS app (scheme `main`) must build clean.*
 
 ## DEBUG bypass — keep, never ship
 
-All three edits below are `#if DEBUG` only. Do not remove them; do not include them in release builds.
+All edits below are `#if DEBUG` only. Do not remove them; do not include them in release builds.
 
 | File | What it adds |
 |---|---|
 | `ios/App/AppSession.swift` | `-PathivonDebugAutoLogin` launch arg → mock authenticated student session |
 | `ios/App/StudentModels.swift` | `StudentProfile.debugAutoLoginStudent` (Avery, Finance→CS at U of Iowa) |
 | `ios/App/MainTabView.swift` | `-PathivonDebugInitialTab` launch arg → open specific tab for screenshots |
+| `ios/App/AppSession.swift` | `-PathivonDebugEmailVerification` launch arg → opens the D12 email verification cover reachable headlessly (screenshot hook) |
+| `ios/App/AppSession.swift` | `-PathivonDebugAutoVerifyEmailOTP` launch arg → any 6-digit entry completes verification without a real Supabase round trip (real OTP delivery can't be exercised headlessly) |
 
 ---
 

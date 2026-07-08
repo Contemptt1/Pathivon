@@ -203,6 +203,15 @@ alter table public.user_profiles
 alter table public.user_profiles
   add column if not exists cost_sensitivity text;
 
+-- D12 email OTP verification — documented target column, NOT yet applied to
+-- production. See operations/approvals/2026-07-07-email-otp-verification-decision.md.
+-- Nullable timestamp: null = never OTP-verified, non-null = the moment the
+-- 6-digit code was confirmed. Distinct from is_school_verified (the domain
+-- check above), which is unaffected by this addition. No RLS policy change
+-- is needed: profiles_update_own already gates this table row-level.
+alter table public.user_profiles
+  add column if not exists school_email_verified_at timestamptz;
+
 alter table public.user_alternative_paths
   add column if not exists path_type text not null default 'other';
 

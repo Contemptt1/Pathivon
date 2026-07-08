@@ -1654,3 +1654,122 @@ struct PDSLimitPromptSheet: View {
         }
     }
 }
+
+// MARK: - Secure flow header (centered icon/title/muted body — Image 3 anatomy)
+
+/// Full-screen secure-entry header (blueprint §4, Image 3 reference): a
+/// centered icon, a strong title, and muted explanatory body. First consumer
+/// is D12 email verification; reusable for any future full-screen code-entry
+/// flow that needs the same calm anatomy.
+struct PDSSecureFlowHeader: View {
+    let systemImage: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: PDS.Space.lg) {
+            Image(systemName: systemImage)
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(AppPalette.ink)
+                .frame(width: 64, height: 64)
+                .background(Circle().fill(AppPalette.surfaceRaised))
+
+            VStack(spacing: PDS.Space.sm) {
+                Text(title)
+                    .font(PDS.TypeScale.sectionTitle)
+                    .foregroundStyle(AppPalette.ink)
+                    .multilineTextAlignment(.center)
+
+                Text(message)
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, PDS.Space.xl)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title). \(message)")
+    }
+}
+
+// MARK: - Code entry (boxed OTP digit indicators — email/code verification)
+
+/// Boxed digit-entry indicators for OTP-style codes (blueprint §4, Image 3
+/// reference). A single invisible text field drives keyboard input so
+/// paste/autofill/backspace behave like a normal field; the boxes are a pure
+/// display layer. Reduce Motion-aware error shake.
+struct PDSCodeEntry: View {
+    @Binding var code: String
+    var length: Int = 6
+    var hasError: Bool = false
+    @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shakeOffset: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: PDS.Space.sm) {
+                ForEach(0..<length, id: \.self) { index in
+                    digitBox(for: index)
+                }
+            }
+            .offset(x: shakeOffset)
+
+            TextField("", text: $code)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .focused($isFocused)
+                .opacity(0.01)
+                .accessibilityLabel("Verification code")
+                .onChange(of: code) { _, newValue in
+                    let filtered = String(newValue.filter(\.isNumber).prefix(length))
+                    if filtered != newValue {
+                        code = filtered
+                    }
+                }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { isFocused = true }
+        .onAppear { isFocused = true }
+        .onChange(of: hasError) { _, newValue in
+            guard newValue else { return }
+            triggerShake()
+        }
+    }
+
+    private func digitBox(for index: Int) -> some View {
+        let characters = Array(code)
+        let hasDigit = index < characters.count
+        let isActive = isFocused && index == characters.count
+
+        return Text(hasDigit ? String(characters[index]) : "")
+            .font(PDS.TypeScale.sectionTitle)
+            .foregroundStyle(AppPalette.ink)
+            .frame(width: 44, height: 52)
+            .background(
+                RoundedRectangle(cornerRadius: PDS.Radius.sm, style: .continuous)
+                    .fill(AppPalette.surfaceRaised)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: PDS.Radius.sm, style: .continuous)
+                    .stroke(
+                        hasError ? PDS.Semantic.negative : (isActive ? AppPalette.navy : AppPalette.line),
+                        lineWidth: hasError || isActive ? PDS.Border.strong : PDS.Border.hairline
+                    )
+            )
+            .accessibilityHidden(true)
+    }
+
+    private func triggerShake() {
+        guard !reduceMotion else { return }
+        withAnimation(.easeInOut(duration: PDS.Motion.quick)) { shakeOffset = 8 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PDS.Motion.quick) {
+            withAnimation(.easeInOut(duration: PDS.Motion.quick)) { shakeOffset = -8 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + PDS.Motion.quick * 2) {
+                withAnimation(.easeInOut(duration: PDS.Motion.quick)) { shakeOffset = 0 }
+            }
+        }
+    }
+}

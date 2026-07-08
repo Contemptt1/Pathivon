@@ -153,6 +153,12 @@ private struct AuthenticatedDestinationView: View {
                 MainTabView(session: session)
             }
         }
+        // D12: non-blocking cover, not a router state — presented on top of
+        // whatever screen is current so it never gates onboarding/account
+        // setup/home. Skipping or dismissing just closes it.
+        .fullScreenCover(isPresented: $session.isPresentingEmailVerification) {
+            EmailVerificationView(session: session)
+        }
     }
 }
 

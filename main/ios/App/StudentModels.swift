@@ -207,6 +207,12 @@ struct StudentProfile: Codable, Equatable {
     var school: String
     var verifiedSchoolName: String
     var isSchoolVerified: Bool
+    /// D12: set locally the moment a 6-digit email OTP is confirmed. Distinct
+    /// from `isSchoolVerified` (the domain check) — this proves inbox
+    /// ownership, not domain eligibility. Server persistence is gated behind
+    /// `SchoolEmailVerificationConfig.serverPersistenceEnabled` until the
+    /// `school_email_verified_at` column exists in Supabase.
+    var schoolEmailVerifiedAt: Date?
     var standing: String
     var academicStartingPoint: AcademicStartingPoint?
     var currentMajor: String?
@@ -420,6 +426,7 @@ struct StudentProfile: Codable, Equatable {
         case school
         case verifiedSchoolName
         case isSchoolVerified
+        case schoolEmailVerifiedAt
         case standing
         case academicStartingPoint
         case currentMajor
@@ -453,6 +460,7 @@ struct StudentProfile: Codable, Equatable {
         school: String,
         verifiedSchoolName: String,
         isSchoolVerified: Bool,
+        schoolEmailVerifiedAt: Date? = nil,
         standing: String,
         academicStartingPoint: AcademicStartingPoint? = nil,
         currentMajor: String?,
@@ -486,6 +494,7 @@ struct StudentProfile: Codable, Equatable {
         self.school = school
         self.verifiedSchoolName = verifiedSchoolName
         self.isSchoolVerified = isSchoolVerified
+        self.schoolEmailVerifiedAt = schoolEmailVerifiedAt
         self.standing = standing
         self.academicStartingPoint = academicStartingPoint
         self.currentMajor = currentMajor?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -530,6 +539,7 @@ struct StudentProfile: Codable, Equatable {
         school = try container.decode(String.self, forKey: .school)
         verifiedSchoolName = try container.decode(String.self, forKey: .verifiedSchoolName)
         isSchoolVerified = try container.decode(Bool.self, forKey: .isSchoolVerified)
+        schoolEmailVerifiedAt = try container.decodeIfPresent(Date.self, forKey: .schoolEmailVerifiedAt)
         standing = try container.decode(String.self, forKey: .standing)
         academicStartingPoint = try container.decodeIfPresent(AcademicStartingPoint.self, forKey: .academicStartingPoint)
         let decodedCurrentMajor = try container.decodeIfPresent(String.self, forKey: .currentMajor)
@@ -578,6 +588,7 @@ struct StudentProfile: Codable, Equatable {
         try container.encode(school, forKey: .school)
         try container.encode(verifiedSchoolName, forKey: .verifiedSchoolName)
         try container.encode(isSchoolVerified, forKey: .isSchoolVerified)
+        try container.encodeIfPresent(schoolEmailVerifiedAt, forKey: .schoolEmailVerifiedAt)
         try container.encode(standing, forKey: .standing)
         try container.encodeIfPresent(academicStartingPoint, forKey: .academicStartingPoint)
         try container.encodeIfPresent(currentMajor, forKey: .currentMajor)

@@ -52,6 +52,7 @@
 		C592C4188CEBC5C7A6D531AA /* AppSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 290EA6AE700EF5F1CC9EB08A /* AppSession.swift */; };
 		DF1291B3B30D2FDA2D2EEDED /* SupabaseConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAA56DBBA4171619FBF95A7D /* SupabaseConfig.swift */; };
 		E586CD9A0125E99BED7F426E /* SuggestionMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9C0FCECFFAE1D35C59C2E10 /* SuggestionMatcher.swift */; };
+		EA3A2BCE00000000000001B1 /* EmailVerificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA3A2BCE00000000000001A1 /* EmailVerificationView.swift */; };
 		EEF03B1664B8BD00657ED045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2BFFA925514ED80483B1EA90 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -110,6 +111,7 @@
 		D4DA07D99ADD7151E7AC4C37 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		D6B9BDF4701216672D8D0EEE /* main.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = main.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E571E4E3C3CD3B83425F955E /* CompareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareView.swift; sourceTree = "<group>"; };
+		EA3A2BCE00000000000001A1 /* EmailVerificationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmailVerificationView.swift; sourceTree = "<group>"; };
 		EAA56DBBA4171619FBF95A7D /* SupabaseConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseConfig.swift; sourceTree = "<group>"; };
 		F6B2C9F893F52F34DCE211F9 /* mainApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = mainApp.swift; sourceTree = "<group>"; };
 		FC7AC5B6CDCD5654ED6C9AA0 /* SupabaseProfileService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseProfileService.swift; sourceTree = "<group>"; };
@@ -315,6 +317,7 @@
 			isa = PBXGroup;
 			children = (
 				C8E8C0CD1CF9F7CC2305D867 /* LoginView.swift */,
+				EA3A2BCE00000000000001A1 /* EmailVerificationView.swift */,
 			);
 			path = Authentication;
 			sourceTree = "<group>";
@@ -467,6 +470,7 @@
 				7E5700000000000000000D06 /* SimulatorOverviewView.swift in Sources */,
 				54E6F30B8E50065E815518D1 /* InstitutionDirectory.swift in Sources */,
 				7A3A2BCEE7238A2F369021E7 /* LoginView.swift in Sources */,
+				EA3A2BCE00000000000001B1 /* EmailVerificationView.swift in Sources */,
 				AAF858DF0AF1ACD14D0F6787 /* MainTabView.swift in Sources */,
 				A52AE1C98BD8B7DCF29D8CAE /* OnboardingView.swift in Sources */,
 				6A0B2C8D9E1F23456789ABCD /* PathivonLoadingTransitionView.swift in Sources */,

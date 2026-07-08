@@ -1,6 +1,19 @@
 import Foundation
 import Supabase
 
+// MARK: — D12 email OTP verification: server-persistence gate
+//
+// `user_profiles.school_email_verified_at` is a documented target column
+// (docs/supabase-profile-schema.sql), not yet applied to production — see
+// operations/approvals/2026-07-07-email-otp-verification-decision.md. The
+// verified timestamp is proven client-side via Supabase Auth OTP either way;
+// this flag only controls whether that timestamp is also written to
+// `user_profiles`. Flip to true only after the migration has been run.
+// Mirrors the `PaywallConfig.purchasesEnabled` "inert until flip" pattern.
+enum SchoolEmailVerificationConfig {
+    static let serverPersistenceEnabled = false
+}
+
 struct RemoteStudentProfile {
     let profile: StudentProfile
     let isOnboarded: Bool
@@ -20,6 +33,10 @@ protocol ProfileServicing {
         source: RecommendationRunSource,
         for authUserID: UUID
     ) async throws
+    /// D12: persists the OTP-verified timestamp server-side. A no-op while
+    /// `SchoolEmailVerificationConfig.serverPersistenceEnabled` is false —
+    /// see that type's doc comment.
+    func markSchoolEmailVerified(at date: Date, for authUserID: UUID) async throws
 }
 
 @MainActor
@@ -306,6 +323,22 @@ final class SupabaseProfileService: ProfileServicing {
             .execute()
     }
 
+    func markSchoolEmailVerified(at date: Date, for authUserID: UUID) async throws {
+        guard SchoolEmailVerificationConfig.serverPersistenceEnabled else { return }
+
+        let _: PostgrestResponse<Void> = try await client
+            .from("user_profiles")
+            .update(["school_email_verified_at": Self.otpTimestampFormatter.string(from: date)])
+            .eq("auth_user_id", value: authUserID.uuidString)
+            .execute()
+    }
+
+    private static let otpTimestampFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
     private func allPaths(for profile: StudentProfile, authUserID: UUID) -> [AlternativePathRow] {
         let values = [profile.alternateMajor] + profile.additionalPaths
         let types = [profile.alternatePathType] + profile.additionalPathTypes
@@ -471,6 +504,8 @@ final class DemoProfileService: ProfileServicing {
         source: RecommendationRunSource,
         for authUserID: UUID
     ) async throws {}
+
+    func markSchoolEmailVerified(at date: Date, for authUserID: UUID) async throws {}
 }
 
 private struct UserProfileRow: Codable {

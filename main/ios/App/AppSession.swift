@@ -105,6 +105,12 @@ final class AppSession: ObservableObject {
     @Published var authDebugLastCheckpoint = "idle"
     @Published var authDebugServiceCheckpoint = "idle"
     @Published var authDebugResolvedScreen = "login"
+    // D12 — email OTP verification (sign-up only, non-blocking; see AppSession+EmailVerification).
+    @Published var isPresentingEmailVerification = false
+    @Published var isSendingEmailVerificationCode = false
+    @Published var isVerifyingEmailVerificationCode = false
+    @Published var emailVerificationErrorMessage: String?
+    @Published var emailVerificationResendAvailableAt: Date?
     @Published var dashboardCreators: [DashboardCreatorProfile] = DashboardContentStudio.seededCreators
     @Published var dashboardPosts: [DashboardContentPost] = DashboardContentStudio.seededPosts
     @Published var isLoadingDashboardFeed = false
@@ -355,6 +361,12 @@ final class AppSession: ObservableObject {
             )
         }
 
+        // Screenshot hook: opens the D12 email verification cover reachable
+        // headlessly (light/dark capture). Never ships: DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugEmailVerification") {
+            isPresentingEmailVerification = true
+        }
+
         refreshScenario()
     }
     #endif
@@ -463,9 +475,98 @@ final class AppSession: ObservableObject {
                     syncStatusMessage = "Supabase connected, but initial profile sync failed."
                     self.noteAuthCheckpoint("signUp.activateSession.failed \(error.localizedDescription)", checkpoint: "signup.activateSession.failed")
                 }
+                // D12: student sign-up only, never non-student. Non-blocking —
+                // a failed/slow send never gates account creation or onboarding.
+                await beginEmailVerification()
             }
             await runPostAuthenticationWarmup(refreshMajorsFor: schoolName, includeCreatorApplication: true)
             self.noteAuthCheckpoint("signUp.bootstrap.end", checkpoint: "signup.bootstrap.end")
+        }
+    }
+
+    // MARK: - D12 email OTP verification (sign-up only)
+    //
+    // Bounded scope: layered onto student sign-up only, never a general
+    // secure-action flow. Non-blocking by design — a failed send, a failed
+    // verify, or the student tapping "Skip for now" all leave sign-up and
+    // onboarding completely unaffected. The domain check in SchoolDirectory
+    // stays the sign-up eligibility gate; this only adds a second, independent
+    // proof of inbox ownership on top of it.
+
+    private static let emailVerificationResendCooldown: TimeInterval = 30
+
+    private var emailVerificationTargetAddress: String? {
+        let trimmed = profile.schoolEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    func beginEmailVerification() async {
+        guard let email = emailVerificationTargetAddress else { return }
+
+        isSendingEmailVerificationCode = true
+        emailVerificationErrorMessage = nil
+        defer { isSendingEmailVerificationCode = false }
+
+        do {
+            try await authService.sendEmailOTP(email: email)
+            emailVerificationResendAvailableAt = Date().addingTimeInterval(Self.emailVerificationResendCooldown)
+            isPresentingEmailVerification = true
+            authDebug("emailVerification.send.success email=\(email)")
+        } catch {
+            // Non-blocking: the student never sees a broken screen. This is
+            // exactly the deliverability risk flagged in the approval memo —
+            // the default Supabase sender may not reach every inbox.
+            authDebug("emailVerification.send.failed email=\(email) error=\(error.localizedDescription)")
+        }
+    }
+
+    func resendEmailVerificationCode() async {
+        await beginEmailVerification()
+    }
+
+    func submitEmailVerificationCode(_ code: String) async {
+        guard let email = emailVerificationTargetAddress else { return }
+
+        isVerifyingEmailVerificationCode = true
+        emailVerificationErrorMessage = nil
+        defer { isVerifyingEmailVerificationCode = false }
+
+        #if DEBUG
+        // Screenshot/verification hook: real Supabase OTP delivery can't be
+        // exercised headlessly. Never ships: DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAutoVerifyEmailOTP") {
+            completeEmailVerification()
+            return
+        }
+        #endif
+
+        do {
+            try await authService.verifyEmailOTP(email: email, code: code)
+            completeEmailVerification()
+        } catch {
+            emailVerificationErrorMessage = "That code didn't match. Check your inbox and try again."
+            authDebug("emailVerification.verify.failed email=\(email) error=\(error.localizedDescription)")
+        }
+    }
+
+    func skipEmailVerification() {
+        isPresentingEmailVerification = false
+        emailVerificationErrorMessage = nil
+    }
+
+    private func completeEmailVerification() {
+        let verifiedAt = Date()
+        profile.schoolEmailVerifiedAt = verifiedAt
+        isPresentingEmailVerification = false
+        emailVerificationErrorMessage = nil
+        persist()
+
+        if let authenticatedUserID {
+            Task {
+                // Gated no-op until SchoolEmailVerificationConfig.serverPersistenceEnabled
+                // flips (post-migration) — see that type's doc comment.
+                try? await self.profileService.markSchoolEmailVerified(at: verifiedAt, for: authenticatedUserID)
+            }
         }
     }
 

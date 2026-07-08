@@ -39,6 +39,12 @@ protocol AuthServicing: Sendable {
     func activateSession(accessToken: String, refreshToken: String) async throws
     func signOut() async throws
     func clearPersistedSession() async
+    /// D12: sends a 6-digit email OTP to an already-registered address.
+    /// `shouldCreateUser` is false — this never creates an account, only
+    /// re-proves ownership of one that already exists.
+    func sendEmailOTP(email: String) async throws
+    /// D12: confirms the 6-digit code sent by `sendEmailOTP`.
+    func verifyEmailOTP(email: String, code: String) async throws
 }
 
 final class SupabaseAuthService: AuthServicing, @unchecked Sendable {
@@ -295,6 +301,30 @@ final class SupabaseAuthService: AuthServicing, @unchecked Sendable {
         authDebug("activateSession.complete", start: start)
     }
 
+    func sendEmailOTP(email: String) async throws {
+        let start = ProcessInfo.processInfo.systemUptime
+        authDebug("sendEmailOTP.enter email=\(email)", start: start)
+        do {
+            try await client.auth.signInWithOTP(email: email, shouldCreateUser: false)
+            authDebug("sendEmailOTP.success email=\(email)", start: start)
+        } catch let error as AuthError {
+            authDebug("sendEmailOTP.authError email=\(email) error=\(error.localizedDescription)", start: start)
+            throw mapAuthError(error)
+        }
+    }
+
+    func verifyEmailOTP(email: String, code: String) async throws {
+        let start = ProcessInfo.processInfo.systemUptime
+        authDebug("verifyEmailOTP.enter email=\(email)", start: start)
+        do {
+            _ = try await client.auth.verifyOTP(email: email, token: code, type: .email)
+            authDebug("verifyEmailOTP.success email=\(email)", start: start)
+        } catch let error as AuthError {
+            authDebug("verifyEmailOTP.authError email=\(email) error=\(error.localizedDescription)", start: start)
+            throw mapAuthError(error)
+        }
+    }
+
     private func mapAuthError(_ error: AuthError) -> Error {
         switch error {
         case .api(let message, let errorCode, _, _):
@@ -532,6 +562,14 @@ final class DemoAuthService: AuthServicing, @unchecked Sendable {
     func signOut() async throws {}
 
     func clearPersistedSession() async {}
+
+    func sendEmailOTP(email: String) async throws {
+        throw AuthServiceError.unavailable(errorMessage)
+    }
+
+    func verifyEmailOTP(email: String, code: String) async throws {
+        throw AuthServiceError.unavailable(errorMessage)
+    }
 }
 
 enum AuthServiceError: LocalizedError {
