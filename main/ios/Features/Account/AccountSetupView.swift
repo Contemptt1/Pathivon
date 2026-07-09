@@ -21,6 +21,7 @@ struct AccountSetupView: View {
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var avatarImageData: Data?
     @State private var isGeneratingUsername = false
+    @State private var usernameWasAutoSuggested = false
     @State private var isSubmitting = false
     @State private var moderationMessage: String?
     @FocusState private var focusedField: Field?
@@ -45,11 +46,21 @@ struct AccountSetupView: View {
     }
 
     var body: some View {
-        let avatarUIImage = avatarImageData.flatMap(UIImage.init(data:))
         let hasAvatarImage = avatarImageData != nil
 
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: PDS.Space.xxl) {
+                PDSStageProgressRow(
+                    stages: [
+                        PDSStageChip(label: "Account", state: .done),
+                        PDSStageChip(label: "Identity", state: .done),
+                        PDSStageChip(label: "Academic", state: .done),
+                        PDSStageChip(label: "Decision", state: .done),
+                        PDSStageChip(label: "Profile", state: .current)
+                    ],
+                    compactPadding: true
+                )
+
                 VStack(alignment: .leading, spacing: PDS.Space.sm) {
                     Text("ACCOUNT")
                         .font(PDS.TypeScale.label)
@@ -70,26 +81,11 @@ struct AccountSetupView: View {
                     Spacer()
                     PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                         VStack(spacing: PDS.Space.sm + 2) {
-                            ZStack {
-                                if let avatarUIImage {
-                                    Image(uiImage: avatarUIImage)
-                                        .resizable()
-                                        .scaledToFill()
-                                } else {
-                                    Circle()
-                                        .fill(AppPalette.surfaceRaised)
-                                        .overlay(
-                                            Image(systemName: "camera.fill")
-                                                .font(.system(size: 22, weight: .medium))
-                                                .foregroundStyle(.secondary)
-                                        )
-                                }
-                            }
-                            .frame(width: PDSAvatarSize.huge.dimension, height: PDSAvatarSize.huge.dimension)
-                            .clipShape(Circle())
-                            .overlay(
-                                Circle()
-                                    .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
+                            PDSAvatar(
+                                imageData: avatarImageData,
+                                initials: PDSAvatar.initials(from: "\(session.profile.firstName) \(session.profile.lastName)"),
+                                size: .huge,
+                                showsBorder: true
                             )
 
                             Text(hasAvatarImage ? "Change profile photo" : "Add profile photo")
@@ -108,7 +104,10 @@ struct AccountSetupView: View {
 
                     TextField("Username", text: Binding(
                         get: { username },
-                        set: { username = AppSession.normalizedUsername(from: $0) }
+                        set: { value in
+                            username = AppSession.normalizedUsername(from: value)
+                            usernameWasAutoSuggested = false
+                        }
                     ))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -127,6 +126,10 @@ struct AccountSetupView: View {
                                 .scaleEffect(0.8)
                                 .tint(AppPalette.navy)
                         }
+                    }
+
+                    if usernameWasAutoSuggested {
+                        PDSInlineNote(text: "Suggested from your name — change it anytime.", tone: .info)
                     }
                 }
 
@@ -221,5 +224,6 @@ struct AccountSetupView: View {
         isGeneratingUsername = true
         defer { isGeneratingUsername = false }
         username = await session.suggestedUsernameForCurrentProfile()
+        usernameWasAutoSuggested = !username.isEmpty
     }
 }

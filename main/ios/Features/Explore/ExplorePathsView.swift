@@ -220,7 +220,9 @@ struct ExplorePathsSection: View {
 
         VStack(alignment: .leading, spacing: PDS.Space.md) {
             PDSSectionHeader(title: "Browse", eyebrow: "All fields")
-            Text("Search \(insights.count) fields of study to see national wage and outlook data — every figure cited to its source.")
+            Text(anchorInsight != nil
+                ? "The field above is already matched to what you told us you're studying. Search all \(insights.count) fields to compare anything else — every figure cited to its source."
+                : "Search \(insights.count) fields of study to see national wage and outlook data — every figure cited to its source.")
                 .font(PDS.TypeScale.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

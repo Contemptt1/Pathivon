@@ -15,7 +15,7 @@ struct OnboardingView: View {
     }
 
     @ObservedObject var session: AppSession
-    @State private var stepIndex = 0
+    @State private var stepIndex: Int
     @State private var draftProfile: StudentProfile
     @State private var heroMessageIndex = 0
     @State private var showsPrimaryAlternatePath: Bool
@@ -30,6 +30,9 @@ struct OnboardingView: View {
     private let homeLocationService = CollegeScorecardLocationService()
     private static let maxAlternatePathCount = 4
     private static let maxAdditionalAlternatePaths = maxAlternatePathCount - 1
+    /// School verified at sign-up time, captured once so the "School verified"
+    /// badge disappears the instant the user edits to a different school.
+    private let signupVerifiedSchool: String
 
     private let steps = [
         "Identity",
@@ -48,6 +51,20 @@ struct OnboardingView: View {
 
     init(session: AppSession) {
         self.session = session
+        _stepIndex = State(initialValue: {
+            #if DEBUG
+            // Screenshot-only hook so each onboarding step (incl. the
+            // Academic step's "School verified" badge) can be verified
+            // without live tap tooling. Never ships: DEBUG-only, clamped to
+            // a valid step, and never changes navigation for a real user
+            // (default remains step 0).
+            if let raw = UserDefaults.standard.string(forKey: "PathivonDebugOnboardingStep"),
+               let requestedStep = Int(raw) {
+                return min(max(requestedStep, 0), 2)
+            }
+            #endif
+            return 0
+        }())
         var initialProfile = session.profile
         if initialProfile.additionalPaths.count > Self.maxAdditionalAlternatePaths {
             initialProfile.additionalPaths = Array(initialProfile.additionalPaths.prefix(Self.maxAdditionalAlternatePaths))
@@ -57,6 +74,7 @@ struct OnboardingView: View {
                 initialProfile.additionalPathTypes.prefix(initialProfile.additionalPaths.count)
             )
         }
+        self.signupVerifiedSchool = initialProfile.isSchoolVerified ? initialProfile.school : ""
         _draftProfile = State(initialValue: initialProfile)
         _showsPrimaryAlternatePath = State(
             initialValue: !initialProfile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -109,6 +127,21 @@ struct OnboardingView: View {
 
     private var isEditingForm: Bool {
         focusedField != nil
+    }
+
+    /// Display-only stage list — credits the account already created before
+    /// onboarding started. `steps`/`stepIndex` (the real navigation state)
+    /// are untouched; the real steps keep byte-identical accessibility
+    /// labels via the explicit override.
+    private var stageChips: [PDSStageChip] {
+        [PDSStageChip(label: "Account", state: .done, accessibilityLabelOverride: "Account, completed")] +
+            steps.enumerated().map { index, label in
+                PDSStageChip(
+                    label: label,
+                    state: index == stepIndex ? .current : .upcoming,
+                    accessibilityLabelOverride: "\(label), step \(index + 1) of \(steps.count)\(index == stepIndex ? ", current" : "")"
+                )
+            }
     }
 
     private var canContinueFromCurrentStep: Bool {
@@ -164,22 +197,7 @@ struct OnboardingView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                    HStack(spacing: PDS.Space.xs + 2) {
-                        ForEach(Array(steps.enumerated()), id: \.offset) { index, label in
-                            Text(label)
-                                .font(PDS.TypeScale.label)
-                                .foregroundStyle(index == stepIndex ? .white : AppPalette.ink)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, compactLayout ? 8 : 10)
-                                .background(
-                                    Capsule().fill(index == stepIndex ? AppPalette.navy : AppPalette.surfaceRaised)
-                                )
-                                .overlay(
-                                    Capsule().stroke(AppPalette.line, lineWidth: index == stepIndex ? 0 : PDS.Border.hairline)
-                                )
-                                .accessibilityLabel("\(label), step \(index + 1) of \(steps.count)\(index == stepIndex ? ", current" : "")")
-                        }
-                    }
+                    PDSStageProgressRow(stages: stageChips, compactPadding: compactLayout)
 
                     AppSurface {
                         VStack(alignment: .leading, spacing: compactLayout ? 12 : 16) {
@@ -330,6 +348,12 @@ struct OnboardingView: View {
 
     private var academicStep: some View {
         VStack(alignment: .leading, spacing: PDS.Space.md) {
+            if draftProfile.isSchoolVerified,
+               !signupVerifiedSchool.isEmpty,
+               draftProfile.school == signupVerifiedSchool {
+                PDSStatusBadge(label: "School verified", tone: .positive)
+            }
+
             suggestionField(
                 title: "Verified school",
                 text: $draftProfile.school,

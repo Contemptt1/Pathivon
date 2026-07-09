@@ -365,6 +365,66 @@ struct PDSSectionHeader: View {
     }
 }
 
+// MARK: - Stage progress (multi-stage flows: onboarding, account setup)
+
+struct PDSStageChip: Identifiable {
+    enum State {
+        case done, current, upcoming
+    }
+
+    let id = UUID()
+    let label: String
+    let state: State
+    /// Explicit override so call sites needing an exact legacy accessibility
+    /// string (e.g. onboarding's existing "step N of M" label) aren't forced
+    /// into a derived phrasing that could silently drift from today's copy.
+    var accessibilityLabelOverride: String? = nil
+}
+
+/// Horizontal row of stage pills for multi-stage flows. Purely decorative/
+/// display — callers own their own step state machine. `.done` uses a plain
+/// checkmark + neutral chip chrome (not a tinted fill) so it never competes
+/// with navy `.current` as a second accent color.
+struct PDSStageProgressRow: View {
+    let stages: [PDSStageChip]
+    var compactPadding: Bool = false
+
+    var body: some View {
+        HStack(spacing: PDS.Space.xs + 2) {
+            ForEach(stages) { stage in
+                chip(for: stage)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chip(for stage: PDSStageChip) -> some View {
+        HStack(spacing: 4) {
+            if stage.state == .done {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            Text(stage.label)
+                .font(PDS.TypeScale.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(stage.state == .current ? .white : AppPalette.ink)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, compactPadding ? 8 : 10)
+        .background(
+            Capsule().fill(stage.state == .current ? AppPalette.navy : AppPalette.surfaceRaised)
+        )
+        .overlay(
+            Capsule().stroke(AppPalette.line, lineWidth: stage.state == .current ? 0 : PDS.Border.hairline)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            stage.accessibilityLabelOverride ?? "\(stage.label)\(stage.state == .done ? ", completed" : stage.state == .current ? ", current" : "")"
+        )
+    }
+}
+
 // MARK: - Stat block (big-number hierarchy)
 
 struct PDSStatBlock: View {

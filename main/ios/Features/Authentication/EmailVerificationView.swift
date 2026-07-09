@@ -32,6 +32,8 @@ struct EmailVerificationView: View {
                     message: "Enter the 6-digit code we sent to \(session.profile.schoolEmail)."
                 )
 
+                PDSStatusBadge(label: "Domain already verified", tone: .positive)
+
                 PDSCodeEntry(code: $code, hasError: hasVisibleError)
                     .onChange(of: code) { _, newValue in
                         hasVisibleError = false
