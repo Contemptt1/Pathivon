@@ -194,6 +194,30 @@ extension View {
     func pdsField() -> some View {
         modifier(PDSFieldChrome())
     }
+
+    /// Focus-aware input-field chrome for text-entry fields
+    /// (`TextField`/`SecureField`). Applies the standard chrome, binds focus,
+    /// and makes the **entire visible field rectangle — including the padding
+    /// around the text — a reliable hit target** that focuses the field on the
+    /// first tap. Without this, taps landing on the padded grey area miss the
+    /// underlying text field's smaller hit region and appear to do nothing.
+    ///
+    /// Use `pdsField()` (no focus) for non-focusable input-like containers such
+    /// as pickers, date pickers, and menus. Mirrors the tap-to-focus pattern
+    /// already used by `PDSCodeEntry`.
+    func pdsField<Value: Hashable>(
+        focus: FocusState<Value?>.Binding,
+        equals field: Value
+    ) -> some View {
+        modifier(PDSFieldChrome())
+            .focused(focus, equals: field)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if focus.wrappedValue != field {
+                    focus.wrappedValue = field
+                }
+            }
+    }
 }
 
 // MARK: - Inline note (semantic helper text under fields / actions)

@@ -162,10 +162,6 @@ struct LoginView: View {
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .scrollDismissesKeyboard(.interactively)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focusedField = nil
-        }
         .onChange(of: focusedField) { _, newValue in
             if newValue != .email, !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 hasLeftEmailField = true
@@ -227,8 +223,7 @@ struct LoginView: View {
             TextField(mode == .signUp ? "School email" : "Email", text: $email)
                 .textInputAutocapitalization(.never)
                 .keyboardType(.emailAddress)
-                .pdsField()
-                .focused($focusedField, equals: .email)
+                .pdsField(focus: $focusedField, equals: .email)
                 .accessibilityLabel(mode == .signUp ? "School email" : "Email")
 
             if mode == .signUp {
@@ -257,8 +252,7 @@ struct LoginView: View {
             }
 
             SecureField(mode == .signUp ? "Create password" : "Password", text: $password)
-                .pdsField()
-                .focused($focusedField, equals: .password)
+                .pdsField(focus: $focusedField, equals: .password)
                 .accessibilityLabel(mode == .signUp ? "Create password" : "Password")
 
             if mode == .signUp {
@@ -479,8 +473,7 @@ struct LoginView: View {
         VStack(alignment: .leading, spacing: PDS.Space.sm) {
             TextField(title, text: text)
                 .textInputAutocapitalization(.words)
-                .pdsField()
-                .focused($focusedField, equals: focusedFieldCase)
+                .pdsField(focus: $focusedField, equals: focusedFieldCase)
                 .accessibilityLabel(title)
 
             if focusedField == focusedFieldCase && !suggestions.isEmpty {
@@ -628,12 +621,10 @@ private struct NonStudentLoginView: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.emailAddress)
                         .autocorrectionDisabled()
-                        .pdsField()
-                        .focused($focusedField, equals: .email)
+                        .pdsField(focus: $focusedField, equals: .email)
 
                     SecureField("Password", text: $password)
-                        .pdsField()
-                        .focused($focusedField, equals: .password)
+                        .pdsField(focus: $focusedField, equals: .password)
 
                     Text("This sign-in is for accounts approved to publish or manage trusted-voice content. Student accounts should use the main sign up / log in flow.")
                         .font(.caption)
@@ -689,10 +680,6 @@ private struct NonStudentLoginView: View {
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .scrollDismissesKeyboard(.interactively)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focusedField = nil
-        }
         .background(AppPalette.authHeroNavy.ignoresSafeArea())
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -802,29 +789,24 @@ private struct NonStudentAccessRequestView: View {
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()
-                            .pdsField()
-                            .focused($focusedField, equals: .contactEmail)
+                            .pdsField(focus: $focusedField, equals: .contactEmail)
 
                         TextField("Requested handle", text: $draft.requestedHandle)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .pdsField()
-                            .focused($focusedField, equals: .requestedHandle)
+                            .pdsField(focus: $focusedField, equals: .requestedHandle)
 
                         TextField("Display name", text: $draft.displayName)
                             .textInputAutocapitalization(.words)
-                            .pdsField()
-                            .focused($focusedField, equals: .displayName)
+                            .pdsField(focus: $focusedField, equals: .displayName)
 
                         TextField("Role title", text: $draft.roleTitle)
                             .textInputAutocapitalization(.words)
-                            .pdsField()
-                            .focused($focusedField, equals: .roleTitle)
+                            .pdsField(focus: $focusedField, equals: .roleTitle)
 
                         TextField("Organization / publication", text: $draft.organization)
                             .textInputAutocapitalization(.words)
-                            .pdsField()
-                            .focused($focusedField, equals: .organization)
+                            .pdsField(focus: $focusedField, equals: .organization)
 
                         Picker("Applicant type", selection: $draft.applicantType) {
                             ForEach(CreatorApplicantType.allCases, id: \.self) { type in
@@ -838,25 +820,21 @@ private struct NonStudentAccessRequestView: View {
                             .textInputAutocapitalization(.never)
                             .keyboardType(.URL)
                             .autocorrectionDisabled()
-                            .pdsField()
-                            .focused($focusedField, equals: .websiteURL)
+                            .pdsField(focus: $focusedField, equals: .websiteURL)
 
                         TextField("Why you want to publish on Pathivon", text: $draft.applicationBio, axis: .vertical)
                             .lineLimit(4, reservesSpace: true)
-                            .pdsField()
-                            .focused($focusedField, equals: .applicationBio)
+                            .pdsField(focus: $focusedField, equals: .applicationBio)
 
                         TextField("Credential summary", text: $draft.credentialSummary, axis: .vertical)
                             .lineLimit(3, reservesSpace: true)
-                            .pdsField()
-                            .focused($focusedField, equals: .credentialSummary)
+                            .pdsField(focus: $focusedField, equals: .credentialSummary)
 
                         TextField("Evidence links (one per line)", text: $draft.evidenceLinksText, axis: .vertical)
                             .lineLimit(4, reservesSpace: true)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .pdsField()
-                            .focused($focusedField, equals: .evidenceLinks)
+                            .pdsField(focus: $focusedField, equals: .evidenceLinks)
 
                         VStack(alignment: .leading, spacing: PDS.Space.md) {
                             PolicyAcknowledgmentToggle(
@@ -910,10 +888,6 @@ private struct NonStudentAccessRequestView: View {
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .scrollDismissesKeyboard(.interactively)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focusedField = nil
-        }
         .background(AppPalette.authHeroNavy.ignoresSafeArea())
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -969,16 +943,13 @@ private struct NonStudentClaimAccessView: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.emailAddress)
                         .autocorrectionDisabled()
-                        .pdsField()
-                        .focused($focusedField, equals: .email)
+                        .pdsField(focus: $focusedField, equals: .email)
 
                     SecureField("Create password", text: $password)
-                        .pdsField()
-                        .focused($focusedField, equals: .password)
+                        .pdsField(focus: $focusedField, equals: .password)
 
                     SecureField("Confirm password", text: $confirmPassword)
-                        .pdsField()
-                        .focused($focusedField, equals: .confirmPassword)
+                        .pdsField(focus: $focusedField, equals: .confirmPassword)
 
                     if !confirmPassword.isEmpty && !passwordsMatch {
                         PDSInlineNote(text: "Passwords do not match.", tone: .error)
@@ -1021,10 +992,6 @@ private struct NonStudentClaimAccessView: View {
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .scrollDismissesKeyboard(.interactively)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focusedField = nil
-        }
         .background(AppPalette.authHeroNavy.ignoresSafeArea())
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {

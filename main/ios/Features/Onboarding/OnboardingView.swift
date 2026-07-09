@@ -247,10 +247,6 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, alignment: .top)
             }
             .scrollDismissesKeyboard(.interactively)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                focusedField = nil
-            }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -314,13 +310,11 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: PDS.Space.md) {
             TextField("First name", text: $draftProfile.firstName)
                 .textInputAutocapitalization(.words)
-                .pdsField()
-                .focused($focusedField, equals: .firstName)
+                .pdsField(focus: $focusedField, equals: .firstName)
 
             TextField("Last name", text: $draftProfile.lastName)
                 .textInputAutocapitalization(.words)
-                .pdsField()
-                .focused($focusedField, equals: .lastName)
+                .pdsField(focus: $focusedField, equals: .lastName)
 
             TextField(
                 "Middle initial (optional)",
@@ -330,8 +324,7 @@ struct OnboardingView: View {
                 )
             )
             .textInputAutocapitalization(.characters)
-            .pdsField()
-            .focused($focusedField, equals: .middleInitial)
+            .pdsField(focus: $focusedField, equals: .middleInitial)
         }
     }
 
@@ -939,9 +932,8 @@ struct OnboardingView: View {
             TextField(title, text: text)
                 .keyboardType(keyboardType)
                 .textInputAutocapitalization(.words)
-                .pdsField()
+                .pdsField(focus: $focusedField, equals: focusedFieldCase)
                 .disabled(isDisabled)
-                .focused($focusedField, equals: focusedFieldCase)
                 .opacity(isDisabled ? 0.55 : 1)
 
             if !isDisabled && focusedField == focusedFieldCase && !suggestions.isEmpty {

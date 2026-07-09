@@ -113,8 +113,7 @@ struct AccountSetupView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .foregroundStyle(AppPalette.ink)
-                    .pdsField()
-                    .focused($focusedField, equals: .username)
+                    .pdsField(focus: $focusedField, equals: .username)
 
                     HStack {
                         Text("@\(usernamePreview)")
@@ -140,8 +139,7 @@ struct AccountSetupView: View {
                     TextField("Preferred name", text: $preferredName)
                         .textInputAutocapitalization(.words)
                         .foregroundStyle(AppPalette.ink)
-                        .pdsField()
-                        .focused($focusedField, equals: .preferredName)
+                        .pdsField(focus: $focusedField, equals: .preferredName)
 
                     Text("This is the name Pathivon will show across the app.")
                         .font(PDS.TypeScale.callout)
@@ -191,10 +189,6 @@ struct AccountSetupView: View {
         }
         .screenBackground()
         .scrollDismissesKeyboard(.interactively)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focusedField = nil
-        }
         .task(id: selectedPhotoItem) {
             guard let selectedPhotoItem else {
                 return
