@@ -33,6 +33,11 @@ private enum StudentSidebarDestination: String, Identifiable, Hashable {
     case notifications
     case compare
     case plan
+    /// Screenshot-only route straight to `PaywallView` (skipping the
+    /// `StudentPlusView` "See plans" tap) — reachable only via the existing
+    /// `-PathivonDebugInitialDestination` DEBUG hook below, same convention
+    /// as `compare`/`plan`. Never a user-facing entry point.
+    case paywall
 
     var id: String { rawValue }
 }
@@ -64,6 +69,7 @@ struct MainTabView: View {
         switch UserDefaults.standard.string(forKey: "PathivonDebugInitialDestination") {
         case "compare": return .compare
         case "plan": return .plan
+        case "paywall": return .paywall
         default: break
         }
         #endif
@@ -270,6 +276,8 @@ struct MainTabView: View {
                         CompareView(session: session, showsDashboardBackButton: true)
                     case .plan:
                         PlanView(session: session, showsDashboardBackButton: true)
+                    case .paywall:
+                        PaywallView()
                     }
                 }
                 .navigationDestination(item: $activePolicy) { policy in

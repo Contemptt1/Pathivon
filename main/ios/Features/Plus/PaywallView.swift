@@ -1,6 +1,19 @@
 import SwiftUI
 import StoreKit
 
+/// Plain display model for a plan choice — `StoreKit.Product` has no public
+/// initializer, so this is what both the real path (from `subscriptions.products`)
+/// and the DEBUG preview path (sample data) populate, letting the plan-card
+/// layout be verified via screenshot without any real product existing yet.
+private struct PaywallPlanOption: Identifiable {
+    let id: String
+    let title: String
+    let priceText: String
+    let periodLabel: String
+    var isBestValue: Bool = false
+    var savingsLine: String? = nil
+}
+
 /// Pathivon Plus paywall — the first surface composed end-to-end from the PDS
 /// component library. While `PaywallConfig.purchasesEnabled` is false it
 /// renders honestly in preview mode: features and layout are real, plans show
@@ -9,6 +22,63 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var subscriptions = SubscriptionService.shared
     @State private var purchaseMessage: String?
+
+    /// Screenshot-only hook so the plan-card redesign (below) can be verified
+    /// before real pricing exists. Same convention as
+    /// `-PathivonDebugSimulatePlusLimits` in SubscriptionService — never
+    /// touches `PaywallConfig` or the real state machine, and never ships
+    /// (DEBUG-gated).
+    private var isDebugPlanPreview: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-PathivonDebugPaywallPlanPreview")
+        #else
+        return false
+        #endif
+    }
+
+    #if DEBUG
+    private static let samplePlanOptions: [PaywallPlanOption] = [
+        PaywallPlanOption(id: "debug.monthly", title: "Monthly", priceText: "$4.99", periodLabel: "per month"),
+        PaywallPlanOption(
+            id: "debug.annual", title: "Annual", priceText: "$29.99", periodLabel: "per year",
+            isBestValue: true, savingsLine: "Save 50% vs. monthly"
+        )
+    ]
+    #endif
+
+    /// Honest math only: the savings line is computed directly from the real
+    /// `Product.price` decimals whenever both products have loaded — never a
+    /// fake or rounded-up anchor.
+    private var realPlanOptions: [PaywallPlanOption] {
+        guard
+            let monthly = subscriptions.products.first(where: { $0.id == PaywallConfig.monthlyProductID }),
+            let annual = subscriptions.products.first(where: { $0.id == PaywallConfig.annualProductID })
+        else {
+            return subscriptions.products.map {
+                PaywallPlanOption(id: $0.id, title: $0.displayName, priceText: $0.displayPrice, periodLabel: "")
+            }
+        }
+
+        let monthlyAnnualCost = monthly.price * 12
+        let savingsFraction = monthlyAnnualCost > 0 ? (monthlyAnnualCost - annual.price) / monthlyAnnualCost : 0
+        let savingsPercent = Int(NSDecimalNumber(decimal: savingsFraction * 100).doubleValue.rounded())
+
+        return [
+            PaywallPlanOption(id: monthly.id, title: "Monthly", priceText: monthly.displayPrice, periodLabel: "per month"),
+            PaywallPlanOption(
+                id: annual.id, title: "Annual", priceText: annual.displayPrice, periodLabel: "per year",
+                isBestValue: true,
+                savingsLine: savingsPercent > 0 ? "Save \(savingsPercent)% vs. monthly" : nil
+            )
+        ]
+    }
+
+    private var paywallPlanOptions: [PaywallPlanOption] {
+        #if DEBUG
+        if isDebugPlanPreview { return Self.samplePlanOptions }
+        #endif
+        return realPlanOptions
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -77,7 +147,7 @@ struct PaywallView: View {
         VStack(alignment: .leading, spacing: PDS.Space.md) {
             PDSSectionHeader(title: "Plans", eyebrow: "Membership")
 
-            switch subscriptions.state {
+            switch isDebugPlanPreview ? .notSubscribed : subscriptions.state {
             case .disabled:
                 PDSCard {
                     VStack(alignment: .leading, spacing: PDS.Space.sm) {
@@ -103,25 +173,15 @@ struct PaywallView: View {
                     }
                 }
             case .notSubscribed:
-                ForEach(subscriptions.products, id: \.id) { product in
-                    Button {
-                        Task {
-                            let outcome = await subscriptions.purchase(product)
-                            if case .failed(let message) = outcome { purchaseMessage = message }
-                        }
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(product.displayName)
-                                Text(product.displayPrice)
-                                    .font(PDS.TypeScale.callout)
-                                    .opacity(0.85)
-                            }
-                            Spacer()
-                        }
+                VStack(spacing: PDS.Space.md) {
+                    ForEach(paywallPlanOptions) { option in
+                        planCard(option)
                     }
-                    .pdsButton(.primary)
                 }
+                Text("Priced against the compare depth and evidence trail you've already seen in Explore Paths and Compare.")
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Restore purchases") {
                     Task { await subscriptions.restorePurchases() }
                 }
@@ -132,6 +192,38 @@ struct PaywallView: View {
                 Text(purchaseMessage)
                     .font(PDS.TypeScale.callout)
                     .foregroundStyle(PDS.Semantic.negative)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func planCard(_ option: PaywallPlanOption) -> some View {
+        PDSCard {
+            VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(option.title)
+                        .font(PDS.TypeScale.bodyStrong)
+                        .foregroundStyle(AppPalette.ink)
+                    Spacer()
+                    if option.isBestValue {
+                        PDSStatusBadge(label: "Best value", tone: .positive)
+                    }
+                }
+                PDSDataRow(title: option.priceText, subtitle: option.periodLabel.isEmpty ? nil : option.periodLabel)
+                if let savingsLine = option.savingsLine {
+                    Text(savingsLine)
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Button("Choose \(option.title)") {
+                    guard let product = subscriptions.products.first(where: { $0.id == option.id }) else { return }
+                    Task {
+                        let outcome = await subscriptions.purchase(product)
+                        if case .failed(let message) = outcome { purchaseMessage = message }
+                    }
+                }
+                .pdsButton(option.isBestValue ? .primary : .secondary)
+                .disabled(isDebugPlanPreview)
             }
         }
     }
