@@ -64,7 +64,7 @@ struct HomeView: View {
                         }
 
                         if session.isLoadingMoreDashboardFeed {
-                            ProgressView()
+                            PathivonSpinner(size: .regular)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 16)
                         }

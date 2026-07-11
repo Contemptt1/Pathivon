@@ -226,7 +226,7 @@ struct ExploreView: View {
                 }
 
                 if session.isLoadingMoreDashboardFeed {
-                    ProgressView()
+                    PathivonSpinner(size: .regular)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, PDS.Space.md)
                 }

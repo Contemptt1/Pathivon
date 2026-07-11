@@ -247,9 +247,7 @@ struct OnboardingView: View {
                             } label: {
                                 HStack(spacing: PDS.Space.sm) {
                                     if isSubmitting {
-                                        ProgressView()
-                                            .controlSize(.small)
-                                            .tint(.white)
+                                        PathivonSpinner(size: .small, color: .white)
                                     }
                                     Text(isSubmitting ? "Saving…" : "Open dashboard")
                                 }
@@ -399,8 +397,7 @@ struct OnboardingView: View {
             if shouldShowCurrentMajor {
                 if session.majorCoverageState == .loading {
                     HStack(spacing: PDS.Space.sm) {
-                        ProgressView()
-                            .tint(AppPalette.navy)
+                        PathivonSpinner(size: .small)
                         Text("Loading majors for \(draftProfile.school)...")
                             .font(PDS.TypeScale.callout)
                             .foregroundStyle(.secondary)
@@ -575,8 +572,7 @@ struct OnboardingView: View {
                     PDSInlineNote(text: "Select a state first so Pathivon can narrow city matches.", tone: .info)
                 } else if isLoadingHomeCities {
                     HStack(spacing: PDS.Space.sm) {
-                        ProgressView()
-                            .tint(AppPalette.navy)
+                        PathivonSpinner(size: .small)
                         Text("Loading city matches for \(draftProfile.homeState)...")
                             .font(PDS.TypeScale.callout)
                             .foregroundStyle(.secondary)
@@ -657,8 +653,7 @@ struct OnboardingView: View {
                         PDSInlineNote(text: "Select a preferred state first.", tone: .info)
                     } else if isLoadingPreferredCities {
                         HStack(spacing: PDS.Space.sm) {
-                            ProgressView()
-                                .tint(AppPalette.navy)
+                            PathivonSpinner(size: .small)
                             Text("Loading city matches for \(draftProfile.preferredLocationState)...")
                                 .font(PDS.TypeScale.callout)
                                 .foregroundStyle(.secondary)

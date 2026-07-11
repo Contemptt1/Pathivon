@@ -122,9 +122,7 @@ struct AccountSetupView: View {
                         Spacer()
 
                         if isGeneratingUsername {
-                            ProgressView()
-                                .scaleEffect(0.8)
-                                .tint(AppPalette.navy)
+                            PathivonSpinner(size: .small)
                         }
                     }
 

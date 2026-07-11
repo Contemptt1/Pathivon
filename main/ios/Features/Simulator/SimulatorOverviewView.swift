@@ -223,9 +223,7 @@ private struct SimulatorSaveActionRow: View {
             .buttonStyle(.plain)
         case .saving:
             HStack(spacing: 8) {
-                ProgressView()
-                    .tint(AppPalette.navy)
-                    .scaleEffect(0.8)
+                PathivonSpinner(size: .small)
                 Text("Saving...")
                     .font(PDS.TypeScale.label)
                     .foregroundStyle(.secondary)

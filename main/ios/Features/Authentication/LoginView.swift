@@ -345,9 +345,7 @@ struct LoginView: View {
             } label: {
                 HStack(spacing: PDS.Space.sm) {
                     if isSubmitting {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(.white)
+                        PathivonSpinner(size: .small, color: .white)
                     }
                     Text(isSubmitting ? "Working…" : (mode == .signUp ? "Create account" : "Log in"))
                 }

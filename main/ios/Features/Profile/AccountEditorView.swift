@@ -160,8 +160,7 @@ struct AccountEditorView: View {
                                     .foregroundStyle(.secondary)
                             } else if isLoadingHomeCities {
                                 HStack(spacing: 10) {
-                                    ProgressView()
-                                        .tint(AppPalette.navy)
+                                    PathivonSpinner(size: .small)
                                     Text("Loading city matches for \(draft.homeState)...")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)

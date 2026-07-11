@@ -30,27 +30,17 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            switch appLaunchState {
-            case .checkingSession:
-                PathivonLoadingView(message: "Restoring your session")
-            case .unauthenticated:
-                LoginView(session: session)
-            case .preparingAuthenticatedHome:
-                PathivonLoadingView(message: "Preparing your dashboard")
-            case .showingIntro:
-                PathivonIntroTransitionView(
-                    canStartAnimation: isAuthenticatedDestinationReadyForIntro,
-                    destination: {
-                        AuthenticatedDestinationView(session: session)
-                    },
-                    onFinished: {
-                        shouldPlayIntro = false
-                        syncLaunchState()
-                    }
-                )
-            case .showingHome:
-                AuthenticatedDestinationView(session: session)
+            #if DEBUG
+            // Screenshot/demo hook (same convention as -PathivonDebugInitialTab):
+            // short-circuits straight to the animation lab. Never ships: DEBUG-only.
+            if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAnimationLab") {
+                PathivonAnimationLabView()
+            } else {
+                launchStateView
             }
+            #else
+            launchStateView
+            #endif
         }
         .task {
             if session.isAuthenticated {
@@ -91,6 +81,33 @@ struct RootView: View {
         .onChange(of: session.creatorApplication?.isVerifiedCreator == true) { _, _ in
             syncLaunchState()
             session.noteResolvedScreen(currentResolvedScreenName)
+        }
+    }
+
+    @ViewBuilder
+    private var launchStateView: some View {
+        Group {
+            switch appLaunchState {
+            case .checkingSession:
+                PathivonLoadingView(message: "Restoring your session")
+            case .unauthenticated:
+                LoginView(session: session)
+            case .preparingAuthenticatedHome:
+                PathivonLoadingView(message: "Preparing your dashboard")
+            case .showingIntro:
+                PathivonIntroTransitionView(
+                    canStartAnimation: isAuthenticatedDestinationReadyForIntro,
+                    destination: {
+                        AuthenticatedDestinationView(session: session)
+                    },
+                    onFinished: {
+                        shouldPlayIntro = false
+                        syncLaunchState()
+                    }
+                )
+            case .showingHome:
+                AuthenticatedDestinationView(session: session)
+            }
         }
     }
 

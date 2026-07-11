@@ -870,8 +870,7 @@ private struct FeedLinkEmbedCard: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         if isLoading {
-                            ProgressView()
-                                .controlSize(.mini)
+                            PathivonSpinner(size: .small)
                         }
                     }
 

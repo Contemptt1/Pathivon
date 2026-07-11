@@ -2,124 +2,128 @@ import SwiftUI
 import UIKit
 
 private enum PathivonLoadingLayout {
-    static let logoWidth: CGFloat = 188
-    static let logoHeight: CGFloat = 36
+    static let spinnerDiameter: CGFloat = 96
     static let verticalSpacing: CGFloat = 18
-}
-
-// Score-ring reveal (2026-07-06): the intro draws the same circular ring the
-// Home hero animates moments later, then the ring's interior becomes the
-// window the app opens through. Sequence — hold → ring draws closed around
-// the wordmark → wordmark fades while the interior iris-opens → ring and
-// hole expand past the corners, revealing the destination.
-private enum PathivonIntroTiming {
-    static let initialPause = 0.5
-    static let ringDrawDuration = 0.45
-    static let wordmarkFadeDuration = 0.15
-    static let irisOpenDuration = 0.15
-    static let revealDuration = 0.5
-    static let ringFadeDelay = 0.22
-    static let ringFadeDuration = 0.26
-    static let hideDuration = 0.15
 }
 
 struct PathivonLoadingView: View {
     var message: String?
-    var showsProgress: Bool = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                // Founder decision 2026-07-06: light mode inverts — white
-                // canvas, navy wordmark. Dark mode keeps the navy splash.
-                (colorScheme == .dark ? AppPalette.authHeroNavy : AppPalette.pageBackground)
+        ZStack {
+            // Founder decision 2026-07-06: light mode inverts — white
+            // canvas, navy mark. Dark mode keeps the navy splash.
+            (colorScheme == .dark ? AppPalette.authHeroNavy : AppPalette.pageBackground)
 
-                VStack(spacing: PathivonLoadingLayout.verticalSpacing) {
-                    introWordmark(in: geometry.size)
+            VStack(spacing: PathivonLoadingLayout.verticalSpacing) {
+                PathivonSpinner(diameter: PathivonLoadingLayout.spinnerDiameter)
 
-                    if showsProgress {
-                        ProgressView()
-                            .tint(colorScheme == .dark ? .white.opacity(0.9) : AppPalette.navy)
-                            .controlSize(.regular)
-                    }
-
-                    if let message, !message.isEmpty, showsProgress {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(colorScheme == .dark ? .white.opacity(0.72) : .secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 24)
-                    }
+                if let message, !message.isEmpty {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(colorScheme == .dark ? .white.opacity(0.72) : .secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
     }
+}
 
-    private var usesBrandLogoAsset: Bool {
-        UIImage(named: "BrandLogo") != nil
+// Six-segment assembly (2026-07-11): each edge of the mark is a fixed-length
+// stroked segment already in its final position, offset offscreen along its
+// own line and animated purely via `.offset` back to zero — inner triangle
+// arrives first, then outer. Once assembled, a triangle-shaped iris opens
+// through the splash and the whole mark scales past the corners with the
+// destination. Key lesson carried over from the score-ring intro this
+// replaces: fixed-size shapes animated only via transforms (`offset`,
+// `scaleEffect`) composite on the GPU without per-frame layout/mask
+// re-evaluation, which is what hitched on device the first time.
+/// The splash sheet with the triangular iris punched through it: a single
+/// even-odd fill (screen rect + the inner triangle scaled about its own
+/// centroid). Replaces a mask/`destinationOut` compositing stack that
+/// rendered the hole at the wrong scale on device — with one shape the hole
+/// geometry comes from the same constants as the strokes, so the inner
+/// stroke stays glued to the hole edge by construction. The path is seven
+/// points; re-evaluating it per frame is negligible.
+private struct PathivonIrisSheetShape: Shape {
+    var holeScale: CGFloat
+    let markBase: CGFloat
+
+    var animatableData: CGFloat {
+        get { holeScale }
+        set { holeScale = newValue }
     }
 
-    private var fallbackWordmark: some View {
-        Text("Pathivon")
-            .font(.system(size: 30, weight: .semibold))
-            .foregroundStyle(colorScheme == .dark ? .white : AppPalette.ink)
-            .tracking(0.2)
-            .minimumScaleFactor(0.85)
-            .lineLimit(1)
-    }
-
-    private func introWordmark(in size: CGSize) -> some View {
-        Group {
-            if usesBrandLogoAsset {
-                // The asset carries light (navy) and dark (white) variants —
-                // let it follow the scheme now that the canvas inverts.
-                Image("BrandLogo")
-                    .resizable()
-                    .renderingMode(.original)
-                    .scaledToFit()
-            } else {
-                fallbackWordmark
-            }
-        }
-        .frame(
-            width: min(size.width * 0.5, size.width - 48),
-            height: PathivonLoadingLayout.logoHeight * 3
+    func path(in rect: CGRect) -> Path {
+        let square = CGRect(
+            x: rect.midX - markBase / 2,
+            y: rect.midY - markBase / 2,
+            width: markBase,
+            height: markBase
         )
-        .accessibilityHidden(true)
+        let anchor = CGPoint(
+            x: square.minX + PathivonLogoGeometry.innerCentroid.x * markBase,
+            y: square.minY + PathivonLogoGeometry.innerCentroid.y * markBase
+        )
+        func scaled(_ unit: CGPoint) -> CGPoint {
+            let p = CGPoint(
+                x: square.minX + unit.x * markBase,
+                y: square.minY + unit.y * markBase
+            )
+            return CGPoint(
+                x: anchor.x + (p.x - anchor.x) * holeScale,
+                y: anchor.y + (p.y - anchor.y) * holeScale
+            )
+        }
+
+        var path = Path()
+        path.addRect(rect)
+        path.move(to: scaled(PathivonLogoGeometry.innerApex))
+        path.addLine(to: scaled(PathivonLogoGeometry.innerBottomLeft))
+        path.addLine(to: scaled(PathivonLogoGeometry.innerBottomRight))
+        path.closeSubpath()
+        return path
     }
 }
 
 struct PathivonIntroTransitionView<Destination: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
     let canStartAnimation: Bool
     let onFinished: (() -> Void)?
     private let destination: Destination
+    /// Forces the reduced-motion variant regardless of the system setting —
+    /// the animation lab's preview toggle uses this since the system
+    /// `accessibilityReduceMotion` environment key isn't overridable.
+    private let reduceMotionOverride: Bool?
 
-    // Ring and hole are FIXED-SIZE circles animated purely via scaleEffect —
-    // scale transforms composite on the GPU without per-frame layout/mask
-    // re-evaluation, which is what made the first cut hitch on device.
     @State private var showSplash = true
     @State private var hasStartedAnimation = false
-    @State private var ringProgress: CGFloat = 0
-    @State private var ringScale: CGFloat = 1
-    @State private var ringOpacity: CGFloat = 1
+    @State private var segmentProgress: [CGFloat] = Array(repeating: 0, count: PathivonIntroSegment.all.count)
     @State private var holeScale: CGFloat = 0.001
-    @State private var wordmarkOpacity: CGFloat = 1
+    @State private var groupScale: CGFloat = 1
+    @State private var strokeOpacity: CGFloat = 1
     @State private var animationTask: Task<Void, Never>?
+
+    private var reduceMotion: Bool {
+        reduceMotionOverride ?? systemReduceMotion
+    }
 
     init(
         canStartAnimation: Bool,
         @ViewBuilder destination: () -> Destination,
-        onFinished: (() -> Void)? = nil
+        onFinished: (() -> Void)? = nil,
+        reduceMotionOverride: Bool? = nil
     ) {
         self.canStartAnimation = canStartAnimation
         self.destination = destination()
         self.onFinished = onFinished
+        self.reduceMotionOverride = reduceMotionOverride
     }
 
     var body: some View {
@@ -147,77 +151,77 @@ struct PathivonIntroTransitionView<Destination: View>: View {
         }
     }
 
-    /// Ring size that comfortably encloses the wordmark, echoing the Home
-    /// hero's composite score ring.
-    private func ringBaseDiameter(in size: CGSize) -> CGFloat {
+    /// Square frame the mark assembles inside, comfortably clear of the edges.
+    private func markBaseDiameter(in size: CGSize) -> CGFloat {
         min(size.width * 0.66, size.width - 96)
     }
 
-    /// Hole size that clears every corner of the screen from center.
-    private func revealDiameter(in size: CGSize) -> CGFloat {
-        hypot(size.width, size.height) * 1.15
+    /// Scale at which the inner-triangle hole fully clears every screen
+    /// corner. The hole is the mark's *inner* triangle — it fills only ~26%
+    /// of the base frame, so circle-iris math (screen diagonal ÷ frame size)
+    /// would leave most of the sheet on screen when the splash is removed.
+    /// Cover test: scaling about the triangle's own centroid, the screen is
+    /// fully inside the triangle once the incircle reaches past the farthest
+    /// corner.
+    private func revealTargetScale(in size: CGSize) -> CGFloat {
+        let base = markBaseDiameter(in: size)
+        let side = (PathivonLogoGeometry.innerBottomRight.x - PathivonLogoGeometry.innerBottomLeft.x) * base
+        let inradius = side * sqrt(3) / 6
+        let anchorOffsetY = (PathivonLogoGeometry.innerCentroid.y - 0.5) * base
+        let farthestCorner = hypot(size.width / 2, size.height / 2 + abs(anchorOffsetY))
+        return farthestCorner * 1.15 / inradius
+    }
+
+    /// Current on-screen offset for a segment: offscreen (by the screen
+    /// diagonal, along the segment's own travel direction) at progress 0,
+    /// `.zero` — its final position — at progress 1.
+    private func segmentOffset(_ segment: PathivonIntroSegment, in size: CGSize) -> CGSize {
+        let magnitude = hypot(size.width, size.height)
+        let remaining = 1 - segmentProgress[segment.id]
+        return CGSize(
+            width: -segment.travelDirection.dx * magnitude * remaining,
+            height: -segment.travelDirection.dy * magnitude * remaining
+        )
     }
 
     private func introOverlay(in size: CGSize) -> some View {
-        let base = ringBaseDiameter(in: size)
+        let base = markBaseDiameter(in: size)
+        let strokeColor = colorScheme == .dark ? Color.white : AppPalette.navy
+        let sheetColor = colorScheme == .dark ? AppPalette.authHeroNavy : AppPalette.pageBackground
+        let strokeWidth = PathivonLogoGeometry.strokeWidth(forMarkSize: base)
 
         return ZStack {
-            // Splash sheet with a growing circular hole punched through it —
-            // the destination renders through the hole. Light mode inverts:
-            // white sheet, navy ring (founder decision 2026-07-06).
-            (colorScheme == .dark ? AppPalette.authHeroNavy : AppPalette.pageBackground)
-                .overlay {
-                    introWordmark(in: size)
-                        .opacity(wordmarkOpacity)
-                }
-                .mask {
-                    ZStack {
-                        Rectangle()
-                            .fill(.white)
-                        Circle()
-                            .frame(width: base, height: base)
-                            .scaleEffect(holeScale)
-                            .blendMode(.destinationOut)
-                    }
-                    .compositingGroup()
-                }
-
-            // The score ring: draws itself closed, then rides the hole's
-            // edge outward and fades as it sweeps past the corners.
-            Circle()
-                .trim(from: 0, to: ringProgress)
-                .stroke(
-                    colorScheme == .dark ? Color.white : AppPalette.navy,
-                    style: StrokeStyle(lineWidth: 4, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .frame(width: base, height: base)
-                .scaleEffect(ringScale)
-                .opacity(ringOpacity)
-        }
-        .frame(width: size.width, height: size.height)
-    }
-
-    private func introWordmark(in size: CGSize) -> some View {
-        return Group {
-            if UIImage(named: "BrandLogo") != nil {
-                Image("BrandLogo")
-                    .resizable()
-                    .renderingMode(.original)
-                    .scaledToFit()
+            if reduceMotion {
+                // No sliding, no iris — just the formed mark on a solid
+                // sheet; the whole overlay fades via `showSplash`'s
+                // `.transition(.opacity)` in `body`.
+                sheetColor
+                PathivonLogoMark(size: base, colorOverride: strokeColor)
             } else {
-                Text("Pathivon")
-                    .font(.system(size: 48, weight: .regular))
-                    .foregroundStyle(colorScheme == .dark ? .white : AppPalette.ink)
-                    .minimumScaleFactor(0.85)
-                    .lineLimit(1)
+                // Splash sheet with a growing triangle-shaped hole punched
+                // through it — the destination renders through the hole.
+                PathivonIrisSheetShape(holeScale: holeScale, markBase: base)
+                    .fill(sheetColor, style: FillStyle(eoFill: true))
+
+                // The six edges: each slides in from offscreen; once landed,
+                // the whole group scales past the corners with the hole and
+                // fades — pure transforms, no animated path parameters.
+                ZStack {
+                    ForEach(PathivonIntroSegment.all) { segment in
+                        PathivonLogoEdgeShape(start: segment.start, end: segment.end)
+                            .stroke(strokeColor, style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round))
+                            .frame(width: base, height: base)
+                            .offset(segmentOffset(segment, in: size))
+                    }
+                }
+                .compositingGroup()
+                // Same anchor as the hole so the inner triangle's stroke
+                // stays glued to the hole's edge as both ride outward.
+                .scaleEffect(groupScale, anchor: PathivonLogoGeometry.innerCentroid)
+                .opacity(strokeOpacity)
             }
         }
-        .frame(
-            width: min(size.width * 0.5, size.width - 48),
-            height: PathivonLoadingLayout.logoHeight * 3
-        )
-        .accessibilityHidden(true)
+        .frame(width: size.width, height: size.height)
     }
 
     private func startAnimationIfNeeded() {
@@ -229,6 +233,8 @@ struct PathivonIntroTransitionView<Destination: View>: View {
             guard !Task.isCancelled, showSplash else { return }
 
             if reduceMotion {
+                try? await Task.sleep(for: .seconds(PathivonIntroTiming.formedHold))
+                guard !Task.isCancelled, showSplash else { return }
                 withAnimation(.easeOut(duration: PathivonIntroTiming.hideDuration)) {
                     showSplash = false
                 }
@@ -237,37 +243,51 @@ struct PathivonIntroTransitionView<Destination: View>: View {
                 return
             }
 
-            // 1. The ring draws itself closed around the wordmark.
-            withAnimation(.easeInOut(duration: PathivonIntroTiming.ringDrawDuration)) {
-                ringProgress = 1
+            // Wave 1 — inner triangle segments, staggered.
+            for segment in PathivonIntroSegment.all where segment.wave == 1 {
+                let delay = Double(segment.staggerIndex) * PathivonIntroTiming.lineStagger
+                withAnimation(PathivonIntroTiming.travelAnimation.delay(delay)) {
+                    segmentProgress[segment.id] = 1
+                }
             }
-            try? await Task.sleep(for: .seconds(PathivonIntroTiming.ringDrawDuration))
+
+            // Wave 2 starts `outerOverlap` before wave 1's last segment lands.
+            let wave2StartDelay = max(0, PathivonIntroTiming.waveDuration - PathivonIntroTiming.outerOverlap)
+            try? await Task.sleep(for: .seconds(wave2StartDelay))
             guard !Task.isCancelled, showSplash else { return }
 
-            // 2. Wordmark fades while the ring's interior iris-opens onto
-            //    the destination.
-            withAnimation(.easeOut(duration: PathivonIntroTiming.wordmarkFadeDuration)) {
-                wordmarkOpacity = 0
+            for segment in PathivonIntroSegment.all where segment.wave == 2 {
+                let delay = Double(segment.staggerIndex) * PathivonIntroTiming.lineStagger
+                withAnimation(PathivonIntroTiming.travelAnimation.delay(delay)) {
+                    segmentProgress[segment.id] = 1
+                }
             }
+
+            try? await Task.sleep(for: .seconds(PathivonIntroTiming.waveDuration))
+            guard !Task.isCancelled, showSplash else { return }
+
+            try? await Task.sleep(for: .seconds(PathivonIntroTiming.formedHold))
+            guard !Task.isCancelled, showSplash else { return }
+
+            // Iris opens inside the inner triangle.
             withAnimation(.easeIn(duration: PathivonIntroTiming.irisOpenDuration)) {
                 holeScale = 1
             }
             try? await Task.sleep(for: .seconds(PathivonIntroTiming.irisOpenDuration))
             guard !Task.isCancelled, showSplash else { return }
 
-            // 3. Ring and hole expand together past the corners — a pure
-            //    scale transform, so the sweep never touches layout.
-            let bounds = UIScreen.main.bounds.size
-            let targetScale = revealDiameter(in: bounds) / ringBaseDiameter(in: bounds)
-            withAnimation(.timingCurve(0.32, 0.0, 0.12, 1.0, duration: PathivonIntroTiming.revealDuration)) {
+            // Hole and stroke group scale together past the corners while
+            // the strokes fade — a pure scale transform, no layout touched.
+            let targetScale = revealTargetScale(in: UIScreen.main.bounds.size)
+            withAnimation(PathivonIntroTiming.revealAnimation) {
                 holeScale = targetScale
-                ringScale = targetScale
+                groupScale = targetScale
             }
             withAnimation(
-                .easeOut(duration: PathivonIntroTiming.ringFadeDuration)
-                .delay(PathivonIntroTiming.ringFadeDelay)
+                .easeOut(duration: PathivonIntroTiming.strokeFadeDuration)
+                    .delay(PathivonIntroTiming.strokeFadeDelay)
             ) {
-                ringOpacity = 0
+                strokeOpacity = 0
             }
 
             try? await Task.sleep(for: .seconds(PathivonIntroTiming.revealDuration))

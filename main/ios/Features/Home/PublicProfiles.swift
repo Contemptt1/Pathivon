@@ -512,8 +512,7 @@ struct FollowListView: View {
                     } label: {
                         HStack(spacing: PDS.Space.sm) {
                             if isLoadingMore {
-                                ProgressView()
-                                    .controlSize(.small)
+                                PathivonSpinner(size: .small)
                             }
                             Text(isLoadingMore ? "Loading…" : "Show more")
                                 .font(PDS.TypeScale.bodyStrong)
