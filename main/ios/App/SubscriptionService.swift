@@ -25,17 +25,13 @@ enum PaywallConfig {
 
 // MARK: — Free / paid seam (approved 2026-07-02 pricing memo)
 //
-// Free = engine + recommendation + 3 saved scenarios + basic compare.
-// Plus = full compare depth, unlimited saves/history, full evidence trail.
-// These constants ARE the seam: call sites gate through `PlusGate`, so the
-// eventual flag flip changes behavior without touching any surface.
+// Simulator remodel (S2): the run-based scenario surfaces were archived (§10),
+// so the "3 saved scenarios" free cap and the Compare-depth gate — the two seams
+// these constants powered — retire with them. `myPathAccess` (the My Path
+// entitlement) lands in S5, not here. What remains is the general limits gate,
+// so the eventual purchase flip still flows through `PlusGate` untouched.
 
 enum PlusEntitlements {
-    /// Saved scenarios a free account can keep.
-    static let freeSavedScenarioLimit = 3
-    /// The full dimension-by-dimension compare breakdown is Plus depth;
-    /// free keeps the summary, decision gap, and gain/give-up readouts.
-    static let compareDepthRequiresPlus = true
     /// The deep per-figure evidence trail is Plus. Base citations on every
     /// sourced figure stay free on every tier — provenance is positioning,
     /// never a lock. (No deep-trail surface exists yet; nothing to gate.)
@@ -56,16 +52,6 @@ enum PlusGate {
         }
         #endif
         return PaywallConfig.purchasesEnabled
-    }
-
-    static func canSaveNewScenario(currentCount: Int, hasPlus: Bool) -> Bool {
-        guard limitsActive, !hasPlus else { return true }
-        return currentCount < PlusEntitlements.freeSavedScenarioLimit
-    }
-
-    static func compareDepthUnlocked(hasPlus: Bool) -> Bool {
-        guard limitsActive, PlusEntitlements.compareDepthRequiresPlus else { return true }
-        return hasPlus
     }
 }
 
