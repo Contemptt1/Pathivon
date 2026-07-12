@@ -389,9 +389,12 @@ struct WelcomeInterstitialView: View {
     var onFinished: (() -> Void)?
     var reduceMotionOverride: Bool?
 
+    // Founder fix loop №2 (2026-07-12): the spinning-triangles loading beat is
+    // removed from the arrival — checkmark → "Welcome" → the line-assembly
+    // intro (PathivonIntroTransitionView) is the whole ceremony. Any account
+    // load hides under the checkmark/Welcome fades (still capped).
     private enum Phase {
         case checkmark
-        case loading
         case welcome
     }
 
@@ -399,7 +402,6 @@ struct WelcomeInterstitialView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var phase: Phase = .checkmark
     @State private var checkmarkOpacity: CGFloat = 1
-    @State private var spinnerOpacity: CGFloat = 0
     @State private var welcomeOpacity: CGFloat = 0
     @State private var accountReadyState = false
     @State private var hasStarted = false
@@ -420,11 +422,6 @@ struct WelcomeInterstitialView: View {
             if phase == .checkmark {
                 CheckmarkCircleView(diameter: 96, reduceMotionOverride: reduceMotionOverride)
                     .opacity(checkmarkOpacity)
-            }
-
-            if phase == .loading {
-                PathivonSpinner(diameter: 96, reduceMotionOverride: reduceMotionOverride)
-                    .opacity(spinnerOpacity)
             }
 
             Text("Welcome")
@@ -468,7 +465,7 @@ struct WelcomeInterstitialView: View {
                 return
             }
 
-            // Beat 3 — checkmark draws on (in CheckmarkCircleView) and holds.
+            // Checkmark draws on (in CheckmarkCircleView) and holds.
             try? await Task.sleep(for: .seconds(
                 PathivonWelcomeTiming.checkmarkCircleDraw + PathivonWelcomeTiming.checkmarkHold
             ))
@@ -479,21 +476,12 @@ struct WelcomeInterstitialView: View {
             try? await Task.sleep(for: .seconds(PathivonWelcomeTiming.checkmarkFadeOut))
             guard !Task.isCancelled else { return }
 
-            // Beat 5 — the mark spins while the account loads.
-            phase = .loading
-            withAnimation(.easeIn(duration: 0.25)) { spinnerOpacity = 1 }
-            try? await Task.sleep(for: .seconds(PathivonWelcomeTiming.spinnerMinimumHold))
+            // No spinner beat (founder cut) — the account load, if any, hides
+            // under the fades. Capped so a stalled load never strands the user.
             await waitForAccountReady()
             guard !Task.isCancelled else { return }
 
-            // Beat 6 — triangles fade away.
-            withAnimation(.easeInOut(duration: PathivonWelcomeTiming.spinnerFadeOut)) {
-                spinnerOpacity = 0
-            }
-            try? await Task.sleep(for: .seconds(PathivonWelcomeTiming.spinnerFadeOut))
-            guard !Task.isCancelled else { return }
-
-            // Beat 7 — "Welcome" fades in slowly, holds, fades out slowly.
+            // "Welcome" fades in slowly, holds, fades out slowly.
             phase = .welcome
             withAnimation(.easeInOut(duration: PathivonWelcomeTiming.welcomeFadeIn)) {
                 welcomeOpacity = 1
