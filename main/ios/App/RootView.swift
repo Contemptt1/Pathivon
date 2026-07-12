@@ -54,19 +54,23 @@ struct RootView: View {
             #endif
         }
         .task {
-            // Founder fix (2026-07-12): a cold launch NEVER queues the intro or
-            // welcome — a cached session opens straight to the main page. The
-            // arrival ceremony is reserved for interactive account creation.
+            // Founder fix №3 (2026-07-12): the line-assembly intro IS the
+            // startup animation — it plays on every signed-in app open,
+            // covering the session restore (no "Restoring your session"
+            // spinner). Only the welcome ceremony is signup-exclusive.
+            if session.hadPersistedAuthenticatedSession {
+                shouldPlayIntro = true
+            }
             syncLaunchState()
             session.noteResolvedScreen(currentResolvedScreenName)
         }
         .onChange(of: session.isAuthenticated) { _, isAuthenticated in
             if isAuthenticated {
-                // Only interactive account creation earns the arrival ceremony
-                // (welcome interstitial → intro). Log-in and cold-launch session
-                // restore go straight to the main page.
+                // Signup gets checkmark → "Welcome" → intro; log-in and
+                // cold-launch restore get the intro alone ("the one that runs
+                // when a user returns to the app").
                 shouldPlayWelcome = session.didCreateAccountThisSession
-                shouldPlayIntro = session.didCreateAccountThisSession
+                shouldPlayIntro = true
             } else {
                 shouldPlayIntro = false
                 shouldPlayWelcome = false
@@ -146,11 +150,15 @@ struct RootView: View {
 
     private func syncLaunchState() {
         if session.isBootstrappingSession {
-            // Cached authenticated session → open the main page instantly
-            // (no "Restoring your session" spinner); content loads in place.
-            // If the async restore fails, bootstrap clears the hint and this
-            // falls through to .unauthenticated on the next sync.
-            appLaunchState = session.hadPersistedAuthenticatedSession ? .showingHome : .checkingSession
+            // Cached authenticated session → straight into the line-assembly
+            // intro (its cover hides the restore; no "Restoring your session"
+            // spinner). If the async restore fails, bootstrap clears the hint
+            // and this falls through to .unauthenticated on the next sync.
+            if session.hadPersistedAuthenticatedSession {
+                appLaunchState = shouldPlayIntro ? .showingIntro : .showingHome
+            } else {
+                appLaunchState = .checkingSession
+            }
         } else if session.isAuthenticated && shouldPlayWelcome {
             // Welcome before the resolving check: the interstitial is designed
             // to *cover* the account load (isAccountReady waits on it).
