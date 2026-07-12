@@ -64,6 +64,90 @@ final class OnboardingRemodelBaseAccountTests: XCTestCase {
     }
 }
 
+/// Onboarding remodel P4 — the explicit cold-start feed seed (D3 taxonomy) maps
+/// onto content tags the topic-match feed keys on.
+final class FeedInterestSeedTests: XCTestCase {
+
+    func testDerivedTagsUnionClustersAndGoals() {
+        let seed = FeedInterestSeed(
+            clusters: [.technologyComputing],
+            stage: .inCollege,
+            goals: [.salaryROI]
+        )
+        XCTAssertEqual(seed.derivedTags, ["technology", "internships", "job-market"])
+    }
+
+    func testEmptySeedIsEmpty() {
+        XCTAssertTrue(FeedInterestSeed().isEmpty)
+        XCTAssertFalse(FeedInterestSeed(clusters: [.healthMedicine]).isEmpty)
+        XCTAssertFalse(FeedInterestSeed(stage: .careerCurious).isEmpty)
+    }
+
+    func testJustBrowsingGoalContributesNoTags() {
+        XCTAssertTrue(FeedInterestSeed(goals: [.justBrowsing]).derivedTags.isEmpty)
+    }
+}
+
+/// Onboarding remodel P3/P4 — device-local first-run tour + feed-optimization
+/// flags, and seed persistence, survive a fresh AppSession over the same store.
+@MainActor
+final class OnboardingRemodelArrivalFlowTests: XCTestCase {
+
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "pathivon.tests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        suiteName = nil
+        super.tearDown()
+    }
+
+    func testFlagsStartFalse() {
+        let session = AppSession(defaults: defaults)
+        XCTAssertFalse(session.hasSeenFirstRunTour)
+        XCTAssertFalse(session.hasSeenFeedOptimization)
+        XCTAssertNil(session.feedInterestSeed)
+    }
+
+    func testFirstRunTourFlagPersists() {
+        let session = AppSession(defaults: defaults)
+        session.markFirstRunTourSeen()
+        XCTAssertTrue(session.hasSeenFirstRunTour)
+        // A fresh session over the same store restores the flag.
+        let restored = AppSession(defaults: defaults)
+        XCTAssertTrue(restored.hasSeenFirstRunTour)
+    }
+
+    func testCompletingOptimizationPersistsSeed() {
+        let session = AppSession(defaults: defaults)
+        let seed = FeedInterestSeed(clusters: [.businessFinance], stage: .applyingChoosingMajor, goals: [.salaryROI])
+        session.completeFeedOptimization(seed: seed)
+        XCTAssertTrue(session.hasSeenFeedOptimization)
+        XCTAssertEqual(session.feedInterestSeed, seed)
+
+        let restored = AppSession(defaults: defaults)
+        XCTAssertEqual(restored.feedInterestSeed, seed)
+    }
+
+    func testSkippingOptimizationMarksSeenButDiscardsSeed() {
+        let session = AppSession(defaults: defaults)
+        session.skipFeedOptimization()
+        XCTAssertTrue(session.hasSeenFeedOptimization)
+        XCTAssertNil(session.feedInterestSeed)
+
+        let restored = AppSession(defaults: defaults)
+        XCTAssertTrue(restored.hasSeenFeedOptimization)
+        XCTAssertNil(restored.feedInterestSeed)
+    }
+}
+
 /// Onboarding remodel P1 — calendar-correct age gate (founder decision D1: 13+).
 final class OnboardingRemodelAgeGateTests: XCTestCase {
 

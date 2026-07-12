@@ -1,5 +1,151 @@
 import Foundation
 
+// MARK: - Feed-interest cold-start seed (onboarding remodel P4)
+//
+// The optional 3-question capture ("3 Quick questions to optimize your
+// experience") — D3 taxonomy: interests · stage · goals. This is the ONLY
+// explicit feed signal onboarding gathers (plan §5); the implicit engagement
+// ranker is a later backend workstream. The raw selections are stored so the
+// future ranker consumes the same data without a migration, and the derived
+// content tags feed straight into `FeedPersonalizationSnapshot.onboardingTags`.
+
+/// Q1 — interest clusters (multi-select). Each maps onto the content tags the
+/// seeded feed already uses so topic-match ranking can key on them.
+enum FeedInterestCluster: String, Codable, CaseIterable, Identifiable {
+    case businessFinance
+    case technologyComputing
+    case engineeringManufacturing
+    case healthMedicine
+    case scienceResearch
+    case artsDesignMedia
+    case tradesSkilledLabor
+    case educationHumanServices
+    case lawGovernmentPublicService
+    case agricultureEnvironment
+    case hospitalityCulinary
+    case sportsFitnessRecreation
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .businessFinance: return "Business & Finance"
+        case .technologyComputing: return "Technology & Computing"
+        case .engineeringManufacturing: return "Engineering & Manufacturing"
+        case .healthMedicine: return "Health & Medicine"
+        case .scienceResearch: return "Science & Research"
+        case .artsDesignMedia: return "Arts, Design & Media"
+        case .tradesSkilledLabor: return "Trades & Skilled Labor"
+        case .educationHumanServices: return "Education & Human Services"
+        case .lawGovernmentPublicService: return "Law, Government & Public Service"
+        case .agricultureEnvironment: return "Agriculture & Environment"
+        case .hospitalityCulinary: return "Hospitality & Culinary"
+        case .sportsFitnessRecreation: return "Sports, Fitness & Recreation"
+        }
+    }
+
+    /// Content tags this cluster seeds (drawn from the seeded feed's tag set).
+    var contentTags: [String] {
+        switch self {
+        case .businessFinance: return ["business", "job-market"]
+        case .technologyComputing: return ["technology", "internships"]
+        case .engineeringManufacturing: return ["engineering", "technology"]
+        case .healthMedicine: return ["healthcare"]
+        case .scienceResearch: return ["graduate-school", "exploration"]
+        case .artsDesignMedia: return ["exploration"]
+        case .tradesSkilledLabor: return ["exploration", "job-market"]
+        case .educationHumanServices: return ["planning"]
+        case .lawGovernmentPublicService: return ["planning"]
+        case .agricultureEnvironment: return ["exploration"]
+        case .hospitalityCulinary: return ["exploration"]
+        case .sportsFitnessRecreation: return ["exploration"]
+        }
+    }
+}
+
+/// Q2 — current stage (single-select). Stored for the future ranker; no hard
+/// tag mapping today (stage shapes pacing, not topic-match).
+enum FeedInterestStage: String, Codable, CaseIterable, Identifiable {
+    case exploringHighSchool
+    case applyingChoosingMajor
+    case inCollege
+    case transferringOrChanging
+    case careerCurious
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .exploringHighSchool: return "Exploring in high school"
+        case .applyingChoosingMajor: return "Applying / choosing a major"
+        case .inCollege: return "Currently in college"
+        case .transferringOrChanging: return "Transferring or changing majors"
+        case .careerCurious: return "Career-curious (gap year, trades, bootcamp)"
+        }
+    }
+}
+
+/// Q3 — goals (multi-select).
+enum FeedInterestGoal: String, Codable, CaseIterable, Identifiable {
+    case salaryROI
+    case dayInTheLife
+    case specificMajors
+    case specificSchools
+    case alternativePaths
+    case justBrowsing
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .salaryROI: return "Salary & ROI"
+        case .dayInTheLife: return "Day-in-the-life"
+        case .specificMajors: return "Specific majors"
+        case .specificSchools: return "Specific schools"
+        case .alternativePaths: return "Alternative paths"
+        case .justBrowsing: return "Just browsing"
+        }
+    }
+
+    var contentTags: [String] {
+        switch self {
+        case .salaryROI: return ["job-market"]
+        case .dayInTheLife: return ["exploration"]
+        case .specificMajors: return ["secondary-path"]
+        case .specificSchools: return ["planning"]
+        case .alternativePaths: return ["switching", "secondary-path"]
+        case .justBrowsing: return []
+        }
+    }
+}
+
+/// The persisted seed. `clusters`/`stage`/`goals` are the raw selections (for
+/// the future ranker); `derivedTags` is what the topic-match feed keys on now.
+struct FeedInterestSeed: Codable, Equatable {
+    var clusters: [FeedInterestCluster]
+    var stage: FeedInterestStage?
+    var goals: [FeedInterestGoal]
+
+    init(clusters: [FeedInterestCluster] = [], stage: FeedInterestStage? = nil, goals: [FeedInterestGoal] = []) {
+        self.clusters = clusters
+        self.stage = stage
+        self.goals = goals
+    }
+
+    var derivedTags: Set<String> {
+        var tags = Set<String>()
+        for cluster in clusters { tags.formUnion(cluster.contentTags) }
+        for goal in goals { tags.formUnion(goal.contentTags) }
+        return tags
+    }
+
+    /// True when the user actually expressed a preference — a fully empty seed
+    /// (skipped at the first question) contributes nothing and is discarded.
+    var isEmpty: Bool {
+        clusters.isEmpty && stage == nil && goals.isEmpty
+    }
+}
+
 struct FeedPersonalizationSnapshot {
     let onboardingTags: Set<String>
     let followedCreatorIDs: Set<String>

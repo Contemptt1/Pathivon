@@ -33,6 +33,12 @@ final class AppSession: ObservableObject {
     private enum StorageKeys {
         static let session = "pathivon.session"
         static let exploreTopics = "pathivon.exploreTopics"
+        // Onboarding remodel (P3/P4): device-local first-run flags + the
+        // explicit cold-start feed-interest seed. No schema work — same posture
+        // as the explore-topic preferences above.
+        static let firstRunTourSeen = "pathivon.firstRunTourSeen"
+        static let feedOptimizationSeen = "pathivon.feedOptimizationSeen"
+        static let feedInterestSeed = "pathivon.feedInterestSeed"
     }
 
     /// Founder-set page sizes (2026-07-06): content loads in small pages and
@@ -292,6 +298,7 @@ final class AppSession: ObservableObject {
         }
         restoreLocalSnapshot()
         restoreExploreTopics()
+        restoreArrivalFlowState()
         refreshScenario()
         noteResolvedScreen(debugResolvedScreenName)
         authDebug("Initialized session.")
@@ -2091,6 +2098,52 @@ final class AppSession: ObservableObject {
         removedExploreTopics = Set(preferences.removed)
     }
 
+    // MARK: First-run tour + feed-optimization (onboarding remodel P3/P4)
+    //
+    // Device-local, one-time flags plus the explicit cold-start feed seed.
+    // Honest by construction: skipping the optimization costs the user nothing
+    // and an empty seed is discarded rather than persisted.
+
+    @Published private(set) var hasSeenFirstRunTour = false
+    @Published private(set) var hasSeenFeedOptimization = false
+    @Published private(set) var feedInterestSeed: FeedInterestSeed?
+
+    private func restoreArrivalFlowState() {
+        hasSeenFirstRunTour = defaults.bool(forKey: StorageKeys.firstRunTourSeen)
+        hasSeenFeedOptimization = defaults.bool(forKey: StorageKeys.feedOptimizationSeen)
+        if let data = defaults.data(forKey: StorageKeys.feedInterestSeed),
+           let seed = try? JSONDecoder().decode(FeedInterestSeed.self, from: data) {
+            feedInterestSeed = seed
+        }
+    }
+
+    func markFirstRunTourSeen() {
+        guard !hasSeenFirstRunTour else { return }
+        hasSeenFirstRunTour = true
+        defaults.set(true, forKey: StorageKeys.firstRunTourSeen)
+    }
+
+    /// Records the optimization step as seen and, if the user actually picked
+    /// anything, persists the seed so the topic-match feed keys on it. A skip
+    /// (empty seed) still marks the step seen but stores nothing.
+    func completeFeedOptimization(seed: FeedInterestSeed) {
+        hasSeenFeedOptimization = true
+        defaults.set(true, forKey: StorageKeys.feedOptimizationSeen)
+        if seed.isEmpty {
+            feedInterestSeed = nil
+            defaults.removeObject(forKey: StorageKeys.feedInterestSeed)
+        } else {
+            feedInterestSeed = seed
+            if let data = try? JSONEncoder().encode(seed) {
+                defaults.set(data, forKey: StorageKeys.feedInterestSeed)
+            }
+        }
+    }
+
+    func skipFeedOptimization() {
+        completeFeedOptimization(seed: FeedInterestSeed())
+    }
+
     func personalizedHomeFeed() -> [DashboardContentMatch] {
         let base = DashboardContentStudio.exploreFeed(
             for: profile,
@@ -2704,7 +2757,12 @@ final class AppSession: ObservableObject {
 
     private var personalizationSnapshot: FeedPersonalizationSnapshot {
         FeedPersonalizationSnapshot(
-            onboardingTags: DashboardContentStudio.inferredInterestTags(for: profile, scenario: currentScenario),
+            // Onboarding remodel (P4): the explicit 3-tap cold-start seed unions
+            // with the tags inferred from the (optional) heavy profile, so a
+            // brand-new base account still gets a topic-matched first feed.
+            onboardingTags: DashboardContentStudio
+                .inferredInterestTags(for: profile, scenario: currentScenario)
+                .union(feedInterestSeed?.derivedTags ?? []),
             followedCreatorIDs: followedCreatorIDs,
             savedContentIDs: savedMarketUpdateIDs.union(savedCreatorPostIDs),
             likedPostIDs: Set(
