@@ -137,13 +137,6 @@ enum AcademicStartingPoint: String, Codable, CaseIterable, Equatable {
     }
 }
 
-enum RecommendationRunSource: String, Codable, Equatable {
-    case onboarding = "onboarding"
-    case profileUpdate = "profile_update"
-    case accountSetup = "account_setup"
-    case resync = "resync"
-}
-
 enum AccountModeration {
     private static let blockedTerms: [String] = [
         "asshole", "bastard", "bitch", "bullshit", "cock", "cunt", "damn",
@@ -302,46 +295,18 @@ struct StudentProfile: Codable, Equatable {
         currentMajor?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    /// Onboarding remodel (P1) — renamed from `hasCompletedOnboarding`. This is
-    /// the *heavy* Path Finder profile predicate (real name, academic, decision,
-    /// location). It no longer gates app routing — it is consumed by
-    /// `PathScenarioEngine` to decide whether a deterministic scenario can be
-    /// generated, and by the profile/simulator surfaces. See plan §3.
-    var hasCompletedPathFinderProfile: Bool {
-        let hasPreferredDestination = isOpenToAnywhereInUS ||
-            isPreferredLocationOutOfCountry ||
-            (
-                !preferredLocationState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                !preferredLocationCity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            )
-
-        return !firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            !lastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            dateOfBirth != nil &&
-            !schoolEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            !homeCity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            !homeState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            !school.isEmpty &&
-            !standing.isEmpty &&
-            academicStartingPoint != nil &&
-            (!requiresCurrentMajor || !currentMajorValue.isEmpty) &&
-            !graduationYear.isEmpty &&
-            !primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            hasPreferredDestination
-    }
-
     /// Simulator remodel (S1) — the trimmed My Path intake predicate (plan §2).
-    /// The interview collects only what the engine scores on, so this is far
-    /// lighter than `hasCompletedPathFinderProfile`: no real name, no
+    /// The interview collects only what the engine scores on: no real name, no
     /// schoolEmail (that stays in the D12 verification flow), no home city/state,
     /// no graduation year, and preferred location is optional (absent ⇒ neutral).
+    /// It replaced the retired heavy `hasCompletedPathFinderProfile` predicate in
+    /// S2 (as the source of `isOnboarded` on the profile/simulator surfaces).
     ///
     /// Required: school · standing · academicStartingPoint · currentMajor (where
     /// the starting point implies one) · primaryGoal · costSensitivity ·
     /// willingToRelocate (unless open-to-anywhere, where it is nil by design) ·
     /// the comparison set (alternate/additional path) where the starting point
-    /// makes it relevant. Both the old predicate and this one live side by side —
-    /// `hasCompletedPathFinderProfile` and its consumers are retired in S2, not S1.
+    /// makes it relevant.
     var hasCompletedMyPathIntake: Bool {
         guard !school.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         guard !standing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }

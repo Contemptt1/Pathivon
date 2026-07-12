@@ -59,4 +59,32 @@ final class OccupationInsightBundleTests: XCTestCase {
             "Bundled export must stay staged (live_in_production = false)."
         )
     }
+
+    // MARK: - Subject matching (fail-closed)
+    //
+    // Preserved from the archived PathScenarioEngineTests (simulator remodel S2):
+    // OccupationInsightService.match survives as the citation trail's lookup, so
+    // it must resolve real subjects (case-insensitively) and refuse unknown or
+    // empty ones — no fuzzy match means no fabricated citation.
+    func testInsightSubjectMatchingIsFailClosed() {
+        let insights = [
+            OccupationInsight(
+                cipCode: "11.0701",
+                cipTitle: "Computer Science",
+                occupations: [
+                    InsightOccupation(
+                        socCode: "15-1252",
+                        title: "Software Developers",
+                        employment: 1_866_720,
+                        medianWage: nil,
+                        projection: nil
+                    )
+                ]
+            )
+        ]
+        XCTAssertNotNil(OccupationInsightService.match(subject: "Computer Science", in: insights))
+        XCTAssertNotNil(OccupationInsightService.match(subject: "computer science", in: insights))
+        XCTAssertNil(OccupationInsightService.match(subject: "Underwater Basket Weaving", in: insights))
+        XCTAssertNil(OccupationInsightService.match(subject: "", in: insights))
+    }
 }

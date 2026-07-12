@@ -389,7 +389,10 @@ struct AccountEditorView: View {
     }
 
     private var canExitEditor: Bool {
-        draft.hasCompletedPathFinderProfile && draft.hasCompletedAccountSetup
+        // Simulator remodel (S2): the heavy Path Finder profile predicate retired
+        // with the run-based model. The account editor gates on the account basics
+        // it actually owns; the decision inputs move to the My Path interview (S3).
+        draft.hasCompletedAccountSetup
     }
 
     private var blockedFieldName: String? {

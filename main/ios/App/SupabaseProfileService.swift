@@ -24,15 +24,6 @@ protocol ProfileServicing {
     func fetchProfile(for authUserID: UUID) async throws -> RemoteStudentProfile?
     func saveProfile(_ profile: StudentProfile, isOnboarded: Bool, for authUserID: UUID) async throws
     func fetchTakenUsernames(startingWith prefix: String) async throws -> Set<String>
-    func fetchSavedScenarios(for authUserID: UUID) async throws -> [SavedPathScenario]
-    func fetchRecommendationRuns(for authUserID: UUID) async throws -> [RecommendationRun]
-    func saveScenario(_ scenario: SavedPathScenario, for authUserID: UUID) async throws
-    func saveRecommendationRun(
-        profile: StudentProfile,
-        scenario: PathScenario,
-        source: RecommendationRunSource,
-        for authUserID: UUID
-    ) async throws
     /// D12: persists the OTP-verified timestamp server-side. A no-op while
     /// `SchoolEmailVerificationConfig.serverPersistenceEnabled` is false —
     /// see that type's doc comment.
@@ -42,7 +33,6 @@ protocol ProfileServicing {
 @MainActor
 final class SupabaseProfileService: ProfileServicing {
     private let client: SupabaseClient
-    private static let recommendationEngineVersion = "pathivon-mvp-v1"
 
     init(client: SupabaseClient) {
         self.client = client
@@ -57,7 +47,10 @@ final class SupabaseProfileService: ProfileServicing {
             .execute()
 
         guard let profileRow = profileResponse.value.first else {
-            return try await fetchProfileFromLatestRecommendationRun(for: authUserID)
+            // Simulator remodel (S2): the run-based fallback that reconstructed a
+            // profile from `user_recommendation_runs` retired with the scenario
+            // model. No profile row ⇒ no cloud profile (fail-closed, honest).
+            return nil
         }
 
         let alternativePathsResponse: PostgrestResponse<[AlternativePathRow]> = try await client
@@ -101,28 +94,6 @@ final class SupabaseProfileService: ProfileServicing {
                 costSensitivity: profileRow.costSensitivity
             ),
             isOnboarded: profileRow.isOnboarded
-        )
-    }
-
-    private func fetchProfileFromLatestRecommendationRun(for authUserID: UUID) async throws -> RemoteStudentProfile? {
-        let response: PostgrestResponse<[RecommendationRunSnapshotRow]> = try await client
-            .from("user_recommendation_runs")
-            .select("profile_snapshot,created_at")
-            .eq("auth_user_id", value: authUserID.uuidString)
-            .order("created_at", ascending: false)
-            .limit(1)
-            .execute()
-
-        guard let row = response.value.first,
-              let data = row.profileSnapshot.data(using: .utf8),
-              let profile = try? JSONDecoder().decode(StudentProfile.self, from: data)
-        else {
-            return nil
-        }
-
-        return RemoteStudentProfile(
-            profile: profile,
-            isOnboarded: profile.hasCompletedPathFinderProfile
         )
     }
 
@@ -201,126 +172,6 @@ final class SupabaseProfileService: ProfileServicing {
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .filter { !$0.isEmpty }
         )
-    }
-
-    func fetchSavedScenarios(for authUserID: UUID) async throws -> [SavedPathScenario] {
-        let response: PostgrestResponse<[SavedScenarioRow]> = try await client
-            .from("user_saved_scenarios")
-            .select()
-            .eq("auth_user_id", value: authUserID.uuidString)
-            .order("created_at", ascending: false)
-            .execute()
-
-        return response.value.compactMap { row in
-            guard let payloadData = row.scenarioPayload.data(using: .utf8),
-                  let scenario = try? JSONDecoder().decode(PathScenario.self, from: payloadData)
-            else {
-                return nil
-            }
-
-            return SavedPathScenario(
-                id: row.id,
-                title: row.title,
-                primaryPathLabel: row.primaryPathLabel,
-                backupPathLabel: row.backupPathLabel,
-                createdAt: row.createdAt,
-                scenario: scenario
-            )
-        }
-    }
-
-    func fetchRecommendationRuns(for authUserID: UUID) async throws -> [RecommendationRun] {
-        let response: PostgrestResponse<[RecommendationRunRecordRow]> = try await client
-            .from("user_recommendation_runs")
-            .select()
-            .eq("auth_user_id", value: authUserID.uuidString)
-            .order("created_at", ascending: false)
-            .limit(12)
-            .execute()
-
-        return response.value.map { row in
-            let decodedScenario = row.scenarioPayload
-                .flatMap { $0.data(using: .utf8) }
-                .flatMap { try? JSONDecoder().decode(PathScenario.self, from: $0) }
-
-            return RecommendationRun(
-                id: row.id,
-                engineVersion: row.engineVersion,
-                source: row.source,
-                startingPoint: row.startingPoint,
-                currentMajor: row.currentMajor,
-                primaryPathLabel: row.primaryPathLabel,
-                backupPathLabel: row.backupPathLabel,
-                confidenceLabel: row.confidenceLabel,
-                confidenceValue: row.confidenceValue,
-                createdAt: row.createdAt,
-                scenario: decodedScenario
-            )
-        }
-    }
-
-    func saveScenario(_ scenario: SavedPathScenario, for authUserID: UUID) async throws {
-        let payloadData = try JSONEncoder().encode(scenario.scenario)
-        guard let payload = String(data: payloadData, encoding: .utf8) else {
-            throw NSError(domain: "Pathivon", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not encode scenario payload."])
-        }
-
-        let row = SavedScenarioRow(
-            id: scenario.id,
-            authUserID: authUserID,
-            title: scenario.title,
-            primaryPathLabel: scenario.primaryPathLabel,
-            backupPathLabel: scenario.backupPathLabel,
-            scenarioPayload: payload,
-            createdAt: scenario.createdAt
-        )
-
-        let _: PostgrestResponse<[SavedScenarioRow]> = try await client
-            .from("user_saved_scenarios")
-            .upsert(row, onConflict: "id")
-            .select()
-            .execute()
-    }
-
-    func saveRecommendationRun(
-        profile: StudentProfile,
-        scenario: PathScenario,
-        source: RecommendationRunSource,
-        for authUserID: UUID
-    ) async throws {
-        let profileData = try JSONEncoder().encode(profile)
-        let scenarioData = try JSONEncoder().encode(scenario)
-
-        guard
-            let profileSnapshot = String(data: profileData, encoding: .utf8),
-            let scenarioPayload = String(data: scenarioData, encoding: .utf8)
-        else {
-            throw NSError(
-                domain: "Pathivon",
-                code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Could not encode recommendation run payload."]
-            )
-        }
-
-        let row = RecommendationRunRow(
-            authUserID: authUserID,
-            engineVersion: Self.recommendationEngineVersion,
-            source: source,
-            startingPoint: profile.academicStartingPoint,
-            currentMajor: profile.currentMajorValue.isEmpty ? nil : profile.currentMajorValue,
-            primaryPathLabel: scenario.primaryRecommendation.label,
-            backupPathLabel: scenario.backupRecommendation?.label,
-            confidenceLabel: scenario.confidenceLabel,
-            confidenceValue: scenario.confidenceValue,
-            profileSnapshot: profileSnapshot,
-            scenarioPayload: scenarioPayload
-        )
-
-        let _: PostgrestResponse<[RecommendationRunRow]> = try await client
-            .from("user_recommendation_runs")
-            .insert(row)
-            .select()
-            .execute()
     }
 
     func markSchoolEmailVerified(at date: Date, for authUserID: UUID) async throws {
@@ -488,23 +339,6 @@ final class DemoProfileService: ProfileServicing {
         []
     }
 
-    func fetchSavedScenarios(for authUserID: UUID) async throws -> [SavedPathScenario] {
-        []
-    }
-
-    func fetchRecommendationRuns(for authUserID: UUID) async throws -> [RecommendationRun] {
-        []
-    }
-
-    func saveScenario(_ scenario: SavedPathScenario, for authUserID: UUID) async throws {}
-
-    func saveRecommendationRun(
-        profile: StudentProfile,
-        scenario: PathScenario,
-        source: RecommendationRunSource,
-        for authUserID: UUID
-    ) async throws {}
-
     func markSchoolEmailVerified(at date: Date, for authUserID: UUID) async throws {}
 }
 
@@ -574,26 +408,6 @@ private struct UsernameRow: Decodable {
     let username: String?
 }
 
-private struct SavedScenarioRow: Codable {
-    let id: UUID
-    let authUserID: UUID
-    let title: String
-    let primaryPathLabel: String
-    let backupPathLabel: String?
-    let scenarioPayload: String
-    let createdAt: Date
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case authUserID = "auth_user_id"
-        case title
-        case primaryPathLabel = "primary_path_label"
-        case backupPathLabel = "backup_path_label"
-        case scenarioPayload = "scenario_payload"
-        case createdAt = "created_at"
-    }
-}
-
 private struct AlternativePathRow: Codable {
     let authUserID: UUID
     let position: Int
@@ -608,68 +422,3 @@ private struct AlternativePathRow: Codable {
     }
 }
 
-private struct RecommendationRunRow: Codable {
-    let authUserID: UUID
-    let engineVersion: String
-    let source: RecommendationRunSource
-    let startingPoint: AcademicStartingPoint?
-    let currentMajor: String?
-    let primaryPathLabel: String
-    let backupPathLabel: String?
-    let confidenceLabel: String
-    let confidenceValue: Int
-    let profileSnapshot: String
-    let scenarioPayload: String
-
-    enum CodingKeys: String, CodingKey {
-        case authUserID = "auth_user_id"
-        case engineVersion = "engine_version"
-        case source
-        case startingPoint = "starting_point"
-        case currentMajor = "current_major"
-        case primaryPathLabel = "primary_path_label"
-        case backupPathLabel = "backup_path_label"
-        case confidenceLabel = "confidence_label"
-        case confidenceValue = "confidence_value"
-        case profileSnapshot = "profile_snapshot"
-        case scenarioPayload = "scenario_payload"
-    }
-}
-
-private struct RecommendationRunRecordRow: Decodable {
-    let id: UUID
-    let engineVersion: String
-    let source: RecommendationRunSource
-    let startingPoint: AcademicStartingPoint?
-    let currentMajor: String?
-    let primaryPathLabel: String
-    let backupPathLabel: String?
-    let confidenceLabel: String
-    let confidenceValue: Int
-    let scenarioPayload: String?
-    let createdAt: Date
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case engineVersion = "engine_version"
-        case source
-        case startingPoint = "starting_point"
-        case currentMajor = "current_major"
-        case primaryPathLabel = "primary_path_label"
-        case backupPathLabel = "backup_path_label"
-        case confidenceLabel = "confidence_label"
-        case confidenceValue = "confidence_value"
-        case scenarioPayload = "scenario_payload"
-        case createdAt = "created_at"
-    }
-}
-
-private struct RecommendationRunSnapshotRow: Decodable {
-    let profileSnapshot: String
-    let createdAt: Date
-
-    enum CodingKeys: String, CodingKey {
-        case profileSnapshot = "profile_snapshot"
-        case createdAt = "created_at"
-    }
-}

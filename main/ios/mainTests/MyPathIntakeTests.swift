@@ -49,13 +49,10 @@ final class MyPathIntakeTests: XCTestCase {
 
     func testIntakeDoesNotRequireNameEmailOrHomeLocation() {
         var profile = declaredIntakeProfile()
-        // Already has empty name/email/home/grad/preferred and still passes.
+        // Already has empty name/email/home/grad/preferred and still passes —
+        // the trimmed intake is genuinely lighter than the retired Path Finder
+        // predicate (removed in S2), which required all of those.
         XCTAssertTrue(profile.hasCompletedMyPathIntake)
-        // The old heavy predicate should NOT pass on the same minimal profile.
-        XCTAssertFalse(
-            profile.hasCompletedPathFinderProfile,
-            "The trimmed intake must be genuinely lighter than the Path Finder predicate"
-        )
         // Sanity: still passes after clearing preferred location explicitly.
         profile.preferredLocationCity = ""
         profile.preferredLocationState = ""

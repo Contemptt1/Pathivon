@@ -46,10 +46,10 @@
 		A1B2C3D400000000000000A1 /* PathivonDesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400000000000000A2 /* PathivonDesignSystem.swift */; };
 		A1B2C3D4E5F607182930AA01 /* MyPathModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F607182930AA02 /* MyPathModels.swift */; };
 		A1B2C3D4E5F607182930AA03 /* MyPathTaxonomy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F607182930AA04 /* MyPathTaxonomy.swift */; };
-		A3214081D981CCD61B0F2EA5 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 758B9D9E1B63D8D989F88253 /* ProfileView.swift */; };
-		AAF858DF0AF1ACD14D0F6787 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E3ED7FC5278EF3C3DC3E3A /* MainTabView.swift */; };
 		A2C4E6F8000000000000A201 /* MyPathEmptyStateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C4E6F8000000000000A200 /* MyPathEmptyStateView.swift */; };
 		A2C4E6F8000000000000A301 /* BaseAccountCompletionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C4E6F8000000000000A300 /* BaseAccountCompletionView.swift */; };
+		A3214081D981CCD61B0F2EA5 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 758B9D9E1B63D8D989F88253 /* ProfileView.swift */; };
+		AAF858DF0AF1ACD14D0F6787 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E3ED7FC5278EF3C3DC3E3A /* MainTabView.swift */; };
 		BBDC8E00310DFF08167CDAD8 /* SupabaseProfileService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7AC5B6CDCD5654ED6C9AA0 /* SupabaseProfileService.swift */; };
 		BD09ACE100042800AB8F001B /* ProductBridgeActivation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD09ACE100042800AB8F001A /* ProductBridgeActivation.swift */; };
 		C0D7AEDDE26EF0512018982C /* SupabaseConfig.plist in Resources */ = {isa = PBXBuildFile; fileRef = 8618D9661B843E5FF0C61009 /* SupabaseConfig.plist */; };
@@ -258,17 +258,6 @@
 			path = Simulator;
 			sourceTree = "<group>";
 		};
-		A2C4E6F8000000000000A100 /* Archive */ = {
-			isa = PBXGroup;
-			children = (
-				E571E4E3C3CD3B83425F955E /* CompareView.swift */,
-				A1713C32465B5C2B7D2978C5 /* PlanView.swift */,
-				7E5700000000000000000C06 /* SimulatorOverviewView.swift */,
-				8AAA69A3AEC403330131B41C /* OnboardingView.swift */,
-			);
-			path = Archive;
-			sourceTree = "<group>";
-		};
 		7E5700000000000000000E02 /* Explore */ = {
 			isa = PBXGroup;
 			children = (
@@ -312,6 +301,17 @@
 				7E5700000000000000F00001 /* ../../data/product_app_bridge/insights/latest.json */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		A2C4E6F8000000000000A100 /* Archive */ = {
+			isa = PBXGroup;
+			children = (
+				E571E4E3C3CD3B83425F955E /* CompareView.swift */,
+				A1713C32465B5C2B7D2978C5 /* PlanView.swift */,
+				7E5700000000000000000C06 /* SimulatorOverviewView.swift */,
+				8AAA69A3AEC403330131B41C /* OnboardingView.swift */,
+			);
+			path = Archive;
 			sourceTree = "<group>";
 		};
 		B3A54927AC98242BF54940A4 /* Design */ = {

@@ -41,14 +41,14 @@ final class OnboardingRemodelBaseAccountTests: XCTestCase {
 
     // MARK: Seam separation — base account is NOT the heavy Path Finder profile
 
-    func testBaseAccountAloneDoesNotSatisfyPathFinderProfile() {
+    func testBaseAccountAloneDoesNotSatisfyMyPathIntake() {
         var profile = StudentProfile.sample
         profile.username = "avery"
         profile.dateOfBirth = date(2005, 3, 14)
         XCTAssertTrue(profile.hasCompletedBaseAccount)
         XCTAssertFalse(
-            profile.hasCompletedPathFinderProfile,
-            "A base account must not unlock the deterministic scenario engine — the heavy fields still gate it."
+            profile.hasCompletedMyPathIntake,
+            "A base account must not satisfy the My Path intake — the decision inputs still gate it."
         )
     }
 

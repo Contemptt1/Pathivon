@@ -25,11 +25,6 @@ final class AppSession: ObservableObject {
         case unavailable
     }
 
-    enum ScenarioDisplayMode: Equatable {
-        case live
-        case saved(UUID)
-    }
-
     private enum StorageKeys {
         static let session = "pathivon.session"
         static let exploreTopics = "pathivon.exploreTopics"
@@ -51,8 +46,6 @@ final class AppSession: ObservableObject {
         static let follows = 20
         /// Comments and reposts ride with posts.
         static let postActivity = 8
-        /// Saved scenarios shown on the Simulator rail.
-        static let savedScenariosDisplay = 6
     }
 
     private let defaults: UserDefaults
@@ -61,7 +54,6 @@ final class AppSession: ObservableObject {
     private let lookupService: LookupServicing
     private let contentService: ContentServicing
     private let officialProgramsService: OfficialProgramsServicing
-    private let scenarioEngine = PathScenarioEngine()
     // Datacenter "show your work" citations. Fail-closed: empty unless the
     // bridge artifact exists, passes every gate, and is founder-approved.
     private let occupationInsights = OccupationInsightService.loadInsights().insights
@@ -75,7 +67,6 @@ final class AppSession: ObservableObject {
     private var schoolSpecificMajorCache: [String: [String]] = [:]
     private var schoolSpecificPathCache: [String: [AcademicPathOption]] = [:]
     private var schoolSpecificMajorCoverageCache: [String: MajorCoverageState] = [:]
-    private var lastPersistedRecommendationSignature: String?
     private let dashboardFeedPageSize = ContentPageSize.posts
     private let deviceIdentityStore = DeviceGuestIdentityStore()
     private var oldestLoadedDashboardPostDate: Date?
@@ -106,11 +97,6 @@ final class AppSession: ObservableObject {
     @Published var majorOptions = OnboardingOptions.majors
     @Published var pathOptions = OnboardingOptions.pathOptions
     @Published var majorCoverageState: MajorCoverageState = .idle
-    @Published var currentScenario: PathScenario?
-    @Published var savedScenarios: [SavedPathScenario] = []
-    @Published var recommendationRuns: [RecommendationRun] = []
-    @Published var scenarioDisplayMode: ScenarioDisplayMode = .live
-    @Published var selectedRecommendationRunID: UUID?
     @Published var isPersistingProfile = false
     @Published var isResolvingRoute = false
     @Published var isBootstrappingSession = true
@@ -217,7 +203,6 @@ final class AppSession: ObservableObject {
         savedMarketUpdateIDs.count + savedCreatorPostIDs.count
     }
 
-    private var liveScenario: PathScenario?
     private var lastOpenInteractionAtByPostID: [String: Date] = [:]
 
     var isPerformingStudentLogin: Bool {
@@ -309,7 +294,6 @@ final class AppSession: ObservableObject {
         restoreLocalSnapshot()
         restoreExploreTopics()
         restoreArrivalFlowState()
-        refreshScenario()
         noteResolvedScreen(debugResolvedScreenName)
         authDebug("Initialized session.")
         #if DEBUG
@@ -398,7 +382,6 @@ final class AppSession: ObservableObject {
             isPresentingEmailVerification = true
         }
 
-        refreshScenario()
     }
     #endif
 
@@ -483,8 +466,6 @@ final class AppSession: ObservableObject {
         let user = try await authService.signUp(email: email, password: password)
         noteAuthCheckpoint("signUp.afterAuthService hasSession=\(user.hasSession)", checkpoint: "signup.afterAuthService")
         authenticatedUserID = user.id
-        lastPersistedRecommendationSignature = nil
-        selectedRecommendationRunID = nil
         profile = StudentProfile.sample
         // Onboarding remodel (P1): a base account is email + password + username
         // + birthday only. `schoolEmail` doubles as the account-email store here
@@ -506,7 +487,6 @@ final class AppSession: ObservableObject {
         authErrorMessage = user.hasSession
             ? nil
             : "Check your email to confirm your account, then log in."
-        refreshScenario()
         persist()
         isResolvingRoute = false
         Task {
@@ -654,8 +634,6 @@ final class AppSession: ObservableObject {
         let user = try await authService.signUp(email: email, password: password)
         noteAuthCheckpoint("signUpNonStudent.afterAuthService hasSession=\(user.hasSession)", checkpoint: "nonstudent.signup.afterAuthService")
         authenticatedUserID = user.id
-        lastPersistedRecommendationSignature = nil
-        selectedRecommendationRunID = nil
         profile = StudentProfile.sample
         profile.schoolEmail = user.email
         isOnboarded = false
@@ -668,7 +646,6 @@ final class AppSession: ObservableObject {
         authErrorMessage = user.hasSession
             ? nil
             : "Check your email to confirm your non-student account, then sign in."
-        refreshScenario()
         persist()
         isResolvingRoute = false
         Task {
@@ -699,20 +676,18 @@ final class AppSession: ObservableObject {
 
     func finishOnboarding(with profile: StudentProfile) async {
         self.profile = profile
-        refreshScenario()
         persist()
         isPersistingProfile = true
         defer { isPersistingProfile = false }
 
         await refreshMajors(for: profile.school)
-        isOnboarded = profile.hasCompletedPathFinderProfile
+        isOnboarded = profile.hasCompletedMyPathIntake
         let didPersist = await persistProfileToSupabase()
 
         guard didPersist else {
             return
         }
 
-        await persistRecommendationRunIfNeeded(source: .onboarding)
         persist()
     }
 
@@ -720,7 +695,6 @@ final class AppSession: ObservableObject {
         profile.username = Self.normalizedUsername(from: username)
         profile.preferredName = preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
         profile.avatarImageData = avatarImageData
-        refreshScenario()
         persist()
         isPersistingProfile = true
         defer { isPersistingProfile = false }
@@ -729,7 +703,6 @@ final class AppSession: ObservableObject {
             return
         }
 
-        await persistRecommendationRunIfNeeded(source: .accountSetup)
     }
 
     /// Onboarding remodel (P1) — completes a base account (username + birthday)
@@ -742,7 +715,6 @@ final class AppSession: ObservableObject {
         if profile.preferredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             profile.preferredName = Self.autoDisplayName(fromUsername: username)
         }
-        refreshScenario()
         persist()
         isPersistingProfile = true
         defer { isPersistingProfile = false }
@@ -789,8 +761,7 @@ final class AppSession: ObservableObject {
 
     func updateProfile(_ profile: StudentProfile) {
         self.profile = profile
-        isOnboarded = profile.hasCompletedPathFinderProfile
-        refreshScenario()
+        isOnboarded = profile.hasCompletedMyPathIntake
         persist()
         Task {
             await refreshMajors(for: profile.school)
@@ -799,7 +770,6 @@ final class AppSession: ObservableObject {
                 return
             }
 
-            await persistRecommendationRunIfNeeded(source: .profileUpdate)
         }
     }
 
@@ -828,18 +798,11 @@ final class AppSession: ObservableObject {
         activeAuthTimeoutTimer = nil
         activeAuthRequest = nil
         authenticatedUserID = nil
-        lastPersistedRecommendationSignature = nil
         isAuthenticated = false
         hadPersistedAuthenticatedSession = false
         didCreateAccountThisSession = false
         isOnboarded = false
         profile = .sample
-        liveScenario = nil
-        currentScenario = nil
-        scenarioDisplayMode = .live
-        savedScenarios = []
-        recommendationRuns = []
-        selectedRecommendationRunID = nil
         creatorApplication = nil
         adminStatus = nil
         pendingCreatorPosts = []
@@ -923,7 +886,6 @@ final class AppSession: ObservableObject {
         // If the async restore later fails, bootstrap clears this and routing
         // falls back to login.
         hadPersistedAuthenticatedSession = snapshot.isAuthenticated
-        refreshScenario()
     }
 
     private func bootstrapSession() async {
@@ -960,8 +922,6 @@ final class AppSession: ObservableObject {
         defer { isResolvingRoute = false }
 
         authenticatedUserID = user.id
-        lastPersistedRecommendationSignature = nil
-        selectedRecommendationRunID = nil
         if !user.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             profile.schoolEmail = user.email
         }
@@ -971,7 +931,6 @@ final class AppSession: ObservableObject {
         restoreArrivalFlowState()
         authErrorMessage = nil
         syncStatusMessage = "Restoring your Pathivon session."
-        refreshScenario()
         persist()
 
         noteAuthCheckpoint("bootstrap.profileFetch.start", checkpoint: "bootstrap.profileFetch.start")
@@ -979,7 +938,6 @@ final class AppSession: ObservableObject {
             if let remoteProfile = try await profileService.fetchProfile(for: user.id) {
                 profile = remoteProfile.profile
                 isOnboarded = remoteProfile.isOnboarded
-                refreshScenario()
                 persist()
                 syncStatusMessage = "Profile restored from Supabase."
                 noteAuthCheckpoint("bootstrap.profileFetch.loaded onboarded=\(isOnboarded)", checkpoint: "bootstrap.profileFetch.loaded")
@@ -1005,16 +963,9 @@ final class AppSession: ObservableObject {
 
     private func clearAuthenticatedState() {
         authenticatedUserID = nil
-        lastPersistedRecommendationSignature = nil
         isAuthenticated = false
         hadPersistedAuthenticatedSession = false
         didCreateAccountThisSession = false
-        liveScenario = nil
-        currentScenario = nil
-        scenarioDisplayMode = .live
-        savedScenarios = []
-        recommendationRuns = []
-        selectedRecommendationRunID = nil
         creatorApplication = nil
         adminStatus = nil
         pendingCreatorPosts = []
@@ -1250,14 +1201,12 @@ final class AppSession: ObservableObject {
     private func completeSuccessfulStudentLogin(_ user: AuthenticatedUser) async {
         noteAuthCheckpoint("logIn.afterAuthService hasSession=\(user.hasSession)", checkpoint: "login.afterAuthService")
         authenticatedUserID = user.id
-        lastPersistedRecommendationSignature = nil
-        selectedRecommendationRunID = nil
         if profile.schoolEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             profile.schoolEmail = user.email
         } else {
             profile.schoolEmail = user.email
         }
-        isOnboarded = profile.hasCompletedPathFinderProfile
+        isOnboarded = profile.hasCompletedMyPathIntake
         noteAuthCheckpoint("logIn.beforeSetAuthenticated", checkpoint: "login.beforeSetAuthenticated")
         isAuthenticated = user.hasSession
         // Log-in is NOT account creation — no arrival ceremony. Rescope the
@@ -1266,7 +1215,6 @@ final class AppSession: ObservableObject {
         restoreArrivalFlowState()
         noteAuthCheckpoint("logIn.afterSetAuthenticated auth=\(isAuthenticated)", checkpoint: "login.afterSetAuthenticated")
         authErrorMessage = nil
-        refreshScenario()
         persist()
         noteAuthCheckpoint("auth.minimalCommit", checkpoint: "auth.minimalCommit")
 
@@ -1287,7 +1235,6 @@ final class AppSession: ObservableObject {
             if let remoteProfile = try await profileService.fetchProfile(for: user.id) {
                 profile = remoteProfile.profile
                 isOnboarded = remoteProfile.isOnboarded
-                refreshScenario()
                 persist()
                 syncStatusMessage = "Profile loaded from Supabase."
                 noteAuthCheckpoint("logIn.profileFetch.loaded onboarded=\(isOnboarded)", checkpoint: "login.profileFetch.loaded")
@@ -1314,7 +1261,6 @@ final class AppSession: ObservableObject {
                     }
                 }
 
-                refreshScenario()
                 persist()
                 syncStatusMessage = "Signed in. No cloud profile found, so Pathivon used account defaults."
                 noteAuthCheckpoint("logIn.profileFetch.noProfile", checkpoint: "login.profileFetch.noProfile")
@@ -1524,10 +1470,6 @@ final class AppSession: ObservableObject {
             if let remoteProfile = try await profileService.fetchProfile(for: authenticatedUserID) {
                 profile = remoteProfile.profile
                 isOnboarded = remoteProfile.isOnboarded
-                refreshScenario()
-                await refreshSavedScenarios()
-                await refreshRecommendationRuns()
-                await persistRecommendationRunIfNeeded(source: .resync)
                 persist()
                 syncStatusMessage = "Profile, lookup, and content data refreshed from Supabase."
             } else {
@@ -1578,7 +1520,6 @@ final class AppSession: ObservableObject {
                 majorOptions = scopedMajors
                 pathOptions = schoolSpecificPathCache[cacheKey] ?? schoolSpecificPathOptions(using: scopedMajors)
                 majorCoverageState = schoolSpecificMajorCoverageCache[cacheKey] ?? .schoolSpecificPrograms
-                refreshScenario()
                 return
             }
         } catch {
@@ -1607,7 +1548,6 @@ final class AppSession: ObservableObject {
             pathOptions = knownUSInstitution ? [] : defaultPathOptions(using: defaultMajorOptions)
             majorCoverageState = knownUSInstitution ? .unavailable : .generalFallback
         }
-        refreshScenario()
     }
 
     private func persistProfileToSupabase() async -> Bool {
@@ -1649,7 +1589,6 @@ final class AppSession: ObservableObject {
             majorOptions = defaultMajorOptions
             pathOptions = defaultPathOptions(using: defaultMajorOptions)
             majorCoverageState = .generalFallback
-            refreshScenario()
         }
     }
 
@@ -1668,8 +1607,6 @@ final class AppSession: ObservableObject {
             await refreshCreatorApplication()
         }
         await refreshAdminStatus()
-        await refreshSavedScenarios()
-        await refreshRecommendationRuns()
     }
 
     private func refreshDashboardContent() async {
@@ -2918,138 +2855,6 @@ final class AppSession: ObservableObject {
         }
     }
 
-    func saveCurrentScenario() async {
-        guard
-            let authenticatedUserID,
-            let currentScenario
-        else {
-            syncStatusMessage = "Sign in and finish onboarding before saving a scenario."
-            return
-        }
-
-        do {
-            let savedScenario = scenarioEngine.makeSavedScenario(from: currentScenario, profile: profile)
-            try await profileService.saveScenario(savedScenario, for: authenticatedUserID)
-            await refreshSavedScenarios()
-            syncStatusMessage = "Scenario saved to Supabase."
-        } catch {
-            syncStatusMessage = "The scenario could not be saved."
-        }
-    }
-
-    func openSavedScenario(_ savedScenario: SavedPathScenario) {
-        currentScenario = savedScenario.scenario
-        scenarioDisplayMode = .saved(savedScenario.id)
-        syncStatusMessage = "Viewing saved scenario from \(Self.savedScenarioDateFormatter.string(from: savedScenario.createdAt))."
-    }
-
-    func returnToLiveScenario() {
-        scenarioDisplayMode = .live
-        currentScenario = liveScenario
-        syncStatusMessage = "Showing your current live recommendation."
-    }
-
-    func selectRecommendationRunForComparison(_ run: RecommendationRun) {
-        selectedRecommendationRunID = run.id
-        syncStatusMessage = "Compare is now focused on the \(run.primaryPathLabel) run from \(Self.savedScenarioDateFormatter.string(from: run.createdAt))."
-    }
-
-    private func refreshSavedScenarios() async {
-        guard let authenticatedUserID else {
-            savedScenarios = []
-            return
-        }
-
-        do {
-            savedScenarios = try await profileService.fetchSavedScenarios(for: authenticatedUserID)
-        } catch {
-            savedScenarios = []
-        }
-    }
-
-    private func refreshRecommendationRuns() async {
-        guard let authenticatedUserID else {
-            recommendationRuns = []
-            return
-        }
-
-        do {
-            recommendationRuns = try await profileService.fetchRecommendationRuns(for: authenticatedUserID)
-        } catch {
-            recommendationRuns = []
-        }
-    }
-
-    private func refreshScenario() {
-        let generatedScenario = scenarioEngine.generateScenario(
-            for: profile,
-            availableMajors: majorOptions,
-            availablePaths: pathOptions,
-            insights: occupationInsights
-        )
-        liveScenario = generatedScenario
-
-        if case .live = scenarioDisplayMode {
-            currentScenario = generatedScenario
-        }
-    }
-
-    private func persistRecommendationRunIfNeeded(source: RecommendationRunSource) async {
-        guard
-            let authenticatedUserID,
-            let scenario = liveScenario,
-            profile.hasCompletedPathFinderProfile
-        else {
-            return
-        }
-
-        let signature = recommendationSignature(for: scenario)
-        guard signature != lastPersistedRecommendationSignature else {
-            return
-        }
-
-        do {
-            try await profileService.saveRecommendationRun(
-                profile: profile,
-                scenario: scenario,
-                source: source,
-                for: authenticatedUserID
-            )
-            lastPersistedRecommendationSignature = signature
-            await refreshRecommendationRuns()
-        } catch {
-            syncStatusMessage = "Profile synced, but recommendation history could not be stored."
-        }
-    }
-
-    private func recommendationSignature(for scenario: PathScenario) -> String {
-        [
-            profile.school,
-            profile.academicStartingPoint?.rawValue ?? "",
-            profile.standing,
-            profile.currentMajorValue,
-            profile.alternateMajor,
-            profile.alternatePathType.rawValue,
-            profile.additionalPaths.joined(separator: "|"),
-            profile.additionalPathTypes.map(\.rawValue).joined(separator: "|"),
-            profile.graduationYear,
-            profile.primaryGoal,
-            profile.preferredLocationState,
-            profile.preferredLocationCity,
-            profile.willingToRelocate?.rawValue ?? "",
-            profile.costSensitivity?.rawValue ?? "",
-            scenario.primaryRecommendation.label,
-            scenario.primaryRecommendation.summary,
-            String(scenario.primaryRecommendation.scores.total),
-            scenario.backupRecommendation?.label ?? "",
-            scenario.confidenceLabel,
-            String(scenario.confidenceValue),
-            scenario.comparison.summary
-        ]
-        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        .joined(separator: "|")
-    }
-
     var majorCoverageSummary: String? {
         switch majorCoverageState {
         case .idle:
@@ -3153,13 +2958,6 @@ final class AppSession: ObservableObject {
             )
         }
     }
-
-    private static let savedScenarioDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter
-    }()
 }
 
 private struct DirectPasswordGrantRequest: Encodable {

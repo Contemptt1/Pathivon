@@ -23,7 +23,7 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 profileHeader
 
-                if !session.profile.hasCompletedPathFinderProfile || !session.profile.hasCompletedAccountSetup {
+                if !session.profile.hasCompletedAccountSetup {
                     SettingsStatusBanner(
                         title: "Required account details are still missing",
                         detail: "Open Account details and complete every required field so recommendations, syncing, and account access stay consistent."
@@ -153,26 +153,17 @@ struct ProfileView: View {
     @ViewBuilder
     private var decisionSnapshot: some View {
         VStack(alignment: .leading, spacing: PDS.Space.xs + 2) {
-            Text("YOUR DECISION SNAPSHOT")
+            Text("YOUR PATH")
                 .font(PDS.TypeScale.label)
                 .tracking(PDS.TypeScale.eyebrowTracking)
                 .foregroundStyle(.secondary)
 
-            if let scenario = session.currentScenario {
-                Text(scenario.primaryRecommendation.label)
-                    .font(PDS.TypeScale.bodyStrong)
-                    .foregroundStyle(AppPalette.ink)
-                Text("\(scenario.confidenceLabel) \(scenario.confidenceValue) • deterministic, data-weighted")
-                    .font(PDS.TypeScale.callout)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("No active recommendation yet")
-                    .font(PDS.TypeScale.bodyStrong)
-                    .foregroundStyle(AppPalette.ink)
-                Text("Run the simulator to generate your first ranked path.")
-                    .font(PDS.TypeScale.callout)
-                    .foregroundStyle(.secondary)
-            }
+            Text("My Path not started")
+                .font(PDS.TypeScale.bodyStrong)
+                .foregroundStyle(AppPalette.ink)
+            Text("Your personalized path read will be built in the Simulator tab.")
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(.secondary)
         }
         .padding(.leading, 14)
         .overlay(alignment: .leading) {
@@ -185,8 +176,6 @@ struct ProfileView: View {
 
     private var profileStats: [PDSProfileStat] {
         [
-            PDSProfileStat(value: "\(session.savedScenarios.count)", label: "Saved scenarios"),
-            PDSProfileStat(value: "\(session.recommendationRuns.count)", label: "Runs"),
             PDSProfileStat(
                 value: currentUserID.map { "\(session.followingCount(for: $0.uuidString))" } ?? "0",
                 label: "Following",
@@ -247,18 +236,6 @@ struct ProfileView: View {
                 action: {
                     activeSheet = .editAccount
                 }
-            ),
-            SettingsItem(
-                title: "Recommendation history",
-                subtitle: "Historical runs showing how your best path changed over time.",
-                value: "\(session.recommendationRuns.count)",
-                systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90"
-            ),
-            SettingsItem(
-                title: "Saved scenarios",
-                subtitle: "Scenarios you kept for later review and comparison.",
-                value: "\(session.savedScenarios.count)",
-                systemImage: "bookmark"
             ),
             SettingsItem(
                 title: "Followers",

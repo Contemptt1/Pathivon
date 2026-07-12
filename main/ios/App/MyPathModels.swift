@@ -215,8 +215,8 @@ struct MyPathContext: Codable, Equatable, Identifiable {
 // MARK: - Scoring value types (engine output; plan §4)
 
 /// The eight scored dimensions (five inherited from the deterministic core +
-/// three new). Each 0–100. Additive to `RecommendationScores`, which is left
-/// intact so the legacy engine paths and their persistence tests stay green.
+/// three new). Each 0–100. This is the sole engine score type since S2 archived
+/// the run-based model's `RecommendationScores`.
 struct MyPathDimensionScores: Codable, Equatable {
     let fit: Int
     let efficiency: Int
