@@ -23,7 +23,7 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: PDS.Space.xxl) {
                 profileHeader
 
-                if !session.profile.hasCompletedOnboarding || !session.profile.hasCompletedAccountSetup {
+                if !session.profile.hasCompletedPathFinderProfile || !session.profile.hasCompletedAccountSetup {
                     SettingsStatusBanner(
                         title: "Required account details are still missing",
                         detail: "Open Account details and complete every required field so recommendations, syncing, and account access stay consistent."

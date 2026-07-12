@@ -122,7 +122,7 @@ final class SupabaseProfileService: ProfileServicing {
 
         return RemoteStudentProfile(
             profile: profile,
-            isOnboarded: profile.hasCompletedOnboarding
+            isOnboarded: profile.hasCompletedPathFinderProfile
         )
     }
 

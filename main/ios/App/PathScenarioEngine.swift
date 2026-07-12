@@ -144,7 +144,7 @@ struct PathScenarioEngine {
         availablePaths: [AcademicPathOption],
         insights: [OccupationInsight] = []
     ) -> PathScenario? {
-        guard profile.hasCompletedOnboarding else {
+        guard profile.hasCompletedPathFinderProfile else {
             return nil
         }
 

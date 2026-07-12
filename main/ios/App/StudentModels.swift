@@ -193,6 +193,28 @@ enum AccountModeration {
     }
 }
 
+/// Onboarding remodel (P1) — the birthday age gate. Birthday is collected at
+/// signup for **compliance only** (age-gating / COPPA / App Store age rating),
+/// not profiling. Founder decision D1 (ratified 2026-07-11): the floor is 13+.
+/// Under-13 gets a neutral, non-shaming ineligibility screen. Age math is
+/// calendar-correct (a user is 13 on their 13th birthday, not the day after).
+enum AgeGate {
+    static let minimumAge = 13
+
+    /// Calendar-correct completed years between `birthDate` and `referenceDate`.
+    static func age(birthDate: Date, asOf referenceDate: Date = .now) -> Int {
+        let calendar = Calendar(identifier: .gregorian)
+        let components = calendar.dateComponents([.year], from: birthDate, to: referenceDate)
+        return max(0, components.year ?? 0)
+    }
+
+    /// True when the person is at least `minimumAge` on `referenceDate`. The
+    /// 13th-birthday boundary counts as eligible.
+    static func meetsMinimum(birthDate: Date, asOf referenceDate: Date = .now) -> Bool {
+        age(birthDate: birthDate, asOf: referenceDate) >= minimumAge
+    }
+}
+
 struct StudentProfile: Codable, Equatable {
     var username: String
     var preferredName: String
@@ -236,6 +258,16 @@ struct StudentProfile: Codable, Equatable {
         !preferredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Onboarding remodel (P1) — the *base account* gate. A base account needs
+    /// only a username and a birthday (email is implied by auth). This replaces
+    /// the heavy `hasCompletedPathFinderProfile` predicate for routing: the
+    /// academic/decision/identity fields now belong to the simulator seam, not
+    /// to having an account. See onboarding-remodel-plan §3.
+    var hasCompletedBaseAccount: Bool {
+        !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        dateOfBirth != nil
+    }
+
     var isPreferredLocationOutOfCountry: Bool {
         preferredLocationState.caseInsensitiveCompare("Out of country") == .orderedSame
     }
@@ -270,7 +302,12 @@ struct StudentProfile: Codable, Equatable {
         currentMajor?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    var hasCompletedOnboarding: Bool {
+    /// Onboarding remodel (P1) — renamed from `hasCompletedOnboarding`. This is
+    /// the *heavy* Path Finder profile predicate (real name, academic, decision,
+    /// location). It no longer gates app routing — it is consumed by
+    /// `PathScenarioEngine` to decide whether a deterministic scenario can be
+    /// generated, and by the profile/simulator surfaces. See plan §3.
+    var hasCompletedPathFinderProfile: Bool {
         let hasPreferredDestination = isOpenToAnywhereInUS ||
             isPreferredLocationOutOfCountry ||
             (

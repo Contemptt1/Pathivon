@@ -87,6 +87,13 @@ final class AppSession: ObservableObject {
     @Published var isAuthenticated = false
     @Published var isOnboarded = false
     @Published var profile = StudentProfile.sample
+
+    /// Onboarding remodel (P1) — the routing gate. A base account (username +
+    /// birthday) is all that is required to reach the feed; `isOnboarded` (the
+    /// heavy Path Finder profile) no longer routes the student home. See plan §3.
+    var hasCompletedBaseAccount: Bool {
+        profile.hasCompletedBaseAccount
+    }
     @Published var authErrorMessage: String?
     @Published var syncStatusMessage: String?
     @Published var schoolOptions = OnboardingOptions.schools
@@ -413,16 +420,28 @@ final class AppSession: ObservableObject {
         }
     }
 
-    func submitStudentSignUp(email: String, password: String, schoolName: String, dateOfBirth: Date) {
+    func submitStudentSignUp(email: String, password: String, username: String, dateOfBirth: Date) {
         noteAuthCheckpoint("login.button.tap signup email=\(email)", checkpoint: "signup.button.tap")
         startAuthRequest(kind: .studentSignUp) { [self] in
             try await signUp(
                 email: email,
                 password: password,
-                schoolName: schoolName,
+                username: username,
                 dateOfBirth: dateOfBirth
             )
         }
+    }
+
+    /// Onboarding remodel (P1) — auto display name derived from the username at
+    /// account creation. Editable later in the dashboard (plan §4). No real name
+    /// is collected for a base account, so the username seeds the display name.
+    static func autoDisplayName(fromUsername username: String) -> String {
+        let normalized = normalizedUsername(from: username)
+        guard !normalized.isEmpty else { return "" }
+        return normalized
+            .split(whereSeparator: { $0 == "." || $0 == "_" || $0 == "-" })
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
     }
 
     func submitNonStudentLogin(email: String, password: String) {
@@ -439,7 +458,7 @@ final class AppSession: ObservableObject {
         }
     }
 
-    func signUp(email: String, password: String, schoolName: String, dateOfBirth: Date) async throws {
+    func signUp(email: String, password: String, username: String, dateOfBirth: Date) async throws {
         noteAuthCheckpoint("signUp.entered email=\(email)", checkpoint: "signup.enter")
         isResolvingRoute = true
         defer { isResolvingRoute = false }
@@ -450,14 +469,14 @@ final class AppSession: ObservableObject {
         lastPersistedRecommendationSignature = nil
         selectedRecommendationRunID = nil
         profile = StudentProfile.sample
+        // Onboarding remodel (P1): a base account is email + password + username
+        // + birthday only. `schoolEmail` doubles as the account-email store here
+        // (no school is collected in this flow). Display name auto-generates from
+        // the username; the heavy academic/decision fields move to the simulator.
         profile.schoolEmail = user.email
         profile.dateOfBirth = dateOfBirth
-        profile.school = schoolName
-        profile.verifiedSchoolName = schoolName
-        profile.isSchoolVerified = SchoolDirectory.isVerifiedSchoolEmail(
-            email: user.email,
-            schoolName: schoolName
-        )
+        profile.username = Self.normalizedUsername(from: username)
+        profile.preferredName = Self.autoDisplayName(fromUsername: username)
         isOnboarded = false
         noteAuthCheckpoint("signUp.beforeSetAuthenticated", checkpoint: "signup.beforeSetAuthenticated")
         isAuthenticated = user.hasSession
@@ -486,7 +505,7 @@ final class AppSession: ObservableObject {
                 // a failed/slow send never gates account creation or onboarding.
                 await beginEmailVerification()
             }
-            await runPostAuthenticationWarmup(refreshMajorsFor: schoolName, includeCreatorApplication: true)
+            await runPostAuthenticationWarmup(refreshMajorsFor: "", includeCreatorApplication: true)
             self.noteAuthCheckpoint("signUp.bootstrap.end", checkpoint: "signup.bootstrap.end")
         }
     }
@@ -661,7 +680,7 @@ final class AppSession: ObservableObject {
         defer { isPersistingProfile = false }
 
         await refreshMajors(for: profile.school)
-        isOnboarded = profile.hasCompletedOnboarding
+        isOnboarded = profile.hasCompletedPathFinderProfile
         let didPersist = await persistProfileToSupabase()
 
         guard didPersist else {
@@ -686,6 +705,38 @@ final class AppSession: ObservableObject {
         }
 
         await persistRecommendationRunIfNeeded(source: .accountSetup)
+    }
+
+    /// Onboarding remodel (P1) — completes a base account (username + birthday)
+    /// for the safety-net path in `RootView` when an authenticated session
+    /// arrives without them. Auto-fills the display name if empty. Non-heavy:
+    /// does not touch the Path Finder fields.
+    func completeBaseAccount(username: String, dateOfBirth: Date) async {
+        profile.username = Self.normalizedUsername(from: username)
+        profile.dateOfBirth = dateOfBirth
+        if profile.preferredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profile.preferredName = Self.autoDisplayName(fromUsername: username)
+        }
+        refreshScenario()
+        persist()
+        isPersistingProfile = true
+        defer { isPersistingProfile = false }
+        _ = await persistProfileToSupabase()
+    }
+
+    /// Onboarding remodel (P1) — inline signup username availability. Advisory
+    /// only: it never hard-gates signup, and it fails **open** offline (matches
+    /// the codebase's non-blocking auth posture), so a network hiccup can't trap
+    /// a new user on the signup screen.
+    func isUsernameAvailable(_ username: String) async -> Bool {
+        let normalized = Self.normalizedUsername(from: username)
+        guard !normalized.isEmpty else { return false }
+        do {
+            let taken = try await profileService.fetchTakenUsernames(startingWith: normalized)
+            return !taken.contains(normalized)
+        } catch {
+            return true
+        }
     }
 
     func suggestedUsernameForCurrentProfile() async -> String {
@@ -713,7 +764,7 @@ final class AppSession: ObservableObject {
 
     func updateProfile(_ profile: StudentProfile) {
         self.profile = profile
-        isOnboarded = profile.hasCompletedOnboarding
+        isOnboarded = profile.hasCompletedPathFinderProfile
         refreshScenario()
         persist()
         Task {
@@ -1169,7 +1220,7 @@ final class AppSession: ObservableObject {
         } else {
             profile.schoolEmail = user.email
         }
-        isOnboarded = profile.hasCompletedOnboarding
+        isOnboarded = profile.hasCompletedPathFinderProfile
         noteAuthCheckpoint("logIn.beforeSetAuthenticated", checkpoint: "login.beforeSetAuthenticated")
         isAuthenticated = user.hasSession
         noteAuthCheckpoint("logIn.afterSetAuthenticated auth=\(isAuthenticated)", checkpoint: "login.afterSetAuthenticated")
@@ -2842,7 +2893,7 @@ final class AppSession: ObservableObject {
         guard
             let authenticatedUserID,
             let scenario = liveScenario,
-            profile.hasCompletedOnboarding
+            profile.hasCompletedPathFinderProfile
         else {
             return
         }

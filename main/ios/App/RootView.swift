@@ -70,7 +70,7 @@ struct RootView: View {
             syncLaunchState()
             session.noteResolvedScreen(currentResolvedScreenName)
         }
-        .onChange(of: session.profile.hasCompletedAccountSetup) { _, _ in
+        .onChange(of: session.hasCompletedBaseAccount) { _, _ in
             syncLaunchState()
             session.noteResolvedScreen(currentResolvedScreenName)
         }
@@ -143,7 +143,7 @@ struct RootView: View {
             return true
         }
 
-        if !session.isOnboarded || !session.profile.hasCompletedAccountSetup {
+        if !session.hasCompletedBaseAccount {
             return true
         }
 
@@ -162,10 +162,13 @@ private struct AuthenticatedDestinationView: View {
                 AdminRootView(session: session)
             } else if session.isCreatorSession {
                 CreatorRootView(session: session)
-            } else if !session.isOnboarded {
-                OnboardingView(session: session)
-            } else if !session.profile.hasCompletedAccountSetup {
-                AccountSetupView(session: session)
+            } else if !session.hasCompletedBaseAccount {
+                // Onboarding remodel (P1): the heavy OnboardingView + AccountSetupView
+                // funnel no longer routes here. A base account (username + birthday)
+                // is collected at signup, so this branch is a safety net for an
+                // authenticated session whose base account is somehow incomplete
+                // (e.g. a legacy profile missing a birthday). Plan §3.
+                BaseAccountCompletionView(session: session)
             } else {
                 MainTabView(session: session)
             }

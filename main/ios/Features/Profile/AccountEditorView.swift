@@ -350,7 +350,7 @@ struct AccountEditorView: View {
     }
 
     private var canExitEditor: Bool {
-        draft.hasCompletedOnboarding && draft.hasCompletedAccountSetup
+        draft.hasCompletedPathFinderProfile && draft.hasCompletedAccountSetup
     }
 
     private var blockedFieldName: String? {

@@ -52,8 +52,17 @@ private let authCanvasScheme: ColorScheme = .dark
 struct LoginView: View {
     private enum Field: Hashable {
         case email
+        case username
         case school
         case password
+    }
+
+    /// Onboarding remodel (P1) — inline username availability state for signup.
+    private enum UsernameAvailability: Equatable {
+        case idle
+        case checking
+        case available
+        case taken
     }
 
     @ObservedObject var session: AppSession
@@ -62,6 +71,10 @@ struct LoginView: View {
     @State private var showingNonStudentAuth = false
     @State private var email: String
     @State private var dateOfBirth: Date
+    @State private var hasChosenBirthday = false
+    @State private var username = ""
+    @State private var usernameAvailability: UsernameAvailability = .idle
+    @State private var usernameCheckTask: Task<Void, Never>?
     @State private var schoolQuery: String
     @State private var password = ""
     @State private var isSubmitting = false
@@ -103,6 +116,19 @@ struct LoginView: View {
             )
     }
 
+    /// Onboarding remodel (P1) — the birthday age gate. 13+ (founder D1).
+    private var meetsAgeMinimum: Bool {
+        AgeGate.meetsMinimum(birthDate: dateOfBirth)
+    }
+
+    private var isUnderMinimum: Bool {
+        hasChosenBirthday && !meetsAgeMinimum
+    }
+
+    private var normalizedUsername: String {
+        username.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var canContinue: Bool {
         let normalizedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -111,7 +137,10 @@ struct LoginView: View {
         case .signUp:
             return !normalizedEmail.isEmpty &&
                 !normalizedPassword.isEmpty &&
-                isSchoolVerified &&
+                !normalizedUsername.isEmpty &&
+                usernameAvailability != .taken &&
+                hasChosenBirthday &&
+                meetsAgeMinimum &&
                 acceptedPolicies
         case .logIn:
             return !normalizedEmail.isEmpty && !normalizedPassword.isEmpty
@@ -220,34 +249,41 @@ struct LoginView: View {
 
     private var formSection: some View {
         VStack(alignment: .leading, spacing: PDS.Space.lg) {
-            TextField(mode == .signUp ? "School email" : "Email", text: $email)
+            TextField("Email", text: $email)
                 .textInputAutocapitalization(.never)
                 .keyboardType(.emailAddress)
+                .autocorrectionDisabled()
                 .pdsField(focus: $focusedField, equals: .email)
-                .accessibilityLabel(mode == .signUp ? "School email" : "Email")
+                .accessibilityLabel("Email")
 
             if mode == .signUp {
-                DatePicker(
-                    "Date of birth",
-                    selection: $dateOfBirth,
-                    in: ...Date.now,
-                    displayedComponents: .date
-                )
-                .datePickerStyle(.compact)
-                .pdsField()
+                usernameSignupField
 
                 VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
-                    suggestionField(
-                        title: "School",
-                        text: $schoolQuery,
-                        suggestions: filteredSuggestions(
-                            query: schoolQuery,
-                            in: session.schoolOptions
+                    DatePicker(
+                        "Date of birth",
+                        selection: Binding(
+                            get: { dateOfBirth },
+                            set: { dateOfBirth = $0; hasChosenBirthday = true }
                         ),
-                        focusedFieldCase: .school
+                        in: ...Date.now,
+                        displayedComponents: .date
                     )
+                    .datePickerStyle(.compact)
+                    .pdsField()
+                    .accessibilityLabel("Date of birth")
 
-                    schoolVerificationSection
+                    if isUnderMinimum {
+                        PDSInlineNote(
+                            text: "You need to be at least \(AgeGate.minimumAge) to use Pathivon. You're welcome back when you're old enough.",
+                            tone: .warning
+                        )
+                    } else {
+                        Text("Your birthday only confirms you're old enough to use Pathivon — it isn't shown on your profile.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
 
@@ -284,6 +320,70 @@ struct LoginView: View {
         }
     }
 
+    /// Onboarding remodel (P1) — signup username field with inline availability.
+    /// Availability is advisory (fails open offline); the age gate and username
+    /// presence are the real client-side signup requirements.
+    private var usernameSignupField: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+            TextField("Username", text: Binding(
+                get: { username },
+                set: { value in
+                    let normalized = AppSession.normalizedUsername(from: value)
+                    if normalized != username {
+                        username = normalized
+                        scheduleUsernameAvailabilityCheck()
+                    }
+                }
+            ))
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .pdsField(focus: $focusedField, equals: .username)
+            .accessibilityLabel("Username")
+
+            HStack(spacing: PDS.Space.sm) {
+                Text("@\(normalizedUsername.isEmpty ? "yourname" : normalizedUsername)")
+                    .font(PDS.TypeScale.label)
+                    .foregroundStyle(.secondary)
+
+                Spacer(minLength: 0)
+
+                switch usernameAvailability {
+                case .checking:
+                    PathivonSpinner(size: .small)
+                case .available:
+                    Label("Available", systemImage: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                        .labelStyle(.titleAndIcon)
+                case .taken:
+                    Label("Taken", systemImage: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .labelStyle(.titleAndIcon)
+                case .idle:
+                    EmptyView()
+                }
+            }
+        }
+    }
+
+    private func scheduleUsernameAvailabilityCheck() {
+        usernameCheckTask?.cancel()
+        let candidate = normalizedUsername
+        guard candidate.count >= 3 else {
+            usernameAvailability = .idle
+            return
+        }
+        usernameAvailability = .checking
+        usernameCheckTask = Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            let available = await session.isUsernameAvailable(candidate)
+            guard !Task.isCancelled, candidate == normalizedUsername else { return }
+            usernameAvailability = available ? .available : .taken
+        }
+    }
+
     // MARK: Actions
 
     private var actionSection: some View {
@@ -294,7 +394,7 @@ struct LoginView: View {
                 let submitMode = mode
                 let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
                 let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
-                let normalizedSchool = SchoolDirectory.normalizedSchoolName(schoolQuery)
+                let submittedUsername = normalizedUsername
                 let submittedDateOfBirth = dateOfBirth
                 let submissionID = UUID()
                 authUILogger.log("submit.tap mode=\(submitMode.rawValue) email=\(trimmedEmail) submission=\(submissionID.uuidString)")
@@ -324,7 +424,7 @@ struct LoginView: View {
                                 try await session.signUp(
                                     email: trimmedEmail,
                                     password: trimmedPassword,
-                                    schoolName: normalizedSchool,
+                                    username: submittedUsername,
                                     dateOfBirth: submittedDateOfBirth
                                 )
                             }
