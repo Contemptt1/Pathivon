@@ -1744,10 +1744,9 @@ enum DashboardContentStudio {
     ]
 
     static func inferredInterestTags(
-        for profile: StudentProfile,
-        scenario: PathScenario?
+        for profile: StudentProfile
     ) -> Set<String> {
-        buildContext(profile: profile, scenario: scenario).tags
+        buildContext(profile: profile).tags
     }
 
     static func topicDisplayLabel(for topicKey: String) -> String {
@@ -1756,14 +1755,12 @@ enum DashboardContentStudio {
 
     static func marketUpdates(
         for profile: StudentProfile,
-        scenario: PathScenario?,
         posts: [DashboardContentPost]? = nil,
         creators: [DashboardCreatorProfile]? = nil
     ) -> [DashboardContentMatch] {
         rankedMatches(
             kind: .marketUpdate,
             profile: profile,
-            scenario: scenario,
             posts: posts,
             creators: creators,
             selectedTopic: nil,
@@ -1774,14 +1771,12 @@ enum DashboardContentStudio {
 
     static func trustedVoices(
         for profile: StudentProfile,
-        scenario: PathScenario?,
         posts: [DashboardContentPost]? = nil,
         creators: [DashboardCreatorProfile]? = nil
     ) -> [DashboardContentMatch] {
         rankedMatches(
             kinds: [.educatorNote, .pathivonBrief],
             profile: profile,
-            scenario: scenario,
             posts: posts,
             creators: creators,
             selectedTopic: nil,
@@ -1792,10 +1787,9 @@ enum DashboardContentStudio {
 
     static func featuredCreators(
         for profile: StudentProfile,
-        scenario: PathScenario?,
         creators: [DashboardCreatorProfile]? = nil
     ) -> [DashboardCreatorProfile] {
-        let context = buildContext(profile: profile, scenario: scenario)
+        let context = buildContext(profile: profile)
         let creatorPool = creators ?? seededCreators
 
         return creatorPool
@@ -1813,8 +1807,8 @@ enum DashboardContentStudio {
             .map { $0 }
     }
 
-    static func topicLabels(for profile: StudentProfile, scenario: PathScenario?) -> [String] {
-        let context = buildContext(profile: profile, scenario: scenario)
+    static func topicLabels(for profile: StudentProfile) -> [String] {
+        let context = buildContext(profile: profile)
         var labels = ["For You"]
 
         let orderedKeys = [
@@ -1847,7 +1841,6 @@ enum DashboardContentStudio {
 
     static func exploreFeed(
         for profile: StudentProfile,
-        scenario: PathScenario?,
         posts: [DashboardContentPost]? = nil,
         creators: [DashboardCreatorProfile]? = nil,
         selectedTopic: String?,
@@ -1857,7 +1850,6 @@ enum DashboardContentStudio {
         rankedMatches(
             kinds: [.marketUpdate, .educatorNote, .pathivonBrief],
             profile: profile,
-            scenario: scenario,
             posts: posts,
             creators: creators,
             selectedTopic: selectedTopic,
@@ -1869,7 +1861,6 @@ enum DashboardContentStudio {
     private static func rankedMatches(
         kind: DashboardFeedKind,
         profile: StudentProfile,
-        scenario: PathScenario?,
         posts: [DashboardContentPost]? = nil,
         creators: [DashboardCreatorProfile]? = nil,
         selectedTopic: String?,
@@ -1879,7 +1870,6 @@ enum DashboardContentStudio {
         rankedMatches(
             kinds: [kind],
             profile: profile,
-            scenario: scenario,
             posts: posts,
             creators: creators,
             selectedTopic: selectedTopic,
@@ -1891,14 +1881,13 @@ enum DashboardContentStudio {
     private static func rankedMatches(
         kinds: [DashboardFeedKind],
         profile: StudentProfile,
-        scenario: PathScenario?,
         posts: [DashboardContentPost]? = nil,
         creators: [DashboardCreatorProfile]? = nil,
         selectedTopic: String?,
         searchText: String,
         limit: Int
     ) -> [DashboardContentMatch] {
-        let context = buildContext(profile: profile, scenario: scenario)
+        let context = buildContext(profile: profile)
         let normalizedSearch = normalized(searchText)
         let selectedTopicKey = topicKey(for: selectedTopic)
         let postPool = posts ?? seededPosts
@@ -1971,17 +1960,9 @@ enum DashboardContentStudio {
     }
 
     private static func buildContext(
-        profile: StudentProfile,
-        scenario: PathScenario?
+        profile: StudentProfile
     ) -> InterestContext {
         var tags: Set<String> = ["job-market", "planning"]
-
-        if let scenario {
-            tags.formUnion(inferredTags(from: scenario.primaryRecommendation.label))
-            if let backup = scenario.backupRecommendation {
-                tags.formUnion(inferredTags(from: backup.label))
-            }
-        }
 
         tags.formUnion(inferredTags(from: profile.currentMajorValue))
         tags.formUnion(inferredTags(from: profile.alternateMajor))
@@ -2007,9 +1988,7 @@ enum DashboardContentStudio {
         }
 
         let anchorLabel: String
-        if let scenario {
-            anchorLabel = scenario.primaryRecommendation.label
-        } else if !profile.currentMajorValue.isEmpty {
+        if !profile.currentMajorValue.isEmpty {
             anchorLabel = profile.currentMajorValue
         } else if !profile.alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             anchorLabel = profile.alternateMajor

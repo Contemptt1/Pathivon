@@ -248,13 +248,10 @@ struct ExploreView: View {
         }
     }
 
-    /// Subject used to match the student's anchor field in Paths mode:
-    /// the live recommendation first, then the declared major. No fuzzy
-    /// fallback — an unmatchable anchor just means no anchor card.
+    /// Subject used to match the student's anchor field in Paths mode: the
+    /// declared major. No fuzzy fallback — an unmatchable anchor just means no
+    /// anchor card.
     private var pathsAnchorSubject: String? {
-        if let scenario = session.currentScenario {
-            return scenario.primaryRecommendation.label
-        }
         let major = session.profile.currentMajorValue
         return major.isEmpty ? nil : major
     }
@@ -329,10 +326,6 @@ struct ExploreView: View {
     }
 
     private var anchorLabel: String {
-        if let scenario = session.currentScenario {
-            return scenario.primaryRecommendation.label
-        }
-
         if !session.profile.currentMajorValue.isEmpty {
             return session.profile.currentMajorValue
         }

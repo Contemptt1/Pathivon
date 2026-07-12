@@ -1979,7 +1979,6 @@ final class AppSession: ObservableObject {
     func personalizedMarketUpdates() -> [DashboardContentMatch] {
         let base = DashboardContentStudio.marketUpdates(
             for: profile,
-            scenario: currentScenario,
             posts: dashboardPosts,
             creators: dashboardCreators
         )
@@ -1992,7 +1991,6 @@ final class AppSession: ObservableObject {
     func personalizedTrustedVoices() -> [DashboardContentMatch] {
         let base = DashboardContentStudio.trustedVoices(
             for: profile,
-            scenario: currentScenario,
             posts: dashboardPosts,
             creators: dashboardCreators
         )
@@ -2005,7 +2003,6 @@ final class AppSession: ObservableObject {
     func personalizedExploreFeed(selectedTopic: String?, searchText: String) -> [DashboardContentMatch] {
         let base = DashboardContentStudio.exploreFeed(
             for: profile,
-            scenario: currentScenario,
             posts: dashboardPosts,
             creators: dashboardCreators,
             selectedTopic: selectedTopic,
@@ -2020,7 +2017,6 @@ final class AppSession: ObservableObject {
     func personalizedFeaturedCreators() -> [DashboardCreatorProfile] {
         let base = DashboardContentStudio.featuredCreators(
             for: profile,
-            scenario: currentScenario,
             creators: dashboardCreators
         )
         return FeedPersonalizationService.personalizeCreators(
@@ -2031,8 +2027,7 @@ final class AppSession: ObservableObject {
 
     func personalizedTopicLabels() -> [String] {
         let fallback = DashboardContentStudio.topicLabels(
-            for: profile,
-            scenario: currentScenario
+            for: profile
         )
         return FeedPersonalizationService.personalizedTopicLabels(
             fallbackLabels: fallback,
@@ -2200,7 +2195,6 @@ final class AppSession: ObservableObject {
     func personalizedHomeFeed() -> [DashboardContentMatch] {
         let base = DashboardContentStudio.exploreFeed(
             for: profile,
-            scenario: currentScenario,
             posts: dashboardPosts,
             creators: dashboardCreators,
             selectedTopic: nil,
@@ -2814,7 +2808,7 @@ final class AppSession: ObservableObject {
             // with the tags inferred from the (optional) heavy profile, so a
             // brand-new base account still gets a topic-matched first feed.
             onboardingTags: DashboardContentStudio
-                .inferredInterestTags(for: profile, scenario: currentScenario)
+                .inferredInterestTags(for: profile)
                 .union(feedInterestSeed?.derivedTags ?? []),
             followedCreatorIDs: followedCreatorIDs,
             savedContentIDs: savedMarketUpdateIDs.union(savedCreatorPostIDs),

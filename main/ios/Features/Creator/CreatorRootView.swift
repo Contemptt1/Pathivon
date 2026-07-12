@@ -638,7 +638,6 @@ private struct CreatorProfileView: View {
 
         return DashboardContentStudio.trustedVoices(
             for: session.profile,
-            scenario: session.currentScenario,
             posts: session.dashboardPosts,
             creators: session.dashboardCreators
         )
@@ -648,7 +647,6 @@ private struct CreatorProfileView: View {
     private var creatorReposts: [DashboardContentMatch] {
         DashboardContentStudio.trustedVoices(
             for: session.profile,
-            scenario: session.currentScenario,
             posts: session.dashboardPosts,
             creators: session.dashboardCreators
         )

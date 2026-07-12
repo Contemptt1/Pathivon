@@ -207,13 +207,6 @@ struct HomeView: View {
         FeedRefreshHaptic.trigger()
     }
 
-    private var simulatorSubtitle: String {
-        if let scenario = session.currentScenario {
-            return "Current best move: \(scenario.primaryRecommendation.label)"
-        }
-
-        return "Run a fresh path recommendation, compare options, and see what Pathivon is leaning toward."
-    }
 }
 
 /// Shared pull-to-refresh ring for the feed pages. One adaptive tint
