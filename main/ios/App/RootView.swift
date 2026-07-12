@@ -124,7 +124,14 @@ struct RootView: View {
                 )
             case .showingIntro:
                 PathivonIntroTransitionView(
-                    canStartAnimation: isAuthenticatedDestinationReadyForIntro,
+                    // Founder fix №4 (2026-07-12): with a cached session the
+                    // intro starts the moment the app opens — no waiting on
+                    // the session restore / profile fetch / feed load ("don't
+                    // worry about loading the main page's content yet"). The
+                    // assembly + iris runtime covers the restore; anything
+                    // still loading pops in behind it. Interactive sign-in/up
+                    // keeps the readiness gate (no cached page to show yet).
+                    canStartAnimation: session.hadPersistedAuthenticatedSession || isAuthenticatedDestinationReadyForIntro,
                     destination: {
                         AuthenticatedDestinationView(session: session)
                     },
