@@ -114,6 +114,16 @@ final class AppSession: ObservableObject {
     @Published var isPersistingProfile = false
     @Published var isResolvingRoute = false
     @Published var isBootstrappingSession = true
+    /// Founder fix (2026-07-12): a cold launch with a cached authenticated
+    /// session must open straight to the main page — no "Restoring your
+    /// session" spinner, no welcome/intro replay. Read synchronously from the
+    /// persisted snapshot before any network call; cleared on sign-out.
+    @Published private(set) var hadPersistedAuthenticatedSession = false
+    /// True only when an account was created interactively this session
+    /// (sign-up, not log-in or cold-launch restore). The arrival ceremony
+    /// (checkmark → spinner → "Welcome" → intro) keys off this — it plays
+    /// once, after account creation, never on relaunch.
+    @Published private(set) var didCreateAccountThisSession = false
     @Published var activeAuthRequest: AuthRequestKind?
     @Published var authDebugLastCheckpoint = "idle"
     @Published var authDebugServiceCheckpoint = "idle"
@@ -487,6 +497,11 @@ final class AppSession: ObservableObject {
         isOnboarded = false
         noteAuthCheckpoint("signUp.beforeSetAuthenticated", checkpoint: "signup.beforeSetAuthenticated")
         isAuthenticated = user.hasSession
+        // Interactive account creation — the one moment the arrival ceremony
+        // (welcome + intro) is allowed to play. Also rescope the first-run
+        // tour/optimization flags to this brand-new account.
+        didCreateAccountThisSession = user.hasSession
+        restoreArrivalFlowState()
         noteAuthCheckpoint("signUp.afterSetAuthenticated auth=\(isAuthenticated)", checkpoint: "signup.afterSetAuthenticated")
         authErrorMessage = user.hasSession
             ? nil
@@ -646,6 +661,9 @@ final class AppSession: ObservableObject {
         isOnboarded = false
         noteAuthCheckpoint("signUpNonStudent.beforeSetAuthenticated", checkpoint: "nonstudent.signup.beforeSetAuthenticated")
         isAuthenticated = user.hasSession
+        // Account creation → arrival ceremony allowed; flags rescoped to the new account.
+        didCreateAccountThisSession = user.hasSession
+        restoreArrivalFlowState()
         noteAuthCheckpoint("signUpNonStudent.afterSetAuthenticated auth=\(isAuthenticated)", checkpoint: "nonstudent.signup.afterSetAuthenticated")
         authErrorMessage = user.hasSession
             ? nil
@@ -812,6 +830,8 @@ final class AppSession: ObservableObject {
         authenticatedUserID = nil
         lastPersistedRecommendationSignature = nil
         isAuthenticated = false
+        hadPersistedAuthenticatedSession = false
+        didCreateAccountThisSession = false
         isOnboarded = false
         profile = .sample
         liveScenario = nil
@@ -898,6 +918,11 @@ final class AppSession: ObservableObject {
 
         isOnboarded = snapshot.isOnboarded
         profile = snapshot.profile
+        // Synchronous cached-session hint: lets RootView open the main page
+        // instantly on relaunch instead of a "Restoring your session" spinner.
+        // If the async restore later fails, bootstrap clears this and routing
+        // falls back to login.
+        hadPersistedAuthenticatedSession = snapshot.isAuthenticated
         refreshScenario()
     }
 
@@ -941,6 +966,9 @@ final class AppSession: ObservableObject {
             profile.schoolEmail = user.email
         }
         isAuthenticated = user.hasSession
+        // Cold-launch session restore — never the arrival ceremony.
+        didCreateAccountThisSession = false
+        restoreArrivalFlowState()
         authErrorMessage = nil
         syncStatusMessage = "Restoring your Pathivon session."
         refreshScenario()
@@ -979,6 +1007,8 @@ final class AppSession: ObservableObject {
         authenticatedUserID = nil
         lastPersistedRecommendationSignature = nil
         isAuthenticated = false
+        hadPersistedAuthenticatedSession = false
+        didCreateAccountThisSession = false
         liveScenario = nil
         currentScenario = nil
         scenarioDisplayMode = .live
@@ -1230,6 +1260,10 @@ final class AppSession: ObservableObject {
         isOnboarded = profile.hasCompletedPathFinderProfile
         noteAuthCheckpoint("logIn.beforeSetAuthenticated", checkpoint: "login.beforeSetAuthenticated")
         isAuthenticated = user.hasSession
+        // Log-in is NOT account creation — no arrival ceremony. Rescope the
+        // first-run flags to this account (they're per-account, not per-device).
+        didCreateAccountThisSession = false
+        restoreArrivalFlowState()
         noteAuthCheckpoint("logIn.afterSetAuthenticated auth=\(isAuthenticated)", checkpoint: "login.afterSetAuthenticated")
         authErrorMessage = nil
         refreshScenario()
@@ -2108,19 +2142,38 @@ final class AppSession: ObservableObject {
     @Published private(set) var hasSeenFeedOptimization = false
     @Published private(set) var feedInterestSeed: FeedInterestSeed?
 
+    /// Founder fix (2026-07-12): the first-run tour / feed-optimization flags
+    /// are **per account**, not per device — a brand-new account on a device
+    /// that already saw a first run must still get the tour and the
+    /// "3 Quick questions" sheet. Keys are namespaced by the authenticated
+    /// user ID; the un-suffixed legacy key only applies while no user is known.
+    static func arrivalFlagKey(_ base: String, for userID: UUID?) -> String {
+        guard let userID else { return base }
+        return "\(base).\(userID.uuidString)"
+    }
+
+    private func arrivalKey(_ base: String) -> String {
+        Self.arrivalFlagKey(base, for: authenticatedUserID)
+    }
+
+    /// Re-reads the arrival-flow flags for the *current* account. Called at
+    /// init and again whenever `authenticatedUserID` changes (sign-up, log-in,
+    /// cold-launch restore) so flags never leak across accounts.
     private func restoreArrivalFlowState() {
-        hasSeenFirstRunTour = defaults.bool(forKey: StorageKeys.firstRunTourSeen)
-        hasSeenFeedOptimization = defaults.bool(forKey: StorageKeys.feedOptimizationSeen)
-        if let data = defaults.data(forKey: StorageKeys.feedInterestSeed),
+        hasSeenFirstRunTour = defaults.bool(forKey: arrivalKey(StorageKeys.firstRunTourSeen))
+        hasSeenFeedOptimization = defaults.bool(forKey: arrivalKey(StorageKeys.feedOptimizationSeen))
+        if let data = defaults.data(forKey: arrivalKey(StorageKeys.feedInterestSeed)),
            let seed = try? JSONDecoder().decode(FeedInterestSeed.self, from: data) {
             feedInterestSeed = seed
+        } else {
+            feedInterestSeed = nil
         }
     }
 
     func markFirstRunTourSeen() {
         guard !hasSeenFirstRunTour else { return }
         hasSeenFirstRunTour = true
-        defaults.set(true, forKey: StorageKeys.firstRunTourSeen)
+        defaults.set(true, forKey: arrivalKey(StorageKeys.firstRunTourSeen))
     }
 
     /// Records the optimization step as seen and, if the user actually picked
@@ -2128,14 +2181,14 @@ final class AppSession: ObservableObject {
     /// (empty seed) still marks the step seen but stores nothing.
     func completeFeedOptimization(seed: FeedInterestSeed) {
         hasSeenFeedOptimization = true
-        defaults.set(true, forKey: StorageKeys.feedOptimizationSeen)
+        defaults.set(true, forKey: arrivalKey(StorageKeys.feedOptimizationSeen))
         if seed.isEmpty {
             feedInterestSeed = nil
-            defaults.removeObject(forKey: StorageKeys.feedInterestSeed)
+            defaults.removeObject(forKey: arrivalKey(StorageKeys.feedInterestSeed))
         } else {
             feedInterestSeed = seed
             if let data = try? JSONEncoder().encode(seed) {
-                defaults.set(data, forKey: StorageKeys.feedInterestSeed)
+                defaults.set(data, forKey: arrivalKey(StorageKeys.feedInterestSeed))
             }
         }
     }

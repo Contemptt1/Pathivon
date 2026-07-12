@@ -188,3 +188,26 @@ final class OnboardingRemodelAgeGateTests: XCTestCase {
         XCTAssertTrue(AgeGate.meetsMinimum(birthDate: date(2008, 7, 11), asOf: referenceDate))
     }
 }
+
+/// Founder fixes (2026-07-12) — arrival flags are per **account**, not per
+/// device, so a brand-new account on an already-used device still gets the
+/// first-run tour and the "3 Quick questions" optimization sheet.
+@MainActor
+final class ArrivalFlagScopingTests: XCTestCase {
+
+    func testArrivalFlagKeyIsScopedByUserID() {
+        let userA = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let userB = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+        let keyA = AppSession.arrivalFlagKey("pathivon.firstRunTourSeen", for: userA)
+        let keyB = AppSession.arrivalFlagKey("pathivon.firstRunTourSeen", for: userB)
+        XCTAssertNotEqual(keyA, keyB, "Two accounts must never share first-run flags.")
+        XCTAssertTrue(keyA.hasPrefix("pathivon.firstRunTourSeen."))
+    }
+
+    func testArrivalFlagKeyWithoutUserFallsBackToLegacyKey() {
+        XCTAssertEqual(
+            AppSession.arrivalFlagKey("pathivon.feedOptimizationSeen", for: nil),
+            "pathivon.feedOptimizationSeen"
+        )
+    }
+}

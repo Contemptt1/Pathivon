@@ -54,17 +54,19 @@ struct RootView: View {
             #endif
         }
         .task {
-            if session.isAuthenticated {
-                shouldPlayIntro = true
-            }
+            // Founder fix (2026-07-12): a cold launch NEVER queues the intro or
+            // welcome — a cached session opens straight to the main page. The
+            // arrival ceremony is reserved for interactive account creation.
             syncLaunchState()
             session.noteResolvedScreen(currentResolvedScreenName)
         }
         .onChange(of: session.isAuthenticated) { _, isAuthenticated in
             if isAuthenticated {
-                shouldPlayIntro = true
-                // A genuine sign-in/up transition (false -> true) is the arrival.
-                shouldPlayWelcome = true
+                // Only interactive account creation earns the arrival ceremony
+                // (welcome interstitial → intro). Log-in and cold-launch session
+                // restore go straight to the main page.
+                shouldPlayWelcome = session.didCreateAccountThisSession
+                shouldPlayIntro = session.didCreateAccountThisSession
             } else {
                 shouldPlayIntro = false
                 shouldPlayWelcome = false
@@ -144,11 +146,17 @@ struct RootView: View {
 
     private func syncLaunchState() {
         if session.isBootstrappingSession {
-            appLaunchState = .checkingSession
-        } else if session.isAuthenticated && session.isResolvingRoute {
-            appLaunchState = .preparingAuthenticatedHome
+            // Cached authenticated session → open the main page instantly
+            // (no "Restoring your session" spinner); content loads in place.
+            // If the async restore fails, bootstrap clears the hint and this
+            // falls through to .unauthenticated on the next sync.
+            appLaunchState = session.hadPersistedAuthenticatedSession ? .showingHome : .checkingSession
         } else if session.isAuthenticated && shouldPlayWelcome {
+            // Welcome before the resolving check: the interstitial is designed
+            // to *cover* the account load (isAccountReady waits on it).
             appLaunchState = .showingWelcome
+        } else if session.isAuthenticated && session.isResolvingRoute && !session.hadPersistedAuthenticatedSession {
+            appLaunchState = .preparingAuthenticatedHome
         } else if session.isAuthenticated && shouldPlayIntro {
             appLaunchState = .showingIntro
         } else if !session.isAuthenticated {
