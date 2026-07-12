@@ -4,6 +4,7 @@ private enum AppLaunchState {
     case checkingSession
     case unauthenticated
     case preparingAuthenticatedHome
+    case showingWelcome
     case showingIntro
     case showingHome
 
@@ -15,6 +16,8 @@ private enum AppLaunchState {
             return "login"
         case .preparingAuthenticatedHome:
             return "pathivonLoading"
+        case .showingWelcome:
+            return "pathivonWelcome"
         case .showingIntro:
             return "pathivonIntro"
         case .showingHome:
@@ -27,6 +30,9 @@ struct RootView: View {
     @ObservedObject var session: AppSession
     @State private var appLaunchState: AppLaunchState = .checkingSession
     @State private var shouldPlayIntro = false
+    // Onboarding remodel (P2): the arrival "Welcome" interstitial plays on a
+    // real sign-in/up event this session, not on a cold-launch session restore.
+    @State private var shouldPlayWelcome = false
 
     var body: some View {
         Group {
@@ -35,6 +41,11 @@ struct RootView: View {
             // short-circuits straight to the animation lab. Never ships: DEBUG-only.
             if ProcessInfo.processInfo.arguments.contains("-PathivonDebugAnimationLab") {
                 PathivonAnimationLabView()
+            } else if ProcessInfo.processInfo.arguments.contains("-PathivonDebugArrivalSequence") {
+                // Onboarding remodel (P2) screenshot/video hook: plays the arrival
+                // interstitial (checkmark → spinner → triangles fade → "Welcome")
+                // headlessly. Never ships: DEBUG-only.
+                WelcomeInterstitialView(isAccountReady: true)
             } else {
                 launchStateView
             }
@@ -52,8 +63,11 @@ struct RootView: View {
         .onChange(of: session.isAuthenticated) { _, isAuthenticated in
             if isAuthenticated {
                 shouldPlayIntro = true
+                // A genuine sign-in/up transition (false -> true) is the arrival.
+                shouldPlayWelcome = true
             } else {
                 shouldPlayIntro = false
+                shouldPlayWelcome = false
             }
             syncLaunchState()
             session.noteResolvedScreen(currentResolvedScreenName)
@@ -94,6 +108,14 @@ struct RootView: View {
                 LoginView(session: session)
             case .preparingAuthenticatedHome:
                 PathivonLoadingView(message: "Preparing your dashboard")
+            case .showingWelcome:
+                WelcomeInterstitialView(
+                    isAccountReady: !session.isResolvingRoute && !session.isBootstrappingSession,
+                    onFinished: {
+                        shouldPlayWelcome = false
+                        syncLaunchState()
+                    }
+                )
             case .showingIntro:
                 PathivonIntroTransitionView(
                     canStartAnimation: isAuthenticatedDestinationReadyForIntro,
@@ -125,6 +147,8 @@ struct RootView: View {
             appLaunchState = .checkingSession
         } else if session.isAuthenticated && session.isResolvingRoute {
             appLaunchState = .preparingAuthenticatedHome
+        } else if session.isAuthenticated && shouldPlayWelcome {
+            appLaunchState = .showingWelcome
         } else if session.isAuthenticated && shouldPlayIntro {
             appLaunchState = .showingIntro
         } else if !session.isAuthenticated {

@@ -192,6 +192,32 @@ enum PathivonIntroTiming {
     }
 }
 
+/// Timing constants for the onboarding-remodel arrival sequence (plan §2,
+/// beats 3/5/6/7). Lives beside `PathivonIntroTiming` by the same convention;
+/// report final values to Luke after any tuning pass. Every beat has a
+/// reduced-motion variant (see `WelcomeInterstitialView`).
+enum PathivonWelcomeTiming {
+    // Beat 3 — checkmark-in-circle draws on, then holds.
+    static let checkmarkCircleDraw: Double = 0.42
+    static let checkmarkTickDraw: Double = 0.28
+    static let checkmarkHold: Double = 0.45
+    static let checkmarkFadeOut: Double = 0.30
+
+    // Beats 5/6 — the two-triangle mark spins while the account loads, then
+    // fades away once loading is done.
+    static let spinnerMinimumHold: Double = 0.6
+    static let spinnerFadeOut: Double = 0.45
+
+    // Beat 7 — "Welcome" fades in slowly, holds, fades out slowly.
+    static let welcomeFadeIn: Double = 0.9
+    static let welcomeHold: Double = 0.7
+    static let welcomeFadeOut: Double = 0.8
+
+    // Reduced-motion: a single calm hold on a static "Welcome", no draw-on.
+    static let reducedMotionHold: Double = 0.9
+    static let reducedMotionCrossFade: Double = 0.25
+}
+
 /// Static formed mark — both triangles stroked, light/dark adaptive. Caller
 /// supplies an explicit `size` (no internal GeometryReader) so the stroke
 /// width is resolved once per render, not recomputed from live layout.

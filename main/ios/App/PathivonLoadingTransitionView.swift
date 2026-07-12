@@ -305,6 +305,235 @@ struct PathivonIntroTransitionView<Destination: View>: View {
     }
 }
 
+// MARK: - Arrival sequence (onboarding remodel P2)
+//
+// Beats 3/5/6/7 of the plan's §2 flow, as one continuous choreographed view:
+// checkmark-in-circle → the two-triangle mark spins while the account loads →
+// the triangles fade → "Welcome" fades in slowly, then out. Hands off (beat 8)
+// to the existing PathivonIntroTransitionView. Reuses the locked
+// PathivonLogoKit geometry, the app-cover palette (white light / navy dark),
+// and PathivonWelcomeTiming. Every beat has a reduced-motion variant.
+
+/// The checkmark stroke inside `CheckmarkCircleView`, drawn within a centered
+/// square. Fixed path; only its `.trim` end is animated by the caller.
+struct CheckmarkTickShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        var path = Path()
+        path.move(to: CGPoint(x: w * 0.30, y: h * 0.52))
+        path.addLine(to: CGPoint(x: w * 0.44, y: h * 0.66))
+        path.addLine(to: CGPoint(x: w * 0.70, y: h * 0.36))
+        return path
+    }
+}
+
+/// Checkmark-in-a-circle that draws on when it appears (circle sweep, then the
+/// tick). Reduced motion: the completed mark, no draw-on.
+struct CheckmarkCircleView: View {
+    var diameter: CGFloat = 96
+    var color: Color?
+    var reduceMotionOverride: Bool?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var circleEnd: CGFloat = 0
+    @State private var tickEnd: CGFloat = 0
+
+    private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
+    private var strokeColor: Color {
+        color ?? (colorScheme == .dark ? Color.white : AppPalette.navy)
+    }
+
+    var body: some View {
+        let lineWidth = max(3, diameter * 0.055)
+        ZStack {
+            Circle()
+                .trim(from: 0, to: circleEnd)
+                .stroke(strokeColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            CheckmarkTickShape()
+                .trim(from: 0, to: tickEnd)
+                .stroke(strokeColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: diameter, height: diameter)
+        .accessibilityLabel("Account confirmed")
+        .onAppear {
+            if reduceMotion {
+                circleEnd = 1
+                tickEnd = 1
+            } else {
+                withAnimation(.easeOut(duration: PathivonWelcomeTiming.checkmarkCircleDraw)) {
+                    circleEnd = 1
+                }
+                withAnimation(
+                    .easeOut(duration: PathivonWelcomeTiming.checkmarkTickDraw)
+                        .delay(PathivonWelcomeTiming.checkmarkCircleDraw * 0.7)
+                ) {
+                    tickEnd = 1
+                }
+            }
+        }
+    }
+}
+
+/// The full arrival interstitial (beats 3/5/6/7). `isAccountReady` gates the
+/// hand-off from the spinning mark to "Welcome" — it should become true once
+/// the dashboard feed has loaded, so the spinner never fades before there's a
+/// feed to reveal. `onFinished` fires after "Welcome" fades out; the caller
+/// then runs the existing intro (beat 8). Reduced motion collapses the whole
+/// thing to a single calm "Welcome" hold so the user still lands on the feed
+/// with no dead-air.
+struct WelcomeInterstitialView: View {
+    let isAccountReady: Bool
+    var onFinished: (() -> Void)?
+    var reduceMotionOverride: Bool?
+
+    private enum Phase {
+        case checkmark
+        case loading
+        case welcome
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var phase: Phase = .checkmark
+    @State private var checkmarkOpacity: CGFloat = 1
+    @State private var spinnerOpacity: CGFloat = 0
+    @State private var welcomeOpacity: CGFloat = 0
+    @State private var accountReadyState = false
+    @State private var hasStarted = false
+    @State private var sequenceTask: Task<Void, Never>?
+
+    private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
+    private var coverColor: Color {
+        colorScheme == .dark ? AppPalette.authHeroNavy : AppPalette.pageBackground
+    }
+    private var inkColor: Color {
+        colorScheme == .dark ? Color.white : AppPalette.navy
+    }
+
+    var body: some View {
+        ZStack {
+            coverColor.ignoresSafeArea()
+
+            if phase == .checkmark {
+                CheckmarkCircleView(diameter: 96, reduceMotionOverride: reduceMotionOverride)
+                    .opacity(checkmarkOpacity)
+            }
+
+            if phase == .loading {
+                PathivonSpinner(diameter: 96, reduceMotionOverride: reduceMotionOverride)
+                    .opacity(spinnerOpacity)
+            }
+
+            Text("Welcome")
+                .font(.system(size: 40, weight: .semibold))
+                .tracking(0.5)
+                .foregroundStyle(inkColor)
+                .opacity(welcomeOpacity)
+                .accessibilityHidden(welcomeOpacity < 0.5)
+        }
+        .task {
+            accountReadyState = isAccountReady
+            startIfNeeded()
+        }
+        .onChange(of: isAccountReady) { _, newValue in
+            accountReadyState = newValue
+        }
+        .onDisappear {
+            sequenceTask?.cancel()
+            sequenceTask = nil
+        }
+    }
+
+    private func startIfNeeded() {
+        guard !hasStarted else { return }
+        hasStarted = true
+        sequenceTask = Task { @MainActor in
+            if reduceMotion {
+                phase = .welcome
+                withAnimation(.easeInOut(duration: PathivonWelcomeTiming.reducedMotionCrossFade)) {
+                    welcomeOpacity = 1
+                }
+                // Still wait for the account so the feed exists behind the fade.
+                await waitForAccountReady()
+                try? await Task.sleep(for: .seconds(PathivonWelcomeTiming.reducedMotionHold))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: PathivonWelcomeTiming.reducedMotionCrossFade)) {
+                    welcomeOpacity = 0
+                }
+                try? await Task.sleep(for: .seconds(PathivonWelcomeTiming.reducedMotionCrossFade))
+                onFinished?()
+                return
+            }
+
+            // Beat 3 — checkmark draws on (in CheckmarkCircleView) and holds.
+            try? await Task.sleep(for: .seconds(
+                PathivonWelcomeTiming.checkmarkCircleDraw + PathivonWelcomeTiming.checkmarkHold
+            ))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: PathivonWelcomeTiming.checkmarkFadeOut)) {
+                checkmarkOpacity = 0
+            }
+            try? await Task.sleep(for: .seconds(PathivonWelcomeTiming.checkmarkFadeOut))
+            guard !Task.isCancelled else { return }
+
+            // Beat 5 — the mark spins while the account loads.
+            phase = .loading
+            withAnimation(.easeIn(duration: 0.25)) { spinnerOpacity = 1 }
+            try? await Task.sleep(for: .seconds(PathivonWelcomeTiming.spinnerMinimumHold))
+            await waitForAccountReady()
+            guard !Task.isCancelled else { return }
+
+            // Beat 6 — triangles fade away.
+            withAnimation(.easeInOut(duration: PathivonWelcomeTiming.spinnerFadeOut)) {
+                spinnerOpacity = 0
+            }
+            try? await Task.sleep(for: .seconds(PathivonWelcomeTiming.spinnerFadeOut))
+            guard !Task.isCancelled else { return }
+
+            // Beat 7 — "Welcome" fades in slowly, holds, fades out slowly.
+            phase = .welcome
+            withAnimation(.easeInOut(duration: PathivonWelcomeTiming.welcomeFadeIn)) {
+                welcomeOpacity = 1
+            }
+            try? await Task.sleep(for: .seconds(
+                PathivonWelcomeTiming.welcomeFadeIn + PathivonWelcomeTiming.welcomeHold
+            ))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: PathivonWelcomeTiming.welcomeFadeOut)) {
+                welcomeOpacity = 0
+            }
+            try? await Task.sleep(for: .seconds(PathivonWelcomeTiming.welcomeFadeOut))
+            guard !Task.isCancelled else { return }
+
+            onFinished?()
+        }
+    }
+
+    /// Polls the mirrored ready flag, capped so a stalled feed load can never
+    /// strand the user on the interstitial.
+    private func waitForAccountReady() async {
+        var waited: Double = 0
+        while !accountReadyState && waited < 4.0 {
+            try? await Task.sleep(for: .milliseconds(60))
+            if Task.isCancelled { return }
+            waited += 0.06
+        }
+    }
+}
+
+#Preview("Welcome interstitial") {
+    WelcomeInterstitialView(isAccountReady: true)
+}
+
+#Preview("Checkmark") {
+    CheckmarkCircleView()
+        .padding(60)
+        .background(AppPalette.pageBackground)
+}
+
 #Preview("Loading") {
     PathivonLoadingView(message: "Preparing your dashboard")
 }
