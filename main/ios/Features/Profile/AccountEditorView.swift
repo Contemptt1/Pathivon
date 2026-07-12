@@ -1,7 +1,14 @@
+import PhotosUI
 import SwiftUI
 
 // Account details editor, extracted verbatim from ProfileView.swift
 // (2026-07-02 structure pass, blueprint §3.11).
+//
+// Onboarding remodel (P5): the profile-photo picker and display-name edit now
+// live here (relocated from the retired AccountSetupView), so the base account
+// stays minimal at signup and these become dashboard edits. The PhotosPicker +
+// PDSAvatar + selectedPhotoItem data path is behavior-identical to the one that
+// used to run in AccountSetupView.
 
 struct AccountEditorView: View {
     private enum Field: Hashable {
@@ -19,6 +26,7 @@ struct AccountEditorView: View {
     @State private var isLoadingHomeCities = false
     @State private var attemptedExit = false
     @State private var moderationMessage: String?
+    @State private var selectedPhotoItem: PhotosPickerItem?
     @FocusState private var focusedField: Field?
     let onSave: (StudentProfile) -> Void
     private let homeLocationService: HomeLocationServicing
@@ -66,6 +74,8 @@ struct AccountEditorView: View {
                                 .foregroundStyle(.orange)
                         }
                     }
+
+                    profilePhotoPicker
 
                     editorSection(
                         eyebrow: "Account",
@@ -346,6 +356,35 @@ struct AccountEditorView: View {
         }
         .task(id: draft.homeState) {
             await loadHomeCitiesIfNeeded(for: draft.homeState)
+        }
+        .task(id: selectedPhotoItem) {
+            guard let selectedPhotoItem else { return }
+            if let data = try? await selectedPhotoItem.loadTransferable(type: Data.self) {
+                draft.avatarImageData = data
+            }
+        }
+    }
+
+    /// Onboarding remodel (P5): relocated profile-photo picker (was in
+    /// AccountSetupView). Behavior-identical PhotosPicker → PDSAvatar data path.
+    private var profilePhotoPicker: some View {
+        HStack {
+            Spacer()
+            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                VStack(spacing: PDS.Space.sm + 2) {
+                    PDSAvatar(
+                        imageData: draft.avatarImageData,
+                        initials: PDSAvatar.initials(from: draft.displayName.isEmpty ? draft.username : draft.displayName),
+                        size: .huge,
+                        showsBorder: true
+                    )
+
+                    Text(draft.avatarImageData != nil ? "Change profile photo" : "Add profile photo")
+                        .font(PDS.TypeScale.label)
+                        .foregroundStyle(AppPalette.navy)
+                }
+            }
+            Spacer()
         }
     }
 
