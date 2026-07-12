@@ -31,12 +31,10 @@ private enum StudentSidebarDestination: String, Identifiable, Hashable {
     case followedCreators
     case helpCenter
     case notifications
-    case compare
-    case plan
     /// Screenshot-only route straight to `PaywallView` (skipping the
     /// `StudentPlusView` "See plans" tap) — reachable only via the existing
-    /// `-PathivonDebugInitialDestination` DEBUG hook below, same convention
-    /// as `compare`/`plan`. Never a user-facing entry point.
+    /// `-PathivonDebugInitialDestination` DEBUG hook below. Never a user-facing
+    /// entry point.
     case paywall
 
     var id: String { rawValue }
@@ -67,8 +65,6 @@ struct MainTabView: View {
         // verification runs open a drawer destination directly.
         // Never ships: DEBUG-only.
         switch UserDefaults.standard.string(forKey: "PathivonDebugInitialDestination") {
-        case "compare": return .compare
-        case "plan": return .plan
         case "paywall": return .paywall
         default: break
         }
@@ -131,12 +127,7 @@ struct MainTabView: View {
                                     onTopAvatarVisibilityChange: updateTopAvatarVisibility(_:)
                                 )
                             case .simulator:
-                                SimulatorOverviewView(
-                                    session: session,
-                                    topContentInset: simulatorTopContentInset,
-                                    onOpenProfile: { selectedTab = .profile },
-                                    showsDashboardBackButton: false
-                                )
+                                MyPathEmptyStateView(topContentInset: simulatorTopContentInset)
                             case .dm:
                                 StudentDMView(
                                     session: session,
@@ -215,14 +206,6 @@ struct MainTabView: View {
                             activeDestination = .followedCreators
                             closeSidebar()
                         },
-                        onSelectCompare: {
-                            activeDestination = .compare
-                            closeSidebar()
-                        },
-                        onSelectPlan: {
-                            activeDestination = .plan
-                            closeSidebar()
-                        },
                         onSelectSettings: {
                             selectedTab = .profile
                             closeSidebar()
@@ -272,10 +255,6 @@ struct MainTabView: View {
                         StudentHelpCenterView()
                     case .notifications:
                         StudentNotificationsView()
-                    case .compare:
-                        CompareView(session: session, showsDashboardBackButton: true)
-                    case .plan:
-                        PlanView(session: session, showsDashboardBackButton: true)
                     case .paywall:
                         PaywallView()
                     }
@@ -697,8 +676,6 @@ private struct StudentSidebarDrawer: View {
     let onSelectPlus: () -> Void
     let onSelectHistory: () -> Void
     let onSelectFollowedCreators: () -> Void
-    let onSelectCompare: () -> Void
-    let onSelectPlan: () -> Void
     let onSelectSettings: () -> Void
     let onSelectPrivacy: () -> Void
     let onSelectHelp: () -> Void
@@ -755,16 +732,6 @@ private struct StudentSidebarDrawer: View {
                     systemImage: "person.2",
                     title: "Creators you follow"
                 ) { onSelectFollowedCreators() }
-
-                StudentSidebarRow(
-                    systemImage: "arrow.left.arrow.right",
-                    title: "Compare paths"
-                ) { onSelectCompare() }
-
-                StudentSidebarRow(
-                    systemImage: "list.bullet.rectangle",
-                    title: "Review next-step plan"
-                ) { onSelectPlan() }
             }
             .padding(.horizontal, PDS.Space.md)
             .padding(.top, 6)
