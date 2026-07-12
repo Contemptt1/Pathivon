@@ -330,6 +330,48 @@ struct StudentProfile: Codable, Equatable {
             hasPreferredDestination
     }
 
+    /// Simulator remodel (S1) — the trimmed My Path intake predicate (plan §2).
+    /// The interview collects only what the engine scores on, so this is far
+    /// lighter than `hasCompletedPathFinderProfile`: no real name, no
+    /// schoolEmail (that stays in the D12 verification flow), no home city/state,
+    /// no graduation year, and preferred location is optional (absent ⇒ neutral).
+    ///
+    /// Required: school · standing · academicStartingPoint · currentMajor (where
+    /// the starting point implies one) · primaryGoal · costSensitivity ·
+    /// willingToRelocate (unless open-to-anywhere, where it is nil by design) ·
+    /// the comparison set (alternate/additional path) where the starting point
+    /// makes it relevant. Both the old predicate and this one live side by side —
+    /// `hasCompletedPathFinderProfile` and its consumers are retired in S2, not S1.
+    var hasCompletedMyPathIntake: Bool {
+        guard !school.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard !standing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard academicStartingPoint != nil else { return false }
+        guard !requiresCurrentMajor || !currentMajorValue.isEmpty else { return false }
+        guard !primaryGoal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard costSensitivity != nil else { return false }
+
+        // Relocation is required unless the student is open to anywhere in the
+        // U.S. (in which case `willingToRelocate` is nil by construction and
+        // location is treated as neutral).
+        if !isOpenToAnywhereInUS && willingToRelocate == nil { return false }
+
+        // The comparison set earns its place only where the starting point
+        // implies one: a switch needs an alternate; an added path needs a
+        // secondary path. A declared/undecided anchor does not require one.
+        switch academicStartingPoint {
+        case .switchingMajor:
+            if alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        case .addingSecondaryPath:
+            let hasAlternate = !alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hasAdditional = !additionalPaths.isEmpty
+            if !hasAlternate && !hasAdditional { return false }
+        case .declaredMajor, .undecided, .none:
+            break
+        }
+
+        return true
+    }
+
     var displayName: String {
         let preferred = preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !preferred.isEmpty {
