@@ -1,0 +1,584 @@
+{
+  "schemaVersion": 1,
+  "poolVersion": "2026-07-12-s3",
+  "questions": [
+    {
+      "id": "anchor_first_name",
+      "phase": "anchor",
+      "order": 10,
+      "kind": "text",
+      "answerKey": "firstName",
+      "prompt": "First, what should we call you?",
+      "subtitle": "A first name is enough. Pathivon uses it to make this read feel like yours.",
+      "skippable": false
+    },
+    {
+      "id": "anchor_school",
+      "phase": "anchor",
+      "order": 20,
+      "kind": "schoolAutocomplete",
+      "answerKey": "school",
+      "prompt": "Where are you studying?",
+      "subtitle": "Start typing and pick your school from the list.",
+      "skippable": false
+    },
+    {
+      "id": "anchor_standing",
+      "phase": "anchor",
+      "order": 30,
+      "kind": "singleChoice",
+      "answerKey": "standing",
+      "optionSource": "standing",
+      "prompt": "Where are you in your journey?",
+      "subtitle": "This helps time your read to your stage.",
+      "skippable": false
+    },
+    {
+      "id": "anchor_starting_point",
+      "phase": "anchor",
+      "order": 40,
+      "kind": "singleChoice",
+      "answerKey": "startingPoint",
+      "optionSource": "startingPoint",
+      "prompt": "Which best describes your path right now?",
+      "subtitle": "There's no wrong answer here.",
+      "skippable": false
+    },
+    {
+      "id": "anchor_current_major",
+      "phase": "anchor",
+      "order": 50,
+      "kind": "majorAutocomplete",
+      "answerKey": "currentMajor",
+      "prompt": "What's your current major or intended path?",
+      "subtitle": "This is the path we'll build your read around.",
+      "conditional": "requiresCurrentMajor",
+      "skippable": false
+    },
+    {
+      "id": "anchor_alternative",
+      "phase": "anchor",
+      "order": 60,
+      "kind": "majorAutocomplete",
+      "answerKey": "alternate",
+      "prompt": "What's the alternative you're weighing?",
+      "subtitle": "The path you'd consider instead, or alongside.",
+      "conditional": "switchingOrAdding",
+      "skippable": false
+    },
+    {
+      "id": "confidence_level",
+      "phase": "confidence",
+      "order": 100,
+      "kind": "scale",
+      "answerKey": "confidence",
+      "prompt": "How sure do you feel about this path today?",
+      "subtitle": "However you feel right now is fine — this isn't scored against you.",
+      "scale": {
+        "min": 0,
+        "max": 100,
+        "step": 25,
+        "lowLabel": "Not sure yet",
+        "highLabel": "Very sure"
+      },
+      "skippable": false
+    },
+    {
+      "id": "confidence_reason",
+      "phase": "confidence",
+      "order": 110,
+      "kind": "multiChoice",
+      "answerKey": "reasons",
+      "optionSource": "reasons",
+      "prompt": "What's drawing you to this path?",
+      "subtitle": "Pick any that fit. You can add your own.",
+      "allowsCustomText": true,
+      "minSelections": 1,
+      "maxSelections": 4,
+      "skippable": false
+    },
+    {
+      "id": "goals_select",
+      "phase": "goals",
+      "order": 200,
+      "kind": "multiChoice",
+      "answerKey": "goals",
+      "optionSource": "goals",
+      "prompt": "What should this path create for you?",
+      "subtitle": "Choose what matters most, then mark your single top priority. This is what shapes the math.",
+      "marksPrimary": true,
+      "minSelections": 1,
+      "maxSelections": 4,
+      "skippable": false
+    },
+    {
+      "id": "strengths_select",
+      "phase": "strengths",
+      "order": 300,
+      "kind": "multiChoice",
+      "answerKey": "strengths",
+      "optionSource": "strengthSet",
+      "prompt": "Which of these sound like you?",
+      "subtitle": "Pick the ones that feel true. We score these against what your field actually leans on.",
+      "minSelections": 1,
+      "maxSelections": 6,
+      "skippable": false
+    },
+    {
+      "id": "constraints_cost",
+      "phase": "constraints",
+      "order": 400,
+      "kind": "singleChoice",
+      "answerKey": "cost",
+      "optionSource": "cost",
+      "prompt": "How much does cost weigh on this decision?",
+      "subtitle": "Be honest — it changes what a good fit looks like.",
+      "skippable": false
+    },
+    {
+      "id": "constraints_relocation",
+      "phase": "constraints",
+      "order": 410,
+      "kind": "singleChoice",
+      "answerKey": "relocation",
+      "optionSource": "relocation",
+      "prompt": "Would you move for the right opportunity?",
+      "subtitle": null,
+      "skippable": false
+    },
+    {
+      "id": "constraints_time_work",
+      "phase": "constraints",
+      "order": 420,
+      "kind": "multiChoice",
+      "answerKey": "timeWork",
+      "optionSource": "timeWork",
+      "prompt": "Do either of these apply to you?",
+      "subtitle": "Pick any that fit, or skip if neither does.",
+      "minSelections": 0,
+      "maxSelections": 2,
+      "skippable": true
+    },
+    {
+      "id": "constraints_location",
+      "phase": "constraints",
+      "order": 430,
+      "kind": "singleChoice",
+      "answerKey": "preferredLocation",
+      "optionSource": "states",
+      "prompt": "Any part of the country you'd like to land in?",
+      "subtitle": "Optional — skip if you're open, and we'll treat it as neutral.",
+      "skippable": true
+    },
+    {
+      "id": "constraints_grad_year",
+      "phase": "constraints",
+      "order": 440,
+      "kind": "singleChoice",
+      "answerKey": "gradYear",
+      "optionSource": "gradYears",
+      "prompt": "When do you expect to finish?",
+      "subtitle": "Optional — it only helps time future check-ins.",
+      "skippable": true
+    },
+    {
+      "id": "resilience_select",
+      "phase": "resilience",
+      "order": 500,
+      "kind": "multiChoice",
+      "answerKey": "resilience",
+      "optionSource": "resilienceSet",
+      "prompt": "Fields change. Which of these are your human advantages?",
+      "subtitle": "These are the strengths that keep a path resilient over time.",
+      "minSelections": 1,
+      "maxSelections": 5,
+      "skippable": false
+    },
+    {
+      "id": "followup_strengths_edge",
+      "phase": "followup",
+      "order": 900,
+      "kind": "multiChoice",
+      "answerKey": "strengths",
+      "optionSource": "strengthSet",
+      "prompt": "A couple more — which of these also fit?",
+      "subtitle": "This sharpens how well your strengths line up with the path.",
+      "minSelections": 1,
+      "maxSelections": 4,
+      "skippable": false
+    },
+    {
+      "id": "followup_resilience_depth",
+      "phase": "followup",
+      "order": 910,
+      "kind": "multiChoice",
+      "answerKey": "resilience",
+      "optionSource": "resilienceSet",
+      "prompt": "And when things get hard — which of these hold true?",
+      "subtitle": "The more we know here, the more resilient a read we can give.",
+      "minSelections": 1,
+      "maxSelections": 3,
+      "skippable": false
+    },
+    {
+      "id": "followup_constraint_timework",
+      "phase": "followup",
+      "order": 920,
+      "kind": "multiChoice",
+      "answerKey": "timeWork",
+      "optionSource": "timeWork",
+      "prompt": "One practical thing — do either of these apply?",
+      "subtitle": "It helps us weigh how a heavy course load would land for you.",
+      "minSelections": 0,
+      "maxSelections": 2,
+      "skippable": true
+    },
+    {
+      "id": "followup_constraint_relocation",
+      "phase": "followup",
+      "order": 930,
+      "kind": "singleChoice",
+      "answerKey": "relocation",
+      "optionSource": "relocation",
+      "prompt": "To be sure we read this right — how set are you on staying put?",
+      "subtitle": "Some strong paths cluster in specific places.",
+      "skippable": false
+    },
+    {
+      "id": "followup_goal_primary",
+      "phase": "followup",
+      "order": 940,
+      "kind": "multiChoice",
+      "answerKey": "goals",
+      "optionSource": "goals",
+      "prompt": "Last thing — has anything moved to the top for you?",
+      "subtitle": "Confirm or adjust what matters most; mark your single priority.",
+      "marksPrimary": true,
+      "minSelections": 1,
+      "maxSelections": 3,
+      "skippable": false
+    }
+  ],
+  "reasonOptions": [
+    { "id": "reason_pay", "label": "The pay and long-term earnings" },
+    { "id": "reason_stability", "label": "It feels stable and in demand" },
+    { "id": "reason_interest", "label": "I genuinely find the subject interesting" },
+    { "id": "reason_good_at", "label": "I'm good at it / it comes naturally" },
+    { "id": "reason_impact", "label": "I want to help people or make an impact" },
+    { "id": "reason_family", "label": "Family or people I trust encouraged it" },
+    { "id": "reason_lifestyle", "label": "The lifestyle or work-life balance fits me" },
+    { "id": "reason_flexible", "label": "It keeps a lot of doors open" },
+    { "id": "reason_fast", "label": "It's a fast route into working" }
+  ],
+  "timeWorkOptions": [
+    { "id": "tw_time", "label": "I have a tight time budget — a heavy course load is hard", "traits": ["timeConstrained"] },
+    { "id": "tw_work", "label": "I work while I study", "traits": ["worksWhileStudying"] }
+  ],
+  "strengthSets": {
+    "businessFinance": [
+      { "id": "bf_s1", "label": "I'm comfortable working with numbers and spreadsheets", "traits": ["quantitativeReasoning"] },
+      { "id": "bf_s2", "label": "I like breaking a messy problem into clear steps", "traits": ["analyticalProblemSolving"] },
+      { "id": "bf_s3", "label": "I can explain a complex idea so people actually get it", "traits": ["communication"] },
+      { "id": "bf_s4", "label": "People tend to look to me to organize the group", "traits": ["leadershipInfluence"] },
+      { "id": "bf_s5", "label": "I keep projects and deadlines on track", "traits": ["organizationExecution"] },
+      { "id": "bf_s6", "label": "I spot patterns in data others miss", "traits": ["quantitativeReasoning", "analyticalProblemSolving"] },
+      { "id": "bf_s7", "label": "I'm persuasive when I believe in something", "traits": ["communication", "leadershipInfluence"] },
+      { "id": "bf_s8", "label": "I'm careful with details that carry real money", "traits": ["attentionToDetail"] },
+      { "id": "bf_s9", "label": "I enjoy negotiating toward a deal that works", "traits": ["leadershipInfluence", "communication"] }
+    ],
+    "technologyComputing": [
+      { "id": "tc_s1", "label": "I pick up new software and tools quickly", "traits": ["digitalTechnical"] },
+      { "id": "tc_s2", "label": "I like debugging — chasing a problem until it cracks", "traits": ["analyticalProblemSolving"] },
+      { "id": "tc_s3", "label": "I enjoy building things that actually run", "traits": ["technicalBuilding", "digitalTechnical"] },
+      { "id": "tc_s4", "label": "I'm comfortable with logic and math", "traits": ["quantitativeReasoning"] },
+      { "id": "tc_s5", "label": "I catch edge cases and small errors before they ship", "traits": ["attentionToDetail"] },
+      { "id": "tc_s6", "label": "I can explain technical ideas to non-technical people", "traits": ["communication"] },
+      { "id": "tc_s7", "label": "I like automating repetitive work", "traits": ["digitalTechnical", "analyticalProblemSolving"] },
+      { "id": "tc_s8", "label": "I enjoy learning how systems fit together", "traits": ["analyticalProblemSolving", "technicalBuilding"] },
+      { "id": "tc_s9", "label": "I'm patient with detailed, focused work", "traits": ["attentionToDetail", "organizationExecution"] }
+    ],
+    "engineeringManufacturing": [
+      { "id": "em_s1", "label": "I like building and fixing physical things", "traits": ["technicalBuilding"] },
+      { "id": "em_s2", "label": "I'm strong with math and applied science", "traits": ["quantitativeReasoning"] },
+      { "id": "em_s3", "label": "I break down how something works to improve it", "traits": ["analyticalProblemSolving"] },
+      { "id": "em_s4", "label": "I'm precise — tolerances and specs matter to me", "traits": ["attentionToDetail"] },
+      { "id": "em_s5", "label": "I'm comfortable with design software and tools", "traits": ["digitalTechnical"] },
+      { "id": "em_s6", "label": "I enjoy hands-on problem-solving", "traits": ["technicalBuilding", "analyticalProblemSolving"] },
+      { "id": "em_s7", "label": "I plan a build and follow it through", "traits": ["organizationExecution"] },
+      { "id": "em_s8", "label": "I work well on a team toward one design", "traits": ["communication"] },
+      { "id": "em_s9", "label": "I like testing ideas against how the real world behaves", "traits": ["scientificInquiry", "analyticalProblemSolving"] }
+    ],
+    "healthMedicine": [
+      { "id": "hm_s1", "label": "I genuinely care about helping people through hard moments", "traits": ["interpersonalEmpathy"] },
+      { "id": "hm_s2", "label": "I'm curious about how the body and science work", "traits": ["scientificInquiry"] },
+      { "id": "hm_s3", "label": "I'm careful and precise where mistakes matter", "traits": ["attentionToDetail"] },
+      { "id": "hm_s4", "label": "I can stay calm and clear with someone who's anxious", "traits": ["communication", "interpersonalEmpathy"] },
+      { "id": "hm_s5", "label": "I like solving problems under real constraints", "traits": ["analyticalProblemSolving"] },
+      { "id": "hm_s6", "label": "I'm dependable — people can count on me", "traits": ["organizationExecution"] },
+      { "id": "hm_s7", "label": "I read people and pick up on what they're feeling", "traits": ["interpersonalEmpathy"] },
+      { "id": "hm_s8", "label": "I retain a lot of detailed information", "traits": ["attentionToDetail", "scientificInquiry"] },
+      { "id": "hm_s9", "label": "I explain things patiently until they land", "traits": ["communication"] }
+    ],
+    "scienceResearch": [
+      { "id": "sr_s1", "label": "I love figuring out why something happens", "traits": ["scientificInquiry"] },
+      { "id": "sr_s2", "label": "I think analytically and test my assumptions", "traits": ["analyticalProblemSolving"] },
+      { "id": "sr_s3", "label": "I'm comfortable with data and statistics", "traits": ["quantitativeReasoning"] },
+      { "id": "sr_s4", "label": "I'm patient with slow, careful work", "traits": ["attentionToDetail"] },
+      { "id": "sr_s5", "label": "I like designing experiments to answer a question", "traits": ["scientificInquiry", "analyticalProblemSolving"] },
+      { "id": "sr_s6", "label": "I can write up findings so others understand them", "traits": ["communication"] },
+      { "id": "sr_s7", "label": "I'm comfortable with lab tools and technical methods", "traits": ["technicalBuilding"] },
+      { "id": "sr_s8", "label": "I notice small anomalies in results", "traits": ["attentionToDetail", "scientificInquiry"] },
+      { "id": "sr_s9", "label": "I enjoy modeling problems with math", "traits": ["quantitativeReasoning", "analyticalProblemSolving"] }
+    ],
+    "artsDesignMedia": [
+      { "id": "ad_s1", "label": "I have a strong creative or visual sense", "traits": ["creativeExpression"] },
+      { "id": "ad_s2", "label": "I can tell a story that connects with people", "traits": ["communication", "creativeExpression"] },
+      { "id": "ad_s3", "label": "I'm fluent with creative software and tools", "traits": ["digitalTechnical"] },
+      { "id": "ad_s4", "label": "I sweat the details of how something looks and feels", "traits": ["attentionToDetail"] },
+      { "id": "ad_s5", "label": "I generate a lot of original ideas", "traits": ["creativeExpression"] },
+      { "id": "ad_s6", "label": "I read an audience and design for them", "traits": ["interpersonalEmpathy", "communication"] },
+      { "id": "ad_s7", "label": "I can take feedback and iterate quickly", "traits": ["creativeExpression", "communication"] },
+      { "id": "ad_s8", "label": "I'm good at composition, layout, and craft", "traits": ["creativeExpression", "attentionToDetail"] },
+      { "id": "ad_s9", "label": "I like blending art with technology", "traits": ["digitalTechnical", "creativeExpression"] }
+    ],
+    "tradesSkilledLabor": [
+      { "id": "ts_s1", "label": "I'm good with my hands and physical work", "traits": ["physicalPractical"] },
+      { "id": "ts_s2", "label": "I like building, repairing, and making things work", "traits": ["technicalBuilding"] },
+      { "id": "ts_s3", "label": "I'm precise and safety-minded", "traits": ["attentionToDetail"] },
+      { "id": "ts_s4", "label": "I troubleshoot mechanical problems well", "traits": ["analyticalProblemSolving", "technicalBuilding"] },
+      { "id": "ts_s5", "label": "I stay organized on a job and finish what I start", "traits": ["organizationExecution"] },
+      { "id": "ts_s6", "label": "I have stamina for demanding physical work", "traits": ["physicalPractical"] },
+      { "id": "ts_s7", "label": "I read plans and specs accurately", "traits": ["attentionToDetail", "technicalBuilding"] },
+      { "id": "ts_s8", "label": "I work well alongside a crew", "traits": ["communication"] },
+      { "id": "ts_s9", "label": "I like seeing a finished, tangible result", "traits": ["physicalPractical", "technicalBuilding"] }
+    ],
+    "educationHumanServices": [
+      { "id": "eh_s1", "label": "I care about helping people learn and grow", "traits": ["interpersonalEmpathy"] },
+      { "id": "eh_s2", "label": "I can explain things clearly and patiently", "traits": ["communication"] },
+      { "id": "eh_s3", "label": "People open up to me and trust me", "traits": ["interpersonalEmpathy"] },
+      { "id": "eh_s4", "label": "I can lead and motivate a group", "traits": ["leadershipInfluence"] },
+      { "id": "eh_s5", "label": "I'm organized and plan ahead", "traits": ["organizationExecution"] },
+      { "id": "eh_s6", "label": "I'm creative about reaching different people", "traits": ["creativeExpression", "communication"] },
+      { "id": "eh_s7", "label": "I stay patient when progress is slow", "traits": ["interpersonalEmpathy"] },
+      { "id": "eh_s8", "label": "I'm a good listener who reads the room", "traits": ["interpersonalEmpathy", "communication"] },
+      { "id": "eh_s9", "label": "I like designing activities and lessons", "traits": ["creativeExpression", "organizationExecution"] }
+    ],
+    "lawGovernmentPublicService": [
+      { "id": "lg_s1", "label": "I argue a point clearly and persuasively", "traits": ["communication"] },
+      { "id": "lg_s2", "label": "I reason carefully through complex problems", "traits": ["analyticalProblemSolving"] },
+      { "id": "lg_s3", "label": "I can lead and rally people to a cause", "traits": ["leadershipInfluence"] },
+      { "id": "lg_s4", "label": "I'm organized with dense information and deadlines", "traits": ["organizationExecution"] },
+      { "id": "lg_s5", "label": "I read closely and catch what matters", "traits": ["attentionToDetail"] },
+      { "id": "lg_s6", "label": "I write clearly and convincingly", "traits": ["communication", "attentionToDetail"] },
+      { "id": "lg_s7", "label": "I stay composed in disagreement", "traits": ["communication", "leadershipInfluence"] },
+      { "id": "lg_s8", "label": "I'm driven by fairness and public good", "traits": ["interpersonalEmpathy", "leadershipInfluence"] },
+      { "id": "lg_s9", "label": "I analyze how rules and systems affect people", "traits": ["analyticalProblemSolving"] }
+    ],
+    "agricultureEnvironment": [
+      { "id": "ae_s1", "label": "I'm curious about how natural systems work", "traits": ["scientificInquiry"] },
+      { "id": "ae_s2", "label": "I like hands-on, outdoor, practical work", "traits": ["physicalPractical"] },
+      { "id": "ae_s3", "label": "I'm good at building and running equipment or systems", "traits": ["technicalBuilding"] },
+      { "id": "ae_s4", "label": "I plan and manage projects through a full cycle", "traits": ["organizationExecution"] },
+      { "id": "ae_s5", "label": "I solve practical problems as they come up", "traits": ["analyticalProblemSolving"] },
+      { "id": "ae_s6", "label": "I pay attention to detail in the field or lab", "traits": ["attentionToDetail", "scientificInquiry"] },
+      { "id": "ae_s7", "label": "I care about sustainability and stewardship", "traits": ["scientificInquiry", "interpersonalEmpathy"] },
+      { "id": "ae_s8", "label": "I'm comfortable with data about land, weather, or yield", "traits": ["quantitativeReasoning"] },
+      { "id": "ae_s9", "label": "I work well with people and communities", "traits": ["communication"] }
+    ],
+    "hospitalityCulinary": [
+      { "id": "hc_s1", "label": "I love creating a great experience for people", "traits": ["interpersonalEmpathy"] },
+      { "id": "hc_s2", "label": "I stay organized when a lot is happening at once", "traits": ["organizationExecution"] },
+      { "id": "hc_s3", "label": "I'm creative with food, spaces, or events", "traits": ["creativeExpression"] },
+      { "id": "hc_s4", "label": "I read people and anticipate what they need", "traits": ["interpersonalEmpathy", "communication"] },
+      { "id": "hc_s5", "label": "I keep my cool during a rush", "traits": ["organizationExecution", "physicalPractical"] },
+      { "id": "hc_s6", "label": "I communicate warmly and clearly", "traits": ["communication"] },
+      { "id": "hc_s7", "label": "I have stamina for fast-paced, on-my-feet work", "traits": ["physicalPractical"] },
+      { "id": "hc_s8", "label": "I sweat the details that make an experience feel special", "traits": ["attentionToDetail", "creativeExpression"] },
+      { "id": "hc_s9", "label": "I lead a team through a busy service", "traits": ["leadershipInfluence"] }
+    ],
+    "sportsFitnessRecreation": [
+      { "id": "sf_s1", "label": "I'm active and comfortable with physical work", "traits": ["physicalPractical"] },
+      { "id": "sf_s2", "label": "I like coaching and motivating people", "traits": ["interpersonalEmpathy", "leadershipInfluence"] },
+      { "id": "sf_s3", "label": "I communicate energy and instructions clearly", "traits": ["communication"] },
+      { "id": "sf_s4", "label": "I lead groups and set the tone", "traits": ["leadershipInfluence"] },
+      { "id": "sf_s5", "label": "I understand how the body moves and performs", "traits": ["scientificInquiry", "physicalPractical"] },
+      { "id": "sf_s6", "label": "I plan programs and track progress", "traits": ["organizationExecution"] },
+      { "id": "sf_s7", "label": "I build trust and rapport quickly", "traits": ["interpersonalEmpathy"] },
+      { "id": "sf_s8", "label": "I stay positive and resilient under pressure", "traits": ["communication", "leadershipInfluence"] },
+      { "id": "sf_s9", "label": "I pay attention to form and safety details", "traits": ["attentionToDetail"] }
+    ],
+    "general": [
+      { "id": "gen_s1", "label": "I like breaking problems down and solving them", "traits": ["analyticalProblemSolving"] },
+      { "id": "gen_s2", "label": "I'm comfortable with numbers and data", "traits": ["quantitativeReasoning"] },
+      { "id": "gen_s3", "label": "I communicate and explain things well", "traits": ["communication"] },
+      { "id": "gen_s4", "label": "I care about people and helping them", "traits": ["interpersonalEmpathy"] },
+      { "id": "gen_s5", "label": "I'm creative and generate new ideas", "traits": ["creativeExpression"] },
+      { "id": "gen_s6", "label": "I like building or making things", "traits": ["technicalBuilding"] },
+      { "id": "gen_s7", "label": "I'm fluent with technology and software", "traits": ["digitalTechnical"] },
+      { "id": "gen_s8", "label": "I lead and organize people well", "traits": ["leadershipInfluence"] },
+      { "id": "gen_s9", "label": "I'm detail-oriented and thorough", "traits": ["attentionToDetail"] },
+      { "id": "gen_s10", "label": "I stay organized and follow through", "traits": ["organizationExecution"] }
+    ]
+  },
+  "resilienceSets": {
+    "businessFinance": [
+      { "id": "bf_r1", "label": "I adjust fast when the market or plan shifts", "traits": ["adaptability"] },
+      { "id": "bf_r2", "label": "I use good judgment when the stakes are high", "traits": ["soundJudgment"] },
+      { "id": "bf_r3", "label": "I communicate clearly under pressure", "traits": ["clearCommunication"] },
+      { "id": "bf_r4", "label": "I take ownership and drive things forward", "traits": ["initiativeOwnership"] },
+      { "id": "bf_r5", "label": "I keep learning new tools and methods", "traits": ["continuousLearning"] },
+      { "id": "bf_r6", "label": "I stay level-headed when numbers move against me", "traits": ["composureUnderPressure"] },
+      { "id": "bf_r7", "label": "I work well across teams and clients", "traits": ["collaboration"] }
+    ],
+    "technologyComputing": [
+      { "id": "tc_r1", "label": "I'm always learning the next tool or language", "traits": ["continuousLearning"] },
+      { "id": "tc_r2", "label": "I adapt quickly as tech changes", "traits": ["adaptability"] },
+      { "id": "tc_r3", "label": "I make sound calls about how to build something", "traits": ["soundJudgment"] },
+      { "id": "tc_r4", "label": "I collaborate well in a team or on reviews", "traits": ["collaboration"] },
+      { "id": "tc_r5", "label": "I explain my thinking clearly to others", "traits": ["clearCommunication"] },
+      { "id": "tc_r6", "label": "I take initiative on problems I notice", "traits": ["initiativeOwnership"] },
+      { "id": "tc_r7", "label": "I stay calm when something breaks", "traits": ["composureUnderPressure"] }
+    ],
+    "engineeringManufacturing": [
+      { "id": "em_r1", "label": "I make sound judgment calls on trade-offs", "traits": ["soundJudgment"] },
+      { "id": "em_r2", "label": "I keep learning new methods and standards", "traits": ["continuousLearning"] },
+      { "id": "em_r3", "label": "I collaborate across a design team", "traits": ["collaboration"] },
+      { "id": "em_r4", "label": "I stay composed when a build or deadline is on the line", "traits": ["composureUnderPressure"] },
+      { "id": "em_r5", "label": "I adapt when requirements change", "traits": ["adaptability"] },
+      { "id": "em_r6", "label": "I take ownership of my part of the project", "traits": ["initiativeOwnership"] },
+      { "id": "em_r7", "label": "I communicate technical detail clearly", "traits": ["clearCommunication"] }
+    ],
+    "healthMedicine": [
+      { "id": "hm_r1", "label": "I stay composed in stressful, high-stakes moments", "traits": ["composureUnderPressure"] },
+      { "id": "hm_r2", "label": "I use careful judgment with people's wellbeing", "traits": ["soundJudgment"] },
+      { "id": "hm_r3", "label": "I communicate clearly with patients and teams", "traits": ["clearCommunication"] },
+      { "id": "hm_r4", "label": "I adapt when a situation changes fast", "traits": ["adaptability"] },
+      { "id": "hm_r5", "label": "I work well as part of a care team", "traits": ["collaboration"] },
+      { "id": "hm_r6", "label": "I keep learning as guidelines evolve", "traits": ["continuousLearning"] },
+      { "id": "hm_r7", "label": "I take ownership when someone needs me", "traits": ["initiativeOwnership"] }
+    ],
+    "scienceResearch": [
+      { "id": "sr_r1", "label": "I keep learning and following where evidence leads", "traits": ["continuousLearning"] },
+      { "id": "sr_r2", "label": "I use sound judgment reading ambiguous results", "traits": ["soundJudgment"] },
+      { "id": "sr_r3", "label": "I adapt my approach when a hypothesis fails", "traits": ["adaptability"] },
+      { "id": "sr_r4", "label": "I take initiative on my own questions", "traits": ["initiativeOwnership"] },
+      { "id": "sr_r5", "label": "I communicate findings clearly", "traits": ["clearCommunication"] },
+      { "id": "sr_r6", "label": "I collaborate well with other researchers", "traits": ["collaboration"] },
+      { "id": "sr_r7", "label": "I stay steady through slow, uncertain work", "traits": ["composureUnderPressure"] }
+    ],
+    "artsDesignMedia": [
+      { "id": "ad_r1", "label": "I adapt my style to new briefs and tools", "traits": ["adaptability"] },
+      { "id": "ad_r2", "label": "I take initiative and self-direct my work", "traits": ["initiativeOwnership"] },
+      { "id": "ad_r3", "label": "I keep learning new creative tools", "traits": ["continuousLearning"] },
+      { "id": "ad_r4", "label": "I communicate my ideas and take feedback", "traits": ["clearCommunication"] },
+      { "id": "ad_r5", "label": "I collaborate with clients and teams", "traits": ["collaboration"] },
+      { "id": "ad_r6", "label": "I stay composed through critique and rejection", "traits": ["composureUnderPressure"] },
+      { "id": "ad_r7", "label": "I make sound calls about what's working", "traits": ["soundJudgment"] }
+    ],
+    "tradesSkilledLabor": [
+      { "id": "ts_r1", "label": "I use sound judgment on the job and stay safe", "traits": ["soundJudgment"] },
+      { "id": "ts_r2", "label": "I stay composed when a job gets tough", "traits": ["composureUnderPressure"] },
+      { "id": "ts_r3", "label": "I adapt to whatever the site throws at me", "traits": ["adaptability"] },
+      { "id": "ts_r4", "label": "I take ownership and finish the work right", "traits": ["initiativeOwnership"] },
+      { "id": "ts_r5", "label": "I work well with a crew", "traits": ["collaboration"] },
+      { "id": "ts_r6", "label": "I keep learning new tools and techniques", "traits": ["continuousLearning"] },
+      { "id": "ts_r7", "label": "I communicate clearly on a team", "traits": ["clearCommunication"] }
+    ],
+    "educationHumanServices": [
+      { "id": "eh_r1", "label": "I communicate clearly and patiently", "traits": ["clearCommunication"] },
+      { "id": "eh_r2", "label": "I adapt to different people and needs", "traits": ["adaptability"] },
+      { "id": "eh_r3", "label": "I stay composed through hard days", "traits": ["composureUnderPressure"] },
+      { "id": "eh_r4", "label": "I collaborate with colleagues and families", "traits": ["collaboration"] },
+      { "id": "eh_r5", "label": "I use good judgment with people who rely on me", "traits": ["soundJudgment"] },
+      { "id": "eh_r6", "label": "I keep learning to reach people better", "traits": ["continuousLearning"] },
+      { "id": "eh_r7", "label": "I take initiative when someone needs support", "traits": ["initiativeOwnership"] }
+    ],
+    "lawGovernmentPublicService": [
+      { "id": "lg_r1", "label": "I communicate clearly and hold my ground", "traits": ["clearCommunication"] },
+      { "id": "lg_r2", "label": "I use sound judgment on tough calls", "traits": ["soundJudgment"] },
+      { "id": "lg_r3", "label": "I stay composed under scrutiny", "traits": ["composureUnderPressure"] },
+      { "id": "lg_r4", "label": "I adapt as facts and rules change", "traits": ["adaptability"] },
+      { "id": "lg_r5", "label": "I take initiative on issues I care about", "traits": ["initiativeOwnership"] },
+      { "id": "lg_r6", "label": "I work well in coalitions and teams", "traits": ["collaboration"] },
+      { "id": "lg_r7", "label": "I keep learning as the landscape shifts", "traits": ["continuousLearning"] }
+    ],
+    "agricultureEnvironment": [
+      { "id": "ae_r1", "label": "I adapt to weather, seasons, and surprises", "traits": ["adaptability"] },
+      { "id": "ae_r2", "label": "I use sound practical judgment", "traits": ["soundJudgment"] },
+      { "id": "ae_r3", "label": "I take initiative and manage my own work", "traits": ["initiativeOwnership"] },
+      { "id": "ae_r4", "label": "I keep learning new practices and tech", "traits": ["continuousLearning"] },
+      { "id": "ae_r5", "label": "I stay composed through setbacks", "traits": ["composureUnderPressure"] },
+      { "id": "ae_r6", "label": "I work well with a team or community", "traits": ["collaboration"] },
+      { "id": "ae_r7", "label": "I communicate clearly with partners", "traits": ["clearCommunication"] }
+    ],
+    "hospitalityCulinary": [
+      { "id": "hc_r1", "label": "I stay composed during the busiest rush", "traits": ["composureUnderPressure"] },
+      { "id": "hc_r2", "label": "I adapt on the fly when plans change", "traits": ["adaptability"] },
+      { "id": "hc_r3", "label": "I communicate clearly with guests and staff", "traits": ["clearCommunication"] },
+      { "id": "hc_r4", "label": "I work tightly with a team", "traits": ["collaboration"] },
+      { "id": "hc_r5", "label": "I take ownership of the guest experience", "traits": ["initiativeOwnership"] },
+      { "id": "hc_r6", "label": "I use good judgment solving problems live", "traits": ["soundJudgment"] },
+      { "id": "hc_r7", "label": "I keep learning new skills and menus", "traits": ["continuousLearning"] }
+    ],
+    "sportsFitnessRecreation": [
+      { "id": "sf_r1", "label": "I stay composed and positive under pressure", "traits": ["composureUnderPressure"] },
+      { "id": "sf_r2", "label": "I adapt to different people and goals", "traits": ["adaptability"] },
+      { "id": "sf_r3", "label": "I communicate clearly and motivate", "traits": ["clearCommunication"] },
+      { "id": "sf_r4", "label": "I work well with teams and clients", "traits": ["collaboration"] },
+      { "id": "sf_r5", "label": "I take initiative and lead by example", "traits": ["initiativeOwnership"] },
+      { "id": "sf_r6", "label": "I use sound judgment on safety and progress", "traits": ["soundJudgment"] },
+      { "id": "sf_r7", "label": "I keep learning new methods", "traits": ["continuousLearning"] }
+    ],
+    "general": [
+      { "id": "gen_r1", "label": "I adapt well when things change", "traits": ["adaptability"] },
+      { "id": "gen_r2", "label": "I use good judgment on tough calls", "traits": ["soundJudgment"] },
+      { "id": "gen_r3", "label": "I communicate clearly", "traits": ["clearCommunication"] },
+      { "id": "gen_r4", "label": "I keep learning new things", "traits": ["continuousLearning"] },
+      { "id": "gen_r5", "label": "I collaborate well with others", "traits": ["collaboration"] },
+      { "id": "gen_r6", "label": "I take initiative and own my work", "traits": ["initiativeOwnership"] },
+      { "id": "gen_r7", "label": "I stay composed under pressure", "traits": ["composureUnderPressure"] }
+    ]
+  },
+  "branchRules": [
+    {
+      "id": "rule_strengths_gap",
+      "targetDimension": "strengthsFit",
+      "followUpID": "followup_strengths_edge",
+      "condition": "lowScore",
+      "threshold": 70,
+      "priority": 1
+    },
+    {
+      "id": "rule_resilience_gap",
+      "targetDimension": "riskResilience",
+      "followUpID": "followup_resilience_depth",
+      "condition": "lowScore",
+      "threshold": 70,
+      "priority": 2
+    },
+    {
+      "id": "rule_constraint_timework_gap",
+      "targetDimension": "constraintFit",
+      "followUpID": "followup_constraint_timework",
+      "condition": "missingSignal",
+      "threshold": 0,
+      "priority": 3
+    },
+    {
+      "id": "rule_constraint_relocation_gap",
+      "targetDimension": "constraintFit",
+      "followUpID": "followup_constraint_relocation",
+      "condition": "lowScore",
+      "threshold": 60,
+      "priority": 4
+    },
+    {
+      "id": "rule_goal_primary_gap",
+      "targetDimension": "outcome",
+      "followUpID": "followup_goal_primary",
+      "condition": "lowScore",
+      "threshold": 55,
+      "priority": 5
+    }
+  ]
+}
