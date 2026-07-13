@@ -127,7 +127,7 @@ struct MainTabView: View {
                                     onTopAvatarVisibilityChange: updateTopAvatarVisibility(_:)
                                 )
                             case .simulator:
-                                MyPathEmptyStateView(topContentInset: simulatorTopContentInset)
+                                MyPathRootView(session: session, topContentInset: simulatorTopContentInset)
                             case .dm:
                                 StudentDMView(
                                     session: session,

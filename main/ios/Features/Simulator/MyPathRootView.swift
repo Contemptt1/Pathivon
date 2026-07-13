@@ -1,0 +1,205 @@
+import SwiftUI
+
+// MARK: - My Path root (simulator remodel S3) — the Simulator tab surface
+//
+// Routes the Simulator tab by My Path lifecycle (plan §3): `empty` → the honest
+// entry point; `interviewing` → resume where you left off; `active` → the
+// persistent read (S4 grows the full dashboard around this minimal card). Hosts
+// the guided interview as a full-screen cover and the DEBUG screenshot hooks.
+
+struct MyPathRootView: View {
+    @ObservedObject var session: AppSession
+    var topContentInset: CGFloat = 56
+
+    @State private var interviewViewModel: MyPathInterviewViewModel?
+    @State private var isPresentingInterview = false
+    @State private var didApplyDebugHooks = false
+    /// DEBUG screenshot hooks render the interview INLINE (not via the cover),
+    /// so headless captures don't race the cover's presentation animation.
+    @State private var debugInterviewViewModel: MyPathInterviewViewModel?
+
+    var body: some View {
+        Group {
+            if let debugVM = debugInterviewViewModel {
+                MyPathInterviewView(viewModel: debugVM, session: session)
+            } else {
+                content
+            }
+        }
+        .fullScreenCover(isPresented: $isPresentingInterview, onDismiss: { interviewViewModel = nil }) {
+            if let viewModel = interviewViewModel {
+                MyPathInterviewView(
+                    viewModel: viewModel,
+                    session: session,
+                    onFinished: { isPresentingInterview = false }
+                )
+            }
+        }
+        .onAppear(perform: applyDebugHooksIfNeeded)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch session.myPath.lifecycleState {
+        case .active:
+            if let read = session.currentMyPathRead() {
+                MyPathReadResultView(
+                    read: read,
+                    firstName: session.profile.firstName,
+                    anchorType: session.myPath.anchor?.type ?? .major,
+                    isReveal: false
+                )
+                .padding(.top, topContentInset)
+            } else {
+                // Anchor missing/unreadable — fail closed to the entry point.
+                emptyEntry
+            }
+        case .interviewing:
+            MyPathEmptyStateView(
+                topContentInset: topContentInset,
+                onStart: startOrResumeInterview,
+                isResuming: session.hasResumableMyPathInterview
+            )
+        case .rebuilding:
+            MyPathComputingView(message: "Rebuilding your path…")
+                .padding(.top, topContentInset)
+        case .empty:
+            emptyEntry
+        }
+    }
+
+    private var emptyEntry: some View {
+        let entryEnabled = MyPathAccess.isInterviewEntryEnabled()
+        let start: (() -> Void)? = entryEnabled ? { startOrResumeInterview() } : nil
+        return MyPathEmptyStateView(
+            topContentInset: topContentInset,
+            onStart: start
+        )
+    }
+
+    // MARK: Entry
+
+    private func startOrResumeInterview() {
+        guard MyPathAccess.isInterviewEntryEnabled() else { return }
+        interviewViewModel = session.makeMyPathInterviewViewModel()
+        isPresentingInterview = interviewViewModel != nil
+    }
+
+    // MARK: DEBUG screenshot hooks
+
+    private func applyDebugHooksIfNeeded() {
+        #if DEBUG
+        guard !didApplyDebugHooks else { return }
+        didApplyDebugHooks = true
+        let args = ProcessInfo.processInfo.arguments
+        guard let pool = session.myPathQuestionPool else { return }
+
+        func present(_ configure: (MyPathInterviewViewModel) -> Void, session filled: MyPathInterviewSession, stage: MyPathInterviewViewModel.Stage) {
+            let vm = MyPathInterviewViewModel(
+                pool: pool,
+                engine: session.myPathEngine,
+                insights: session.explorePathInsights,
+                baseProfile: session.profile,
+                existingSession: filled,
+                appSession: nil,      // DEBUG: never mutate real account state
+                startAt: stage
+            )
+            vm.computeBeatEnabled = false
+            configure(vm)
+            debugInterviewViewModel = vm
+        }
+
+        if args.contains("-PathivonDebugMyPathReveal") {
+            present({ $0.debugForceReveal() }, session: MyPathDebugFixtures.filledSession(strong: true), stage: .question)
+        } else if args.contains("-PathivonDebugMyPathRevealWeak") {
+            present({ $0.debugForceReveal() }, session: MyPathDebugFixtures.filledSession(strong: false), stage: .question)
+        } else if args.contains("-PathivonDebugMyPathSummary") {
+            present({ _ in }, session: MyPathDebugFixtures.filledSession(strong: true), stage: .summary)
+        } else if args.contains("-PathivonDebugMyPathFilled") {
+            present({ _ in }, session: MyPathDebugFixtures.filledSession(strong: true), stage: .question)
+        } else if args.contains("-PathivonDebugMyPathFollowUp") {
+            // Land on the first injected follow-up (advance past the base arc).
+            present({ $0.advance() }, session: MyPathDebugFixtures.filledSession(strong: false), stage: .question)
+        } else if let stepID = debugStepID(from: args) {
+            present({ _ in }, session: MyPathDebugFixtures.session(upToStep: stepID, pool: pool), stage: .question)
+        } else if args.contains("-PathivonDebugMyPathInterview") {
+            let vm = MyPathInterviewViewModel(
+                pool: pool, engine: session.myPathEngine, insights: session.explorePathInsights,
+                baseProfile: session.profile, existingSession: nil, appSession: nil, startAt: .disclosure
+            )
+            vm.computeBeatEnabled = false
+            debugInterviewViewModel = vm
+        }
+        #endif
+    }
+
+    #if DEBUG
+    private func debugStepID(from args: [String]) -> String? {
+        guard let index = args.firstIndex(of: "-PathivonDebugMyPathStep"), index + 1 < args.count else { return nil }
+        return args[index + 1]
+    }
+    #endif
+}
+
+#if DEBUG
+/// DEBUG-only fixtures for headless screenshots of every interview step. Never
+/// compiled into release builds; never touches real account state.
+enum MyPathDebugFixtures {
+    static func baseSession() -> MyPathInterviewSession {
+        MyPathInterviewSession(
+            firstName: "Avery",
+            school: "University of Iowa",
+            standing: "Sophomore",
+            startingPoint: .switchingMajor,
+            currentMajor: "Finance",
+            alternateMajor: "Computer Science",
+            alternatePathType: .major,
+            additionalPaths: [],
+            gradYear: "2028"
+        )
+    }
+
+    static func filledSession(strong: Bool) -> MyPathInterviewSession {
+        var s = baseSession()
+        s.interview = MyPathInterviewData(
+            confidence: strong ? 75 : 40,
+            reasonSelections: strong ? ["The pay and long-term earnings", "It feels stable and in demand"] : ["Family or people I trust encouraged it"],
+            customReason: nil,
+            goalSelections: strong ? [.findBestFit, .maximizeSalary] : [.findBestFit],
+            primaryGoal: .findBestFit,
+            strengthSelections: strong
+                ? [.quantitativeReasoning, .analyticalProblemSolving, .communication, .leadershipInfluence, .organizationExecution]
+                : [.physicalPractical, .creativeExpression, .interpersonalEmpathy],
+            resilienceSelections: strong
+                ? [.soundJudgment, .clearCommunication, .adaptability]
+                : [.composureUnderPressure],
+            constraints: MyPathConstraints(
+                costSensitivity: .medium,
+                willingToRelocate: strong ? .yes : .no,
+                timeConstrained: false,
+                worksWhileStudying: false
+            )
+        )
+        // Mark the full base arc (+ nothing else) as asked so the flow is "done".
+        s.askedQuestionIDs = ["anchor_first_name", "anchor_school", "anchor_standing",
+                              "anchor_starting_point", "anchor_current_major", "anchor_alternative",
+                              "confidence_level", "confidence_reason", "goals_select",
+                              "strengths_select", "constraints_cost", "constraints_relocation",
+                              "constraints_time_work", "resilience_select"]
+        s.currentIndex = s.askedQuestionIDs.count - 1
+        return s
+    }
+
+    /// A session paused at a specific base question (for step screenshots).
+    static func session(upToStep stepID: String, pool: MyPathQuestionPool) -> MyPathInterviewSession {
+        var s = filledSession(strong: true)
+        let base = MyPathInterviewPlanner(pool: pool, engine: PathScenarioEngine(), insights: [])
+            .baseSequence(for: s)
+        let ids = base.map(\.id)
+        if let idx = ids.firstIndex(of: stepID) {
+            s.askedQuestionIDs = Array(ids.prefix(idx + 1))
+            s.currentIndex = idx
+        }
+        return s
+    }
+}
+#endif

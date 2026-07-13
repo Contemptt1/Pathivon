@@ -59,6 +59,13 @@ final class AppSession: ObservableObject {
     private let occupationInsights = OccupationInsightService.loadInsights().insights
     /// Read-only view of the gated insights for Explore "Paths" (D10).
     var explorePathInsights: [OccupationInsight] { occupationInsights }
+    /// Simulator remodel (S3): shared deterministic engine + My Path local store
+    /// + fail-closed Supabase sync + the versioned question pool (loaded once).
+    let myPathEngine = PathScenarioEngine()
+    private let myPathStore = MyPathLocalStore()
+    private var myPathSync: MyPathSyncing = DemoMyPathSyncService()
+    private lazy var cachedMyPathPool: MyPathQuestionPool? = try? MyPathQuestionPool.load()
+    var myPathQuestionPool: MyPathQuestionPool? { cachedMyPathPool }
     private let supabaseProjectHost: String?
     private let supabaseAuthBaseURL: URL?
     private let supabaseAnonKey: String?
@@ -84,6 +91,9 @@ final class AppSession: ObservableObject {
     @Published var isAuthenticated = false
     @Published var isOnboarded = false
     @Published var profile = StudentProfile.sample
+    /// Simulator remodel (S3): the account's active My Path context. `empty`
+    /// until the interview commits an `active` read. Drives the Simulator tab.
+    @Published var myPath: MyPathContext = .empty
 
     /// Onboarding remodel (P1) — the routing gate. A base account (username +
     /// birthday) is all that is required to reach the feed; `isOnboarded` (the
@@ -262,6 +272,7 @@ final class AppSession: ObservableObject {
                     anonKey: config.anonKey
                 )
                 self.profileService = SupabaseProfileService(client: client)
+                self.myPathSync = SupabaseMyPathService(client: client)
                 self.lookupService = SupabaseLookupService(client: client)
                 self.contentService = SupabaseContentService(client: client)
                 self.officialProgramsService = CollegeScorecardProgramsService()
@@ -294,6 +305,7 @@ final class AppSession: ObservableObject {
         restoreLocalSnapshot()
         restoreExploreTopics()
         restoreArrivalFlowState()
+        restoreMyPath()
         noteResolvedScreen(debugResolvedScreenName)
         authDebug("Initialized session.")
         #if DEBUG
@@ -382,6 +394,15 @@ final class AppSession: ObservableObject {
             isPresentingEmailVerification = true
         }
 
+        // Screenshot hook: seeds an ACTIVE My Path so the Simulator tab renders
+        // the persistent read (minimal active state). Never ships: DEBUG-only.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugMyPathActive") {
+            myPath = MyPathContext(
+                lifecycleState: .active,
+                anchor: MyPathAnchor(label: "Finance", type: .major, cluster: .businessFinance),
+                interview: MyPathDebugFixtures.filledSession(strong: true).interview
+            )
+        }
     }
     #endif
 
@@ -773,6 +794,131 @@ final class AppSession: ObservableObject {
         }
     }
 
+    // MARK: - My Path (simulator remodel S3)
+
+    /// Restore the account's committed My Path context from the local store.
+    /// Per-account keyed by `authenticatedUserID` (mirrors the arrival flags).
+    private func restoreMyPath() {
+        myPath = myPathStore.loadContext(for: authenticatedUserID) ?? .empty
+    }
+
+    /// The resumable in-progress interview session, if one exists (killed the app
+    /// mid-interview → land exactly here on reopen).
+    var inProgressMyPathInterview: MyPathInterviewSession? {
+        myPathStore.loadSession(for: authenticatedUserID)
+    }
+
+    var hasResumableMyPathInterview: Bool {
+        guard let session = inProgressMyPathInterview else { return false }
+        return !session.askedQuestionIDs.isEmpty
+    }
+
+    /// Build a fresh view model for a new interview (resuming any saved session).
+    /// Returns nil only if the bundled pool failed to load (fail-closed — the
+    /// entry point stays disabled rather than presenting a broken interview).
+    func makeMyPathInterviewViewModel(
+        startAt stage: MyPathInterviewViewModel.Stage? = nil
+    ) -> MyPathInterviewViewModel? {
+        guard let pool = myPathQuestionPool else { return nil }
+        // Interviewing lifecycle begins the moment a session is under way.
+        if myPath.lifecycleState == .empty {
+            myPath.lifecycleState = .interviewing
+            myPathStore.saveContext(myPath, for: authenticatedUserID)
+        }
+        return MyPathInterviewViewModel(
+            pool: pool,
+            engine: myPathEngine,
+            insights: occupationInsights,
+            baseProfile: profile,
+            existingSession: inProgressMyPathInterview,
+            appSession: self,
+            startAt: stage
+        )
+    }
+
+    /// Persist an in-progress interview (every answer, plan §5/§9). Local first
+    /// for instant resume; Supabase sync fires fail-closed in the background.
+    func persistMyPathInterviewInProgress(_ session: MyPathInterviewSession) {
+        myPathStore.saveSession(session, for: authenticatedUserID)
+        if myPath.lifecycleState == .empty {
+            myPath.lifecycleState = .interviewing
+        }
+        myPath.interview = session.interview
+        myPathStore.saveContext(myPath, for: authenticatedUserID)
+        if let userID = authenticatedUserID {
+            let contextSnapshot = myPath
+            Task { await myPathSync.syncContext(contextSnapshot, session: session, for: userID) }
+        }
+    }
+
+    /// Commit the finished interview: My Path goes `active`, the read is the
+    /// dashboard's first render (S4 extends). Clears the in-progress session.
+    func commitMyPathContext(_ context: MyPathContext, session: MyPathInterviewSession, read: MyPathRead) {
+        myPath = context
+        myPathStore.saveContext(context, for: authenticatedUserID)
+        myPathStore.clearSession(for: authenticatedUserID)
+        // Mirror the captured anchor + decision answers onto the account profile
+        // so the rest of the app (feed, profile) reflects the interview.
+        applyMyPathAnchorToProfile(session)
+        if let userID = authenticatedUserID {
+            let contextSnapshot = context
+            Task { await myPathSync.syncContext(contextSnapshot, session: nil, for: userID) }
+        }
+    }
+
+    /// Intentional abandon (allowed, with confirmation; no guilt — plan §5).
+    /// Drops the in-progress session and returns My Path to `empty`.
+    func abandonMyPathInterview() {
+        myPathStore.clearSession(for: authenticatedUserID)
+        if myPath.lifecycleState == .interviewing {
+            myPath.lifecycleState = .empty
+            myPath.interview = .empty
+            myPathStore.saveContext(myPath, for: authenticatedUserID)
+        }
+    }
+
+    /// Overlay the interview's anchor + decision answers onto the account
+    /// profile (the interview genuinely updates identity/decision fields, plan
+    /// §2). Real name is captured for warmth; never scored.
+    private func applyMyPathAnchorToProfile(_ session: MyPathInterviewSession) {
+        var updated = profile
+        let name = session.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { updated.firstName = name }
+        if !session.school.isEmpty { updated.school = session.school }
+        if !session.standing.isEmpty { updated.standing = session.standing }
+        updated.academicStartingPoint = session.startingPoint ?? updated.academicStartingPoint
+        if !session.currentMajor.isEmpty { updated.currentMajor = session.currentMajor }
+        if !session.alternateMajor.isEmpty {
+            updated.alternateMajor = session.alternateMajor
+            updated.alternatePathType = session.alternatePathType
+        }
+        if !session.additionalPaths.isEmpty { updated.additionalPaths = session.additionalPaths }
+        if !session.gradYear.isEmpty { updated.graduationYear = session.gradYear }
+        if let primary = session.interview.primaryGoal { updated.primaryGoal = primary.rawValue }
+        if let cost = session.interview.constraints.costSensitivity { updated.costSensitivity = cost }
+        if let relocate = session.interview.constraints.willingToRelocate { updated.willingToRelocate = relocate }
+        if let state = session.interview.constraints.preferredLocationState, !state.isEmpty {
+            updated.preferredLocationState = state
+        }
+        updateProfile(updated)
+    }
+
+    /// The engine read for the current active context (recomputed on demand;
+    /// deterministic, so it's stable). nil when no anchor exists.
+    func currentMyPathRead() -> MyPathRead? {
+        guard myPath.lifecycleState == .active, let anchor = myPath.anchor, !anchor.label.isEmpty else {
+            return nil
+        }
+        var working = profile
+        if let primary = myPath.interview.primaryGoal { working.primaryGoal = primary.rawValue }
+        return myPathEngine.resolveMyPathRead(
+            profile: working,
+            interview: myPath.interview,
+            anchor: MyPathCandidate(label: anchor.label, type: anchor.type, source: "anchor"),
+            insights: occupationInsights
+        )
+    }
+
     func signOut() async {
         activeAuthTask?.cancel()
         activeAuthTimeoutTimer?.invalidate()
@@ -803,6 +949,7 @@ final class AppSession: ObservableObject {
         didCreateAccountThisSession = false
         isOnboarded = false
         profile = .sample
+        myPath = .empty
         creatorApplication = nil
         adminStatus = nil
         pendingCreatorPosts = []
@@ -929,6 +1076,7 @@ final class AppSession: ObservableObject {
         // Cold-launch session restore — never the arrival ceremony.
         didCreateAccountThisSession = false
         restoreArrivalFlowState()
+        restoreMyPath()
         authErrorMessage = nil
         syncStatusMessage = "Restoring your Pathivon session."
         persist()
@@ -966,6 +1114,7 @@ final class AppSession: ObservableObject {
         isAuthenticated = false
         hadPersistedAuthenticatedSession = false
         didCreateAccountThisSession = false
+        myPath = .empty
         creatorApplication = nil
         adminStatus = nil
         pendingCreatorPosts = []
@@ -1213,6 +1362,7 @@ final class AppSession: ObservableObject {
         // first-run flags to this account (they're per-account, not per-device).
         didCreateAccountThisSession = false
         restoreArrivalFlowState()
+        restoreMyPath()
         noteAuthCheckpoint("logIn.afterSetAuthenticated auth=\(isAuthenticated)", checkpoint: "login.afterSetAuthenticated")
         authErrorMessage = nil
         persist()

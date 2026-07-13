@@ -8,6 +8,10 @@ import SwiftUI
 /// become. PDS-styled throughout.
 struct MyPathEmptyStateView: View {
     var topContentInset: CGFloat = 56
+    /// S3: the interview entry point. When set, an honest "Get started" CTA
+    /// appears. `isResuming` swaps the copy for a resumable in-progress session.
+    var onStart: (() -> Void)? = nil
+    var isResuming: Bool = false
 
     var body: some View {
         VStack {
@@ -24,11 +28,21 @@ struct MyPathEmptyStateView: View {
                         .font(PDS.TypeScale.screenTitle)
                         .foregroundStyle(AppPalette.ink)
 
-                    Text("Your personalized path context will be built here.")
+                    Text(isResuming
+                         ? "You have an interview in progress. Pick up right where you left off."
+                         : "A short, guided read that builds a living companion for your path — personalized, cited, and honest.")
                         .font(PDS.TypeScale.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let onStart {
+                    Button(action: onStart) {
+                        Text(isResuming ? "Continue" : "Get started")
+                    }
+                    .pdsButton(.primary, fullWidth: false)
+                    .padding(.top, PDS.Space.sm)
                 }
             }
             .padding(.horizontal, PDS.Space.screenH)
@@ -38,6 +52,5 @@ struct MyPathEmptyStateView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.top, topContentInset)
         .screenBackground()
-        .accessibilityElement(children: .combine)
     }
 }

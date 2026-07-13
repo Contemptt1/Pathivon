@@ -1,0 +1,293 @@
+import SwiftUI
+
+// MARK: - My Path read + reveal (simulator remodel S3, plan §5·h, §6·1)
+//
+// The reveal IS the first render of the My Path active surface (plan §5·h): the
+// match meter animates in, the conditional read + rationale + ranked
+// alternatives land, and the user is left ON their dashboard — not in a modal.
+// The SAME view renders the persistent ACTIVE state afterward (S4 extends the
+// dashboard around it). Honest throughout: the tier is never inflated; a
+// non-strong read is framed with "what would strengthen this," never doom.
+
+/// Tier → semantic color (plan §4: ≥70 green / 40–69 yellow / <40 red).
+private func tierColor(_ tier: MatchTier) -> Color {
+    switch tier {
+    case .strong: return PDS.Semantic.positive
+    case .moderate: return PDS.Semantic.warning
+    case .weak: return PDS.Semantic.negative
+    }
+}
+
+struct MyPathReadResultView: View {
+    let read: MyPathRead
+    let firstName: String
+    var anchorType: AcademicPathType = .major
+    var isReveal: Bool = false
+    var onDone: (() -> Void)? = nil
+
+    @State private var animatedPercent: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var anchor: MyPathMatch { read.anchor }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: PDS.Space.xl) {
+                    header
+                    meterCard
+                    rationaleCard
+                    if !read.strongMatchFound {
+                        strengthenCard
+                    }
+                    if !read.alternatives.isEmpty {
+                        alternativesSection
+                    }
+                    honestyFootnote
+                }
+                .padding(.horizontal, PDS.Space.screenH)
+                .padding(.top, PDS.Space.lg)
+                .padding(.bottom, PDS.Space.xxxl)
+            }
+
+            if let onDone {
+                VStack {
+                    Button(action: onDone) { Text("Go to my path") }
+                        .pdsButton(.primary)
+                }
+                .padding(.horizontal, PDS.Space.screenH)
+                .padding(.vertical, PDS.Space.lg)
+            }
+        }
+        .screenBackground()
+        .onAppear(perform: animateIn)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.xs) {
+            Text(isReveal ? (firstName.isEmpty ? "Your read is ready" : "\(firstName), here's your read") : "My Path")
+                .font(PDS.TypeScale.label)
+                .tracking(PDS.TypeScale.eyebrowTracking)
+                .foregroundStyle(.secondary)
+            Text("My Path — \(anchor.label)")
+                .font(PDS.TypeScale.screenTitle)
+                .foregroundStyle(AppPalette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Meter + headline
+
+    private var meterCard: some View {
+        PDSCard {
+            VStack(spacing: PDS.Space.lg) {
+                MyPathMatchMeter(
+                    percent: Int(animatedPercent.rounded()),
+                    tier: anchor.tier
+                )
+                VStack(spacing: PDS.Space.sm) {
+                    HStack(spacing: PDS.Space.sm) {
+                        PDSStatusBadge(label: "\(anchor.tier.title) match", tone: badgeTone)
+                        pathLabelChip
+                    }
+                    Text(conditionalHeadline)
+                        .font(PDS.TypeScale.sectionTitle)
+                        .foregroundStyle(AppPalette.ink)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Based on what you've told us and our cited data.")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var badgeTone: PDSStatusBadge.Tone {
+        switch anchor.tier {
+        case .strong: return .positive
+        case .moderate: return .warning
+        case .weak: return .negative
+        }
+    }
+
+    private var pathLabelChip: some View {
+        Text(pathLabel)
+            .font(PDS.TypeScale.label)
+            .foregroundStyle(.white)
+            .padding(.horizontal, PDS.Space.sm)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(AppPalette.navy))
+    }
+
+    /// Stay / Switch / Add label (plan §4 output shape). Deterministic from the
+    /// read: stay when the anchor holds up; otherwise reflect the better path's
+    /// type. Never phrased as a command — the headline stays conditional.
+    private var pathLabel: String {
+        guard let top = read.alternatives.first else { return "Stay Path" }
+        if anchor.tier == .strong && anchor.matchPercent >= top.matchPercent { return "Stay Path" }
+        if top.matchPercent > anchor.matchPercent + 5 {
+            return top.type == .major ? "Switch Path" : "Add Path"
+        }
+        return "Stay Path"
+    }
+
+    private var conditionalHeadline: String {
+        if pathLabel == "Stay Path" {
+            return "If you stay in \(anchor.label), here's how it lines up."
+        }
+        if let top = read.alternatives.first {
+            let verb = pathLabel == "Add Path" ? "add" : "switch to"
+            return "If you \(verb) \(top.label), the read is stronger."
+        }
+        return "If you stay in \(anchor.label), here's how it lines up."
+    }
+
+    // MARK: Rationale
+
+    private var rationaleCard: some View {
+        PDSCard {
+            VStack(alignment: .leading, spacing: PDS.Space.md) {
+                Text("Why this read")
+                    .font(PDS.TypeScale.bodyStrong)
+                    .foregroundStyle(AppPalette.ink)
+                ForEach(Array(anchor.rationale.prefix(4).enumerated()), id: \.offset) { _, line in
+                    HStack(alignment: .top, spacing: PDS.Space.sm) {
+                        Image(systemName: "circle.fill")
+                            .font(.system(size: 5))
+                            .foregroundStyle(AppPalette.navy)
+                            .padding(.top, 7)
+                        Text(line)
+                            .font(PDS.TypeScale.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if !anchor.sources.isEmpty {
+                    PDSDivider()
+                    ForEach(Array(anchor.sources.prefix(2).enumerated()), id: \.offset) { _, source in
+                        Text(source.label)
+                            .font(PDS.TypeScale.monoSmall)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Honest "what would strengthen this" (non-strong only)
+
+    private var strengthenCard: some View {
+        PDSCard {
+            VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                HStack(spacing: PDS.Space.sm) {
+                    Image(systemName: "arrow.up.forward.circle")
+                        .foregroundStyle(PDS.Semantic.warning)
+                    Text("What would strengthen this read")
+                        .font(PDS.TypeScale.bodyStrong)
+                        .foregroundStyle(AppPalette.ink)
+                }
+                ForEach(Array(anchor.tradeoffs.prefix(3).enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("This is an honest read at the level we can support today — not an inflated one.")
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: Alternatives
+
+    private var alternativesSection: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            Text("Alternative paths")
+                .font(PDS.TypeScale.sectionTitle)
+                .foregroundStyle(AppPalette.ink)
+            ForEach(read.alternatives.prefix(4)) { alt in
+                HStack(spacing: PDS.Space.md) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(alt.label)
+                            .font(PDS.TypeScale.bodyStrong)
+                            .foregroundStyle(AppPalette.ink)
+                        Text("\(alt.tier.title) match")
+                            .font(PDS.TypeScale.label)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(alt.matchPercent)%")
+                        .font(PDS.TypeScale.mono)
+                        .foregroundStyle(tierColor(alt.tier))
+                }
+                .padding(.horizontal, PDS.Space.lg)
+                .padding(.vertical, PDS.Space.md)
+                .background(AppPalette.surfaceRaised)
+                .overlay(
+                    RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                        .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
+            }
+        }
+    }
+
+    private var honestyFootnote: some View {
+        Text("Pathivon is a structured, deterministic read — not advice and not a guarantee. It updates as your field's data and your own answers change.")
+            .font(PDS.TypeScale.label)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: Animation
+
+    private func animateIn() {
+        let target = Double(anchor.matchPercent)
+        guard isReveal, !reduceMotion else {
+            animatedPercent = target
+            return
+        }
+        animatedPercent = 0
+        withAnimation(.easeOut(duration: 1.0)) {
+            animatedPercent = target
+        }
+    }
+}
+
+/// The circular match meter (plan §6·1). Tier color communicates at a glance;
+/// the % is shown (at reveal and on the dashboard).
+struct MyPathMatchMeter: View {
+    let percent: Int
+    let tier: MatchTier
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(AppPalette.line.opacity(1.4), lineWidth: 12)
+            Circle()
+                .trim(from: 0, to: CGFloat(min(max(percent, 0), 100)) / 100)
+                .stroke(tierColor(tier), style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 0) {
+                Text("\(percent)%")
+                    .font(PDS.TypeScale.displayXL)
+                    .foregroundStyle(AppPalette.ink)
+                    .monospacedDigit()
+                Text("match")
+                    .font(PDS.TypeScale.label)
+                    .tracking(PDS.TypeScale.eyebrowTracking)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 168, height: 168)
+        .accessibilityElement()
+        .accessibilityLabel("\(tier.title) match, \(percent) percent")
+    }
+}
