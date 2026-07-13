@@ -1,0 +1,173 @@
+import Foundation
+
+// MARK: - My Path local store + access seam (simulator remodel S3, plan §5, §7, §9)
+//
+// Local-first persistence for the guided interview and the committed My Path
+// context. Every answer persists immediately (plan §5): killing the app
+// mid-interview and reopening lands exactly where the user left off. Storage is
+// on-device UserDefaults, namespaced per account (same posture as the
+// onboarding first-run flags — a brand-new account never inherits another
+// account's in-progress interview). Supabase is the eventual source of truth
+// (plan §9), synced opportunistically and fail-closed (see MyPathSyncService).
+
+/// The resumable in-progress interview state (plan §5, §9). Pure Codable so it
+/// round-trips through UserDefaults (local) and, later, Supabase. Anchor fields
+/// mirror the profile fields the engine reads; `interview` holds the scored
+/// answers (goals/strengths/resilience/constraints). `askedQuestionIDs` is the
+/// exact question sequence produced so far (base arc + any injected follow-ups),
+/// so resume replays the same path deterministically.
+struct MyPathInterviewSession: Codable, Equatable {
+    var firstName: String
+    var school: String
+    var standing: String
+    var startingPoint: AcademicStartingPoint?
+    var currentMajor: String
+    var alternateMajor: String
+    var alternatePathType: AcademicPathType
+    var additionalPaths: [String]
+    var gradYear: String
+    var interview: MyPathInterviewData
+    /// The ordered question ids asked so far (the current question is the last).
+    var askedQuestionIDs: [String]
+    /// Index into `askedQuestionIDs` of the question currently on screen.
+    var currentIndex: Int
+    var startedAt: Date
+    var updatedAt: Date
+
+    init(
+        firstName: String = "",
+        school: String = "",
+        standing: String = "",
+        startingPoint: AcademicStartingPoint? = nil,
+        currentMajor: String = "",
+        alternateMajor: String = "",
+        alternatePathType: AcademicPathType = .major,
+        additionalPaths: [String] = [],
+        gradYear: String = "",
+        interview: MyPathInterviewData = .empty,
+        askedQuestionIDs: [String] = [],
+        currentIndex: Int = 0,
+        startedAt: Date = Date(),
+        updatedAt: Date = Date()
+    ) {
+        self.firstName = firstName
+        self.school = school
+        self.standing = standing
+        self.startingPoint = startingPoint
+        self.currentMajor = currentMajor
+        self.alternateMajor = alternateMajor
+        self.alternatePathType = alternatePathType
+        self.additionalPaths = additionalPaths
+        self.gradYear = gradYear
+        self.interview = interview
+        self.askedQuestionIDs = askedQuestionIDs
+        self.currentIndex = currentIndex
+        self.startedAt = startedAt
+        self.updatedAt = updatedAt
+    }
+
+    /// Seed a session from the account's existing profile so the anchor phase
+    /// pre-fills what we already know (the interview can still confirm/replace).
+    static func seed(from profile: StudentProfile) -> MyPathInterviewSession {
+        MyPathInterviewSession(
+            firstName: profile.firstName.trimmingCharacters(in: .whitespacesAndNewlines),
+            school: profile.school,
+            standing: profile.standing,
+            startingPoint: profile.academicStartingPoint,
+            currentMajor: profile.currentMajorValue,
+            alternateMajor: profile.alternateMajor,
+            alternatePathType: profile.alternatePathType,
+            additionalPaths: profile.additionalPaths,
+            gradYear: profile.graduationYear,
+            interview: .empty
+        )
+    }
+
+    /// The resolved anchor label for scoring: the current major where one
+    /// exists, else the alternate, else empty (general fallback downstream).
+    var anchorLabel: String {
+        let major = currentMajor.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !major.isEmpty { return major }
+        return alternateMajor.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// On-device, per-account persistence for My Path (plan §9 "local layer").
+/// Keys are namespaced by the authenticated user id, mirroring
+/// `AppSession.arrivalFlagKey`. Fail-quiet: a decode failure returns nil rather
+/// than throwing, so a corrupt cache degrades to "start fresh", never a crash.
+final class MyPathLocalStore {
+    private let defaults: UserDefaults
+
+    private enum Keys {
+        static let context = "pathivon.myPath.context"
+        static let session = "pathivon.myPath.session"
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    private func scoped(_ base: String, for userID: UUID?) -> String {
+        guard let userID else { return base }
+        return "\(base).\(userID.uuidString)"
+    }
+
+    // MARK: Committed context
+
+    func loadContext(for userID: UUID?) -> MyPathContext? {
+        guard let data = defaults.data(forKey: scoped(Keys.context, for: userID)),
+              let context = try? JSONDecoder().decode(MyPathContext.self, from: data) else {
+            return nil
+        }
+        return context
+    }
+
+    func saveContext(_ context: MyPathContext, for userID: UUID?) {
+        guard let data = try? JSONEncoder().encode(context) else { return }
+        defaults.set(data, forKey: scoped(Keys.context, for: userID))
+    }
+
+    func clearContext(for userID: UUID?) {
+        defaults.removeObject(forKey: scoped(Keys.context, for: userID))
+    }
+
+    // MARK: In-progress interview session
+
+    func loadSession(for userID: UUID?) -> MyPathInterviewSession? {
+        guard let data = defaults.data(forKey: scoped(Keys.session, for: userID)),
+              let session = try? JSONDecoder().decode(MyPathInterviewSession.self, from: data) else {
+            return nil
+        }
+        return session
+    }
+
+    func saveSession(_ session: MyPathInterviewSession, for userID: UUID?) {
+        guard let data = try? JSONEncoder().encode(session) else { return }
+        defaults.set(data, forKey: scoped(Keys.session, for: userID))
+    }
+
+    func clearSession(for userID: UUID?) {
+        defaults.removeObject(forKey: scoped(Keys.session, for: userID))
+    }
+}
+
+// MARK: - Entry gating seam (plan §7, S5)
+
+/// The single decision point for whether a user may start / hold a My Path
+/// interview. **S5 seam:** for now entry is open — no Plus gate, no `sim_access`
+/// check. S5 replaces the body with `plusEntitlement || simAccessFlag`
+/// (fail-closed), adds the teaser for users who fail it, and keeps this exact
+/// call site. Everything that gates interview entry must route through here so
+/// S5 is a one-function change.
+enum MyPathAccess {
+    /// Whether interview entry is currently enabled. Returns `true` today (open
+    /// access, pre-S5). Do not inline this check — keep the seam single.
+    static func isInterviewEntryEnabled(
+        plusEntitlement: Bool = false,
+        simAccessFlag: Bool = false
+    ) -> Bool {
+        // S5 will return `plusEntitlement || simAccessFlag`. Until then, open.
+        return true
+    }
+}
