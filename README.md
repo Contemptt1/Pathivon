@@ -18,6 +18,18 @@ Greenfield scaffold for the student path analytics MVP described in `/Users/luke
 - The web shell is ready to install and run after dependency install.
 - The iOS app project is `main/ios/main.xcodeproj` (scheme `main`, bundle `com.projectgrad.main`). The legacy XcodeGen-generated `Pathivon.xcodeproj` was removed 2026-07-01 — internals stay named `main`; "Pathivon" is the public brand only.
 
+## Local configuration (secrets)
+
+Secrets are **not** committed. Create them locally after cloning:
+
+- **iOS:** copy `main/ios/Resources/SupabaseConfig.example.plist` to
+  `main/ios/Resources/SupabaseConfig.plist` and fill in your Supabase project
+  `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the public, RLS-protected `anon` key —
+  never the `service_role` key).
+- **Tooling / web / migrations:** create a `.env.local` with your own
+  `SUPABASE_*` and `GNEWS_API_KEY` values. Both `SupabaseConfig.plist` and
+  `.env.local` are gitignored.
+
 ## Web run steps
 
 ```bash

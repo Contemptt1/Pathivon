@@ -9,6 +9,10 @@ coverage
 .env.local
 .env*.local
 
+# Real Supabase config (URL + anon key). Copy SupabaseConfig.example.plist
+# to SupabaseConfig.plist locally. Never commit the real file.
+main/ios/Resources/SupabaseConfig.plist
+
 
 # Xcode local build artifacts
 .derived/

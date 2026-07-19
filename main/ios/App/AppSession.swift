@@ -91,6 +91,7 @@ final class AppSession: ObservableObject {
     @Published var isAuthenticated = false
     @Published var isOnboarded = false
     @Published var profile = StudentProfile.sample
+    @Published private(set) var accountModeration = AccountModerationPolicy.unrestricted
     /// Simulator remodel (S3): the account's active My Path context. `empty`
     /// until the interview commits an `active` read. Drives the Simulator tab.
     @Published var myPath: MyPathContext = .empty
@@ -183,6 +184,14 @@ final class AppSession: ObservableObject {
 
     var canPublishCreatorPosts: Bool {
         adminStatus?.canPublishPosts == true
+    }
+
+    var isAccountRestricted: Bool {
+        accountModeration.isAccountRestricted()
+    }
+
+    var isPostingRestricted: Bool {
+        accountModeration.isPostingRestricted()
     }
 
     var creatorProfileNeedsSetup: Bool {
@@ -488,6 +497,7 @@ final class AppSession: ObservableObject {
         noteAuthCheckpoint("signUp.afterAuthService hasSession=\(user.hasSession)", checkpoint: "signup.afterAuthService")
         authenticatedUserID = user.id
         profile = StudentProfile.sample
+        accountModeration = .unrestricted
         // Onboarding remodel (P1): a base account is email + password + username
         // + birthday only. `schoolEmail` doubles as the account-email store here
         // (no school is collected in this flow). Display name auto-generates from
@@ -656,6 +666,7 @@ final class AppSession: ObservableObject {
         noteAuthCheckpoint("signUpNonStudent.afterAuthService hasSession=\(user.hasSession)", checkpoint: "nonstudent.signup.afterAuthService")
         authenticatedUserID = user.id
         profile = StudentProfile.sample
+        accountModeration = .unrestricted
         profile.schoolEmail = user.email
         isOnboarded = false
         noteAuthCheckpoint("signUpNonStudent.beforeSetAuthenticated", checkpoint: "nonstudent.signup.beforeSetAuthenticated")
@@ -949,6 +960,7 @@ final class AppSession: ObservableObject {
         didCreateAccountThisSession = false
         isOnboarded = false
         profile = .sample
+        accountModeration = .unrestricted
         myPath = .empty
         creatorApplication = nil
         adminStatus = nil
@@ -1086,6 +1098,7 @@ final class AppSession: ObservableObject {
             if let remoteProfile = try await profileService.fetchProfile(for: user.id) {
                 profile = remoteProfile.profile
                 isOnboarded = remoteProfile.isOnboarded
+                accountModeration = remoteProfile.moderationPolicy
                 persist()
                 syncStatusMessage = "Profile restored from Supabase."
                 noteAuthCheckpoint("bootstrap.profileFetch.loaded onboarded=\(isOnboarded)", checkpoint: "bootstrap.profileFetch.loaded")
@@ -1385,6 +1398,7 @@ final class AppSession: ObservableObject {
             if let remoteProfile = try await profileService.fetchProfile(for: user.id) {
                 profile = remoteProfile.profile
                 isOnboarded = remoteProfile.isOnboarded
+                accountModeration = remoteProfile.moderationPolicy
                 persist()
                 syncStatusMessage = "Profile loaded from Supabase."
                 noteAuthCheckpoint("logIn.profileFetch.loaded onboarded=\(isOnboarded)", checkpoint: "login.profileFetch.loaded")
@@ -1620,6 +1634,7 @@ final class AppSession: ObservableObject {
             if let remoteProfile = try await profileService.fetchProfile(for: authenticatedUserID) {
                 profile = remoteProfile.profile
                 isOnboarded = remoteProfile.isOnboarded
+                accountModeration = remoteProfile.moderationPolicy
                 persist()
                 syncStatusMessage = "Profile, lookup, and content data refreshed from Supabase."
             } else {
@@ -1782,7 +1797,8 @@ final class AppSession: ObservableObject {
         let fallbackPosts = page.posts.isEmpty && reset ? DashboardContentStudio.seededPosts : []
 
         let incomingCreators = page.creators.isEmpty ? fallbackCreators : page.creators
-        let incomingPosts = page.posts.isEmpty ? fallbackPosts : page.posts
+        let incomingPosts = (page.posts.isEmpty ? fallbackPosts : page.posts)
+            .filter { $0.moderationPolicy.isVisible(viewerIsAdult: viewerIsAdult) }
 
         if reset {
             dashboardCreators = dedupedCreators(incomingCreators)
@@ -1807,6 +1823,19 @@ final class AppSession: ObservableObject {
         return posts
             .sorted { ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast) }
             .filter { seen.insert($0.id).inserted }
+    }
+
+    private var viewerIsAdult: Bool {
+        guard let birthDate = profile.dateOfBirth else { return false }
+        let years = Calendar.current.dateComponents([.year], from: birthDate, to: .now).year ?? 0
+        return years >= 18
+    }
+
+    private var recommendationPosts: [DashboardContentPost] {
+        let viewerKey = authenticatedUserID?.uuidString ?? guestDeviceID?.uuidString ?? "guest"
+        return dashboardPosts.filter {
+            $0.moderationPolicy.isRecommendationEligible(viewerKey: viewerKey, postID: $0.id)
+        }
     }
 
     private func recalculateDashboardFeedBounds() {
@@ -1999,6 +2028,11 @@ final class AppSession: ObservableObject {
     }
 
     func submitCreatorPost(_ draft: CreatorPostDraft) async {
+        guard !isPostingRestricted else {
+            syncStatusMessage = "This account cannot submit posts until the current restriction ends."
+            return
+        }
+
         guard let creatorProfileID = creatorApplication?.creatorProfileID, creatorApplication?.canPublish == true else {
             syncStatusMessage = "Only approved trusted voices can submit posts."
             return
@@ -2066,7 +2100,7 @@ final class AppSession: ObservableObject {
     func personalizedMarketUpdates() -> [DashboardContentMatch] {
         let base = DashboardContentStudio.marketUpdates(
             for: profile,
-            posts: dashboardPosts,
+            posts: recommendationPosts,
             creators: dashboardCreators
         )
         return FeedPersonalizationService.personalize(
@@ -2078,7 +2112,7 @@ final class AppSession: ObservableObject {
     func personalizedTrustedVoices() -> [DashboardContentMatch] {
         let base = DashboardContentStudio.trustedVoices(
             for: profile,
-            posts: dashboardPosts,
+            posts: recommendationPosts,
             creators: dashboardCreators
         )
         return FeedPersonalizationService.personalize(
@@ -2090,7 +2124,7 @@ final class AppSession: ObservableObject {
     func personalizedExploreFeed(selectedTopic: String?, searchText: String) -> [DashboardContentMatch] {
         let base = DashboardContentStudio.exploreFeed(
             for: profile,
-            posts: dashboardPosts,
+            posts: recommendationPosts,
             creators: dashboardCreators,
             selectedTopic: selectedTopic,
             searchText: searchText
@@ -2282,7 +2316,7 @@ final class AppSession: ObservableObject {
     func personalizedHomeFeed() -> [DashboardContentMatch] {
         let base = DashboardContentStudio.exploreFeed(
             for: profile,
-            posts: dashboardPosts,
+            posts: recommendationPosts,
             creators: dashboardCreators,
             selectedTopic: nil,
             searchText: "",

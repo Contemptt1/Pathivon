@@ -772,6 +772,7 @@ final class SupabaseContentService: ContentServicing {
 
         let creatorPostIDs = creatorPostsResponse.value.map(\.id)
         let marketUpdateIDs = marketUpdatesResponse.value.map(\.id)
+        let postModerationByID = await fetchPostModeration(for: creatorPostIDs)
 
         let creatorsResponse = try await creatorsTask
         let creatorPostTags: [CreatorPostTagRow]
@@ -855,7 +856,8 @@ final class SupabaseContentService: ContentServicing {
                     coverImageURL: row.coverImageURL
                 ),
                 sourceURL: row.sourceURL,
-                creatorPostType: CreatorPostType(rawValue: row.postType)
+                creatorPostType: CreatorPostType(rawValue: row.postType),
+                moderationPolicy: postModerationByID[row.id] ?? .unrestricted
             )
         }
 
@@ -899,6 +901,28 @@ final class SupabaseContentService: ContentServicing {
             posts: posts,
             hasMore: hasMore
         )
+    }
+
+    /// Kept separate from the base feed query so pre-migration builds continue
+    /// to load content. Missing columns yield unrestricted legacy behavior.
+    private func fetchPostModeration(for postIDs: [UUID]) async -> [UUID: PostModerationPolicy] {
+        guard !postIDs.isEmpty else { return [:] }
+        do {
+            let response: PostgrestResponse<[CreatorPostModerationRow]> = try await client
+                .from("creator_posts")
+                .select("id,ops_moderation_state,ops_distribution_level,ops_audience_level")
+                .in("id", values: postIDs.map(\.uuidString))
+                .execute()
+            return Dictionary(uniqueKeysWithValues: response.value.map { row in
+                (row.id, PostModerationPolicy(
+                    state: row.moderationState,
+                    distributionLevel: row.distributionLevel,
+                    audienceLevel: row.audienceLevel
+                ))
+            })
+        } catch {
+            return [:]
+        }
     }
 
     func fetchInteractionState() async throws -> ContentInteractionState {
@@ -3320,6 +3344,20 @@ private struct CreatorPostRow: Decodable {
         case linkedStudyURL = "linked_study_url"
         case linkedStudyTitle = "linked_study_title"
         case publishedAt = "published_at"
+    }
+}
+
+private struct CreatorPostModerationRow: Decodable {
+    let id: UUID
+    let moderationState: PostModerationState
+    let distributionLevel: ContentDistributionLevel
+    let audienceLevel: ContentAudienceLevel
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case moderationState = "ops_moderation_state"
+        case distributionLevel = "ops_distribution_level"
+        case audienceLevel = "ops_audience_level"
     }
 }
 

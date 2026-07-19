@@ -294,6 +294,13 @@ struct CreatorStudioView: View {
                         PDSInlineNote(text: localMessage, tone: .warning)
                     }
 
+                    if session.isPostingRestricted {
+                        PDSInlineNote(
+                            text: "This account cannot submit posts until the current restriction ends.",
+                            tone: .warning
+                        )
+                    }
+
                     creatorFormSection(title: "Before you publish", eyebrow: "Policy reminder") {
                         Text("By submitting, you confirm this post follows Pathivon Creator Standards and Community Guidelines.")
                             .font(PDS.TypeScale.callout)
@@ -331,6 +338,7 @@ struct CreatorStudioView: View {
 
     private var canSubmit: Bool {
         !session.isSubmittingCreatorPost &&
+            !session.isPostingRestricted &&
             !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             !draft.excerpt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             !draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
