@@ -26,6 +26,10 @@ protocol MyPathSyncing {
         for authUserID: UUID
     ) async
 
+    /// Append ONE milestone check-in row (plan §8, §9). Check-ins are APPEND —
+    /// one immutable row per check-in, history is never rewritten. Fail-closed.
+    func appendCheckIn(_ checkIn: MyPathCheckIn, for authUserID: UUID) async
+
     /// Best-effort delete of all My Path rows for an account (account deletion /
     /// intentional abandon of the whole context). Fail-closed.
     func clear(for authUserID: UUID) async
@@ -35,6 +39,7 @@ protocol MyPathSyncing {
 @MainActor
 final class DemoMyPathSyncService: MyPathSyncing {
     func syncContext(_ context: MyPathContext, session: MyPathInterviewSession?, for authUserID: UUID) async {}
+    func appendCheckIn(_ checkIn: MyPathCheckIn, for authUserID: UUID) async {}
     func clear(for authUserID: UUID) async {}
 }
 
@@ -87,10 +92,31 @@ final class SupabaseMyPathService: MyPathSyncing {
         }
     }
 
+    func appendCheckIn(_ checkIn: MyPathCheckIn, for authUserID: UUID) async {
+        do {
+            // INSERT (never upsert/delete): one immutable row per check-in.
+            // History is append-only — the server keeps the full trail; the
+            // client's trend projection collapses to newest-per-window.
+            let row = UserPathCheckInRow(checkIn: checkIn, authUserID: authUserID)
+            let _: PostgrestResponse<[UserPathCheckInRow]> = try await client
+                .from("user_path_checkins")
+                .insert(row)
+                .select()
+                .execute()
+        } catch {
+            degrade("appendCheckIn", error)
+        }
+    }
+
     func clear(for authUserID: UUID) async {
         do {
             let _: PostgrestResponse<Void> = try await client
                 .from("user_interview_answers")
+                .delete()
+                .eq("auth_user_id", value: authUserID.uuidString)
+                .execute()
+            let _: PostgrestResponse<Void> = try await client
+                .from("user_path_checkins")
                 .delete()
                 .eq("auth_user_id", value: authUserID.uuidString)
                 .execute()
@@ -148,8 +174,34 @@ private struct UserMyPathRow: Codable {
         } else {
             self.interviewPayload = ""
         }
-        self.readMatchPercent = nil
-        self.readTier = nil
+        self.readMatchPercent = context.readSnapshot?.matchPercent
+        self.readTier = context.readSnapshot?.tier.rawValue
+    }
+}
+
+/// One row per milestone check-in (matches `user_path_checkins`). The whole
+/// (small) check-in encodes into `answers_payload`; `created_at` is defaulted
+/// server-side. Append-only: rows are inserted, never rewritten.
+private struct UserPathCheckInRow: Codable {
+    let authUserID: UUID
+    let windowID: String
+    let answersPayload: String
+
+    enum CodingKeys: String, CodingKey {
+        case authUserID = "auth_user_id"
+        case windowID = "window_id"
+        case answersPayload = "answers_payload"
+    }
+
+    init(checkIn: MyPathCheckIn, authUserID: UUID) {
+        self.authUserID = authUserID
+        self.windowID = checkIn.windowID
+        if let data = try? JSONEncoder().encode(checkIn),
+           let json = String(data: data, encoding: .utf8) {
+            self.answersPayload = json
+        } else {
+            self.answersPayload = ""
+        }
     }
 }
 

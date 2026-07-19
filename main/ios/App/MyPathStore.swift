@@ -102,6 +102,7 @@ final class MyPathLocalStore {
     private enum Keys {
         static let context = "pathivon.myPath.context"
         static let session = "pathivon.myPath.session"
+        static let checkIns = "pathivon.myPath.checkins"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -149,6 +150,35 @@ final class MyPathLocalStore {
 
     func clearSession(for userID: UUID?) {
         defaults.removeObject(forKey: scoped(Keys.session, for: userID))
+    }
+
+    // MARK: Milestone check-in history (plan §8 — the trend source)
+
+    /// The account's full check-in log, oldest first as stored. Fail-quiet:
+    /// a decode failure returns an empty history (start fresh), never a crash.
+    func loadCheckIns(for userID: UUID?) -> [MyPathCheckIn] {
+        guard let data = defaults.data(forKey: scoped(Keys.checkIns, for: userID)),
+              let list = try? JSONDecoder().decode([MyPathCheckIn].self, from: data) else {
+            return []
+        }
+        return list
+    }
+
+    /// APPEND-ONLY (plan §8, honest-psychology invariant): a new check-in is
+    /// added to the end; existing entries are NEVER overwritten or removed. The
+    /// per-window trend projection (`MyPathCheckIn.trendSeries`) collapses to
+    /// newest-wins per window at read time, so re-checking-in inside one window
+    /// never destroys another window's history.
+    func appendCheckIn(_ checkIn: MyPathCheckIn, for userID: UUID?) {
+        var list = loadCheckIns(for: userID)
+        list.append(checkIn)
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        defaults.set(data, forKey: scoped(Keys.checkIns, for: userID))
+    }
+
+    /// Drop the whole check-in log for an account (account deletion / reset).
+    func clearCheckIns(for userID: UUID?) {
+        defaults.removeObject(forKey: scoped(Keys.checkIns, for: userID))
     }
 }
 

@@ -194,19 +194,25 @@ struct MyPathContext: Codable, Equatable, Identifiable {
     var anchor: MyPathAnchor?
     var interview: MyPathInterviewData
     var archived: [MyPathArchivedContext]
+    /// The last computed anchor read summary (plan §6·1, §8). Optional so local
+    /// snapshots written before S4 decode without it (no migration). The check-in
+    /// seam (`AppSession.applyCheckIn`) refreshes this deterministically.
+    var readSnapshot: MyPathReadSnapshot?
 
     init(
         id: UUID = UUID(),
         lifecycleState: MyPathLifecycleState = .empty,
         anchor: MyPathAnchor? = nil,
         interview: MyPathInterviewData = .empty,
-        archived: [MyPathArchivedContext] = []
+        archived: [MyPathArchivedContext] = [],
+        readSnapshot: MyPathReadSnapshot? = nil
     ) {
         self.id = id
         self.lifecycleState = lifecycleState
         self.anchor = anchor
         self.interview = interview
         self.archived = archived
+        self.readSnapshot = readSnapshot
     }
 
     static let empty = MyPathContext()
@@ -352,4 +358,135 @@ struct MyPathRead: Equatable {
     let alternatives: [MyPathMatch]
     let strongMatchFound: Bool
     let widened: Bool
+}
+
+/// A compact, Codable snapshot of the anchor read (plan §6·1, §9). The full
+/// `MyPathRead` carries UUIDs + citations and is recomputed on demand from the
+/// deterministic engine; this is the small persisted summary the dashboard shows
+/// instantly on launch and the check-in seam refreshes (§8). It aligns with the
+/// `user_my_path.read_match_percent` / `read_tier` columns in the authored
+/// schema. Optional on `MyPathContext` so older local snapshots (written before
+/// S4) decode without it — never a migration, never a crash.
+struct MyPathReadSnapshot: Codable, Equatable {
+    let matchPercent: Int
+    let tier: MatchTier
+    let computedAt: Date
+
+    init(matchPercent: Int, tier: MatchTier, computedAt: Date) {
+        self.matchPercent = matchPercent
+        self.tier = tier
+        self.computedAt = computedAt
+    }
+}
+
+// MARK: - Milestone check-ins (simulator remodel S4, plan §8)
+//
+// The living rhythm. A milestone window opens (see `MyPathMilestoneCalendar`),
+// the dashboard shows a card, and a ~2-3 question micro-interview captures a
+// point in the user's trajectory. Answers APPEND to trend history — never
+// overwrite (honest-psychology invariant). Skipping a window is FREE: there are
+// no streaks, no guilt state, no nag counters anywhere in this model by design.
+
+/// The biggest-concern vocabulary a check-in captures (plan §8: "biggest concern
+/// now"). Structured, hand-authored, honest. This is a check-in-specific axis:
+/// the interview's `reasonSelections` capture why-this-path (a positive axis),
+/// which does not map cleanly onto a concern, so a small dedicated vocabulary is
+/// derived here rather than reused. `noneRightNow` is a first-class, penalty-free
+/// answer — feeling settled is a valid check-in.
+enum MyPathConcern: String, Codable, CaseIterable, Equatable, Identifiable {
+    case jobOutlook          // will this field still be hiring / paying
+    case costAndDebt         // affordability, loans
+    case rightFit            // is this genuinely the right path for me
+    case workload            // course load / difficulty
+    case competition         // standing out among peers / applicants
+    case fallingBehind       // pace / timing / staying on track
+    case outsidePressure     // family / peers / expectations
+    case noneRightNow        // settled this window — a valid, free answer
+
+    var id: String { rawValue }
+}
+
+/// The optional "what changed since last time" vocabulary (plan §8: "anything
+/// changed?"). Structured, hand-authored. Optional — a check-in with no change
+/// is normal and free. `nothingMajor` is an explicit, penalty-free answer.
+enum MyPathCheckInChange: String, Codable, CaseIterable, Equatable, Identifiable {
+    case nothingMajor
+    case gradesOrPerformance
+    case newInterest
+    case financialSituation
+    case advisorOrMentorInput
+    case fieldOrJobNews
+    case personalCircumstances
+
+    var id: String { rawValue }
+}
+
+/// One milestone check-in (plan §8, §9). Field shapes align with the authored
+/// `user_path_checkins` columns: `windowID` → `window_id`, and the answer fields
+/// serialize into `answers_payload`; `takenAt` mirrors the row `created_at`.
+/// `confidence` uses the SAME 0-100 scale the interview's confidence question
+/// uses (`MyPathInterviewData.confidence`), so trend points are comparable.
+struct MyPathCheckIn: Codable, Equatable, Identifiable {
+    let id: UUID
+    /// The milestone window this check-in belongs to (`MyPathMilestoneWindow.windowID`).
+    let windowID: String
+    /// When the user completed the micro-interview (the trend x-axis).
+    let takenAt: Date
+    /// Confidence now — same scale as the interview (0-100). Optional: skippable.
+    let confidence: Int?
+    /// Biggest concern now — structured selection. Optional: skippable.
+    let concern: MyPathConcern?
+    /// Optional "what changed" structured selection.
+    let change: MyPathCheckInChange?
+
+    init(
+        id: UUID = UUID(),
+        windowID: String,
+        takenAt: Date,
+        confidence: Int? = nil,
+        concern: MyPathConcern? = nil,
+        change: MyPathCheckInChange? = nil
+    ) {
+        self.id = id
+        self.windowID = windowID
+        self.takenAt = takenAt
+        self.confidence = confidence
+        self.concern = concern
+        self.change = change
+    }
+}
+
+extension MyPathCheckIn {
+    /// Whether the account has already checked in for a given window (plan §6·4 —
+    /// the check-in card appears only in an open window, and only if not yet done).
+    static func hasCheckIn(forWindowID windowID: String, in checkIns: [MyPathCheckIn]) -> Bool {
+        checkIns.contains { $0.windowID == windowID }
+    }
+
+    /// The ordered trend series for the dashboard trend line (plan §6·3).
+    ///
+    /// Storage is APPEND-ONLY (history is never rewritten), so the raw log may
+    /// contain more than one entry for a window if the user re-opened the
+    /// micro-interview inside the same window. The trend LINE wants one point per
+    /// milestone, so this projection collapses to **newest-wins per window** (the
+    /// latest `takenAt` represents that window) and orders chronologically. This
+    /// honors both invariants at once: the underlying store stays append-only,
+    /// while the displayed series is one-point-per-window. Fully deterministic —
+    /// ties (identical `takenAt`) break on `id` so the output is stable.
+    static func trendSeries(from checkIns: [MyPathCheckIn]) -> [MyPathCheckIn] {
+        var newestByWindow: [String: MyPathCheckIn] = [:]
+        for checkIn in checkIns {
+            if let existing = newestByWindow[checkIn.windowID] {
+                let isNewer = checkIn.takenAt > existing.takenAt
+                    || (checkIn.takenAt == existing.takenAt && checkIn.id.uuidString > existing.id.uuidString)
+                if isNewer { newestByWindow[checkIn.windowID] = checkIn }
+            } else {
+                newestByWindow[checkIn.windowID] = checkIn
+            }
+        }
+        return newestByWindow.values.sorted { lhs, rhs in
+            if lhs.takenAt == rhs.takenAt { return lhs.id.uuidString < rhs.id.uuidString }
+            return lhs.takenAt < rhs.takenAt
+        }
+    }
 }

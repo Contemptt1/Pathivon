@@ -62,7 +62,10 @@ final class AppSession: ObservableObject {
     /// Simulator remodel (S3): shared deterministic engine + My Path local store
     /// + fail-closed Supabase sync + the versioned question pool (loaded once).
     let myPathEngine = PathScenarioEngine()
-    private let myPathStore = MyPathLocalStore()
+    private let myPathStore: MyPathLocalStore
+    /// Generic academic milestone calendar (S4, plan §8). Stateless; callers
+    /// inject "today" at the edge so all window logic stays deterministic.
+    private let milestoneCalendar = MyPathMilestoneCalendar()
     private var myPathSync: MyPathSyncing = DemoMyPathSyncService()
     private lazy var cachedMyPathPool: MyPathQuestionPool? = try? MyPathQuestionPool.load()
     var myPathQuestionPool: MyPathQuestionPool? { cachedMyPathPool }
@@ -262,6 +265,9 @@ final class AppSession: ObservableObject {
         authService: AuthServicing? = nil
     ) {
         self.defaults = defaults
+        // My Path local persistence shares the session's UserDefaults so tests
+        // (and any non-standard suite) stay isolated; production passes .standard.
+        self.myPathStore = MyPathLocalStore(defaults: defaults)
         if let authService {
             self.authService = authService
             self.profileService = DemoProfileService()
@@ -928,6 +934,73 @@ final class AppSession: ObservableObject {
             anchor: MyPathCandidate(label: anchor.label, type: anchor.type, source: "anchor"),
             insights: occupationInsights
         )
+    }
+
+    // MARK: - Milestone check-ins (S4, plan §8) — model/storage/engine seam only
+
+    /// The account's full append-only check-in log (plan §8). The trend LINE the
+    /// dashboard draws is `myPathTrendSeries` (one point per window).
+    var myPathCheckIns: [MyPathCheckIn] {
+        myPathStore.loadCheckIns(for: authenticatedUserID)
+    }
+
+    /// The ordered, newest-wins-per-window trend series for the dashboard trend
+    /// line (plan §6·3). Hidden by the UI until ≥2 points exist (honest empty
+    /// state) — that gate lives in the S4-B/C view, not here.
+    var myPathTrendSeries: [MyPathCheckIn] {
+        MyPathCheckIn.trendSeries(from: myPathCheckIns)
+    }
+
+    /// The milestone window open on `date` for this account's context, or nil.
+    /// Takes an injected date so the logic stays deterministic; the UI passes
+    /// `Date()` at the edge. Applies graduation/standing refinement (plan §8).
+    func currentOpenMilestoneWindow(on date: Date) -> MyPathMilestoneWindow? {
+        milestoneCalendar.openWindow(
+            on: date,
+            standing: profile.standing.isEmpty ? nil : profile.standing,
+            graduationYear: Int(profile.graduationYear.trimmingCharacters(in: .whitespacesAndNewlines))
+        )
+    }
+
+    /// Whether the account has already checked in for `window` (plan §6·4 — the
+    /// card shows only in an open window not yet answered).
+    func hasCheckedIn(in window: MyPathMilestoneWindow) -> Bool {
+        MyPathCheckIn.hasCheckIn(forWindowID: window.windowID, in: myPathCheckIns)
+    }
+
+    /// Apply a milestone check-in (plan §8): APPEND it to trend history, fold the
+    /// latest self-reported confidence into the stored interview, and recompute
+    /// the read snapshot deterministically via the engine.
+    ///
+    /// HONESTY: `concern` and `change` are trend signals, not scored dimensions
+    /// (engine audit, plan §2 — confidence/concern are never scored). So a
+    /// check-in updates the trend and the latest confidence but never fabricates
+    /// match-% movement; the read only moves when a scored input changes (a full
+    /// re-interview). Same inputs → same snapshot: `computedAt` is the check-in's
+    /// own `takenAt`, never `Date()`, so the recompute is fully deterministic.
+    func applyCheckIn(_ checkIn: MyPathCheckIn) {
+        myPathStore.appendCheckIn(checkIn, for: authenticatedUserID)
+
+        if let confidence = checkIn.confidence {
+            myPath.interview.confidence = confidence
+        }
+        if let read = currentMyPathRead() {
+            myPath.readSnapshot = MyPathReadSnapshot(
+                matchPercent: read.anchor.matchPercent,
+                tier: read.anchor.tier,
+                computedAt: checkIn.takenAt
+            )
+        }
+        myPathStore.saveContext(myPath, for: authenticatedUserID)
+
+        if let userID = authenticatedUserID {
+            let contextSnapshot = myPath
+            let checkInSnapshot = checkIn
+            Task {
+                await myPathSync.appendCheckIn(checkInSnapshot, for: userID)
+                await myPathSync.syncContext(contextSnapshot, session: nil, for: userID)
+            }
+        }
     }
 
     func signOut() async {
