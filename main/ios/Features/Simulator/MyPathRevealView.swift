@@ -23,6 +23,13 @@ struct MyPathReadResultView: View {
     let firstName: String
     var anchorType: AcademicPathType = .major
     var isReveal: Bool = false
+    /// When `false`, the reveal meter holds at 0 instead of filling on appear —
+    /// the iris reveal (`MyPathComputeRevealStage`) mounts this view under the
+    /// splash and flips this to `true` only after the iris lands, so the fill
+    /// plays once on-screen rather than unseen during the compute beat (plan
+    /// §3d·3). Defaults to `true`, so the dashboard/non-reveal path and any
+    /// direct reveal caller behave exactly as before.
+    var meterFillTrigger: Bool = true
     var onDone: (() -> Void)? = nil
 
     @State private var animatedPercent: Double = 0
@@ -61,17 +68,18 @@ struct MyPathReadResultView: View {
         }
         .screenBackground()
         .onAppear(perform: animateIn)
+        .onChange(of: meterFillTrigger) { _, _ in animateIn() }
     }
 
     // MARK: Header
 
     private var header: some View {
         VStack(alignment: .leading, spacing: PDS.Space.xs) {
-            Text(isReveal ? (firstName.isEmpty ? "Your read is ready" : "\(firstName), here's your read") : "My Path")
+            Text(isReveal ? (firstName.isEmpty ? "Your read is ready" : "\(firstName), here's your read") : "Path Finder")
                 .font(PDS.TypeScale.label)
                 .tracking(PDS.TypeScale.eyebrowTracking)
                 .foregroundStyle(.secondary)
-            Text("My Path — \(anchor.label)")
+            Text("Path Finder — \(anchor.label)")
                 .font(PDS.TypeScale.screenTitle)
                 .foregroundStyle(AppPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -252,6 +260,12 @@ struct MyPathReadResultView: View {
         let target = Double(anchor.matchPercent)
         guard isReveal, !reduceMotion else {
             animatedPercent = target
+            return
+        }
+        // Deferred fill (iris reveal): hold at 0 until the trigger flips true,
+        // so the fill plays once the read is actually on screen.
+        guard meterFillTrigger else {
+            animatedPercent = 0
             return
         }
         animatedPercent = 0

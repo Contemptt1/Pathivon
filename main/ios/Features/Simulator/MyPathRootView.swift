@@ -21,7 +21,13 @@ struct MyPathRootView: View {
     var body: some View {
         Group {
             if let debugVM = debugInterviewViewModel {
+                // DEBUG-inline rendering only: the real interview presents as a
+                // fullScreenCover with no shell chrome, so it never needs this
+                // inset. This branch renders under StudentShellTopBar for
+                // headless screenshots, so it needs the same top inset other
+                // tab states get.
                 MyPathInterviewView(viewModel: debugVM, session: session)
+                    .padding(.top, topContentInset)
             } else {
                 content
             }
@@ -68,7 +74,10 @@ struct MyPathRootView: View {
     }
 
     private var emptyEntry: some View {
-        let entryEnabled = MyPathAccess.isInterviewEntryEnabled()
+        let entryEnabled = MyPathAccess.isInterviewEntryEnabled(
+            plusEntitlement: SubscriptionService.shared.hasPlus,
+            simAccessFlag: session.profile.simAccess
+        )
         let start: (() -> Void)? = entryEnabled ? { startOrResumeInterview() } : nil
         return MyPathEmptyStateView(
             topContentInset: topContentInset,
@@ -79,7 +88,10 @@ struct MyPathRootView: View {
     // MARK: Entry
 
     private func startOrResumeInterview() {
-        guard MyPathAccess.isInterviewEntryEnabled() else { return }
+        guard MyPathAccess.isInterviewEntryEnabled(
+            plusEntitlement: SubscriptionService.shared.hasPlus,
+            simAccessFlag: session.profile.simAccess
+        ) else { return }
         interviewViewModel = session.makeMyPathInterviewViewModel()
         isPresentingInterview = interviewViewModel != nil
     }

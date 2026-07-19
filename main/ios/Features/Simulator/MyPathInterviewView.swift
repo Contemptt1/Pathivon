@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - My Path guided interview (simulator remodel S3, plan §5 arc a→h)
 //
@@ -14,6 +15,27 @@ struct MyPathInterviewView: View {
     /// so the (now `active`) Simulator tab shows the persistent read.
     var onFinished: () -> Void = {}
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Question-to-question content transition (animation plan §3b): slide-left
+    /// + fade, replacing the old hard cut on `.id(question.id)`. Reduce motion
+    /// drops the slide and crossfades only.
+    private var questionTransition: AnyTransition {
+        if reduceMotion {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .move(edge: .trailing).combined(with: .opacity),
+            removal: .move(edge: .leading).combined(with: .opacity)
+        )
+    }
+
+    private var questionTransitionAnimation: Animation {
+        reduceMotion
+            ? .easeInOut(duration: PathivonPathFinderMotion.reducedMotionCrossFade)
+            : .easeInOut(duration: PDS.Motion.base)
+    }
+
     var body: some View {
         Group {
             switch viewModel.stage {
@@ -23,28 +45,35 @@ struct MyPathInterviewView: View {
                     onClose: { viewModel.showAbandonConfirm = true }
                 )
             case .question:
-                if let question = viewModel.currentQuestion {
-                    MyPathQuestionView(viewModel: viewModel, question: question)
-                        .id(question.id)
-                } else {
-                    MyPathComputingView(message: "Preparing your questions…")
+                // Scoped narrowly to this case: the animation is keyed only to
+                // `currentQuestion?.id`, so it never fires for unrelated
+                // `@Published` changes or for other stage switches (which stay
+                // hard cuts). Because this Group is freshly inserted whenever
+                // `.stage` first becomes `.question`, the first question's
+                // appearance is not animated — only subsequent id changes are.
+                Group {
+                    if let question = viewModel.currentQuestion {
+                        MyPathQuestionView(viewModel: viewModel, question: question)
+                            .id(question.id)
+                            .transition(questionTransition)
+                    } else {
+                        MyPathComputingView(message: "Preparing your questions…")
+                    }
                 }
+                .animation(questionTransitionAnimation, value: viewModel.currentQuestion?.id)
             case .summary:
                 MyPathSummaryView(viewModel: viewModel)
-            case .computing:
-                MyPathComputingView(message: "Reading your path…")
-            case .reveal:
-                if let read = viewModel.read {
-                    MyPathReadResultView(
-                        read: read,
-                        firstName: viewModel.firstName,
-                        anchorType: session.myPath.anchor?.type ?? .major,
-                        isReveal: true,
-                        onDone: onFinished
-                    )
-                } else {
-                    MyPathComputingView(message: "Reading your path…")
-                }
+            case .computing, .reveal:
+                // One structural branch spans compute → reveal so the transition
+                // layer stays mounted across the stage flip (plan §3d·5): the
+                // spinner settles into the lock-in, then a triangle iris opens
+                // onto the read beneath. Combining the cases is what keeps the
+                // cancelable Task and its animation state alive through the flip.
+                MyPathComputeRevealStage(
+                    viewModel: viewModel,
+                    session: session,
+                    onFinished: onFinished
+                )
             }
         }
         .confirmationDialog(
@@ -149,6 +178,228 @@ struct MyPathComputingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .screenBackground()
+    }
+}
+
+// MARK: - Lock-in → iris reveal (plan §3d)
+//
+// The transition layer that spans compute → reveal as one continuous beat. The
+// read view is mounted underneath the whole time (so it's ready to be revealed);
+// an opaque splash on top runs the choreography and is torn down only once the
+// iris has landed:
+//   spinner (compute beat) → lock-in settle → triangle iris opens onto the read
+//   → meter fills once, on screen.
+// Structure mirrors the launch intro (`PathivonIntroTransitionView`): fixed-size
+// shapes animated purely via transforms over the shared even-odd
+// `PathivonIrisSheetShape` — no mask/`destinationOut`, no per-frame layout — all
+// driven by a single cancelable `Task` that guards cancellation and is torn down
+// in `onDisappear`.
+//
+// Accepted trade-off (plan §3d·2): the lock-in is a dedicated render that starts
+// at modest counter-offsets and settles to alignment; it reads as the spinner
+// resolving but does NOT pick up the live `PathivonSpinner` angles (its state is
+// private). The swap from the spinning spinner to the settling mark is a small,
+// fast pop at the same center and size (both `markBase`), which the eye reads as
+// the instrument locking.
+struct MyPathComputeRevealStage: View {
+    @ObservedObject var viewModel: MyPathInterviewViewModel
+    @ObservedObject var session: AppSession
+    var onFinished: () -> Void = {}
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum Phase { case spinning, locking, iris }
+
+    /// The mark/iris base size — matched to the compute spinner's 72 pt so the
+    /// spinner → lock-in swap lands at the same center and scale.
+    private let markBase: CGFloat = 72
+
+    @State private var phase: Phase = .spinning
+    @State private var showSplash = true
+    @State private var splashOpacity: CGFloat = 1
+    @State private var markOuterAngle: Double = 0
+    @State private var markInnerAngle: Double = 0
+    @State private var holeScale: CGFloat = 0.001
+    @State private var groupScale: CGFloat = 1
+    @State private var strokeOpacity: CGFloat = 1
+    @State private var meterArmed = false
+    @State private var hasStarted = false
+    @State private var sequenceTask: Task<Void, Never>?
+
+    private var strokeColor: Color {
+        colorScheme == .dark ? .white : AppPalette.navy
+    }
+    private var sheetColor: Color {
+        colorScheme == .dark ? AppPalette.authHeroNavy : AppPalette.pageBackground
+    }
+
+    var body: some View {
+        ZStack {
+            if let read = viewModel.read {
+                MyPathReadResultView(
+                    read: read,
+                    firstName: viewModel.firstName,
+                    anchorType: session.myPath.anchor?.type ?? .major,
+                    isReveal: true,
+                    meterFillTrigger: meterArmed,
+                    onDone: onFinished
+                )
+            }
+
+            if showSplash {
+                GeometryReader { geo in
+                    splashOverlay(in: geo.size)
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .task { startIfNeeded() }
+        .onDisappear {
+            sequenceTask?.cancel()
+            sequenceTask = nil
+        }
+    }
+
+    private func splashOverlay(in size: CGSize) -> some View {
+        let strokeWidth = PathivonLogoGeometry.strokeWidth(forMarkSize: markBase)
+        return ZStack {
+            // Sheet — solid until the iris opens, then the even-odd hole so the
+            // read beneath renders through the growing inner triangle.
+            if phase == .iris {
+                PathivonIrisSheetShape(holeScale: holeScale, markBase: markBase)
+                    .fill(sheetColor, style: FillStyle(eoFill: true))
+            } else {
+                sheetColor
+            }
+
+            if phase == .spinning {
+                VStack(spacing: PDS.Space.xl) {
+                    PathivonSpinner(diameter: markBase)
+                    Text("Reading your path…")
+                        .font(PDS.TypeScale.body)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                // The locked mark: two triangles that settle to alignment, then
+                // ride outward with the hole while fading. Same anchor as the
+                // hole so the inner stroke stays glued to the hole's edge.
+                ZStack {
+                    PathivonTriangleShape(kind: .outer)
+                        .stroke(strokeColor, style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round))
+                        .rotationEffect(.degrees(markOuterAngle), anchor: PathivonLogoGeometry.outerCentroid)
+                    PathivonTriangleShape(kind: .inner)
+                        .stroke(strokeColor, style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round))
+                        .rotationEffect(.degrees(markInnerAngle), anchor: PathivonLogoGeometry.innerCentroid)
+                }
+                .frame(width: markBase, height: markBase)
+                .compositingGroup()
+                .scaleEffect(groupScale, anchor: PathivonLogoGeometry.innerCentroid)
+                .opacity(strokeOpacity)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .opacity(splashOpacity)
+    }
+
+    /// Scale at which the inner-triangle hole clears every screen corner —
+    /// incircle cover test (a triangle hole, not a circle iris; see the launch
+    /// intro's `revealTargetScale`). Scaling about the triangle's own centroid,
+    /// the screen is fully inside the triangle once the incircle reaches past
+    /// the farthest corner.
+    private func revealTargetScale() -> CGFloat {
+        let size = UIScreen.main.bounds.size
+        let side = (PathivonLogoGeometry.innerBottomRight.x - PathivonLogoGeometry.innerBottomLeft.x) * markBase
+        let inradius = side * sqrt(3) / 6
+        let anchorOffsetY = (PathivonLogoGeometry.innerCentroid.y - 0.5) * markBase
+        let farthestCorner = hypot(size.width / 2, size.height / 2 + abs(anchorOffsetY))
+        return farthestCorner * 1.15 / inradius
+    }
+
+    /// Polls for the read becoming ready (compute beat), capped so a stalled
+    /// resolve can never strand the user on the splash.
+    private func waitForReveal() async {
+        var waited: Double = 0
+        while viewModel.stage != .reveal && waited < 6.0 {
+            try? await Task.sleep(for: .milliseconds(40))
+            if Task.isCancelled { return }
+            waited += 0.04
+        }
+    }
+
+    private func startIfNeeded() {
+        guard !hasStarted else { return }
+        hasStarted = true
+        sequenceTask?.cancel()
+        sequenceTask = Task { @MainActor in
+            // Hold on the spinner until the read resolves.
+            await waitForReveal()
+            guard !Task.isCancelled else { return }
+
+            if reduceMotion {
+                // Skip lock-in and iris: cross-fade the splash away. The meter
+                // renders at its final value (reduce-motion path in `animateIn`).
+                meterArmed = true
+                withAnimation(.easeInOut(duration: PathivonPathFinderMotion.reducedMotionCrossFade)) {
+                    splashOpacity = 0
+                }
+                try? await Task.sleep(for: .seconds(PathivonPathFinderMotion.reducedMotionCrossFade))
+                showSplash = false
+                return
+            }
+
+            // Lock-in: swap the spinner for the settling mark. It starts at
+            // modest counter-offsets, overshoots through alignment by
+            // `lockInOvershoot`, then settles to 0 — the seeking resolving into
+            // a lock. Shortened when the compute beat is disabled (DEBUG
+            // fixtures jump straight to reveal) so the iris still plays cleanly.
+            markOuterAngle = -8
+            markInnerAngle = 8
+            phase = .locking
+
+            let lockScale = viewModel.computeBeatEnabled ? 1.0 : 0.5
+            let overshootDuration = PathivonPathFinderMotion.lockInDuration * 0.6 * lockScale
+            let settleDuration = PathivonPathFinderMotion.lockInDuration * 0.4 * lockScale
+            withAnimation(.easeOut(duration: overshootDuration)) {
+                markOuterAngle = PathivonPathFinderMotion.lockInOvershoot
+                markInnerAngle = -PathivonPathFinderMotion.lockInOvershoot
+            }
+            try? await Task.sleep(for: .seconds(overshootDuration))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: settleDuration)) {
+                markOuterAngle = 0
+                markInnerAngle = 0
+            }
+            try? await Task.sleep(for: .seconds(settleDuration))
+            guard !Task.isCancelled else { return }
+
+            // Iris opens inside the inner triangle…
+            phase = .iris
+            withAnimation(.easeIn(duration: PathivonPathFinderMotion.irisOpenDuration)) {
+                holeScale = 1
+            }
+            try? await Task.sleep(for: .seconds(PathivonPathFinderMotion.irisOpenDuration))
+            guard !Task.isCancelled else { return }
+
+            // …then hole + strokes ride past the corners while the strokes fade.
+            let targetScale = revealTargetScale()
+            withAnimation(PathivonPathFinderMotion.irisCurve) {
+                holeScale = targetScale
+                groupScale = targetScale
+            }
+            withAnimation(
+                .easeOut(duration: PathivonPathFinderMotion.strokeFadeDuration)
+                    .delay(PathivonPathFinderMotion.strokeFadeDelay)
+            ) {
+                strokeOpacity = 0
+            }
+            try? await Task.sleep(for: .seconds(PathivonPathFinderMotion.irisExpandDuration))
+            guard !Task.isCancelled else { return }
+
+            // Iris has landed — drop the splash and fill the meter once, on screen.
+            showSplash = false
+            meterArmed = true
+        }
     }
 }
 

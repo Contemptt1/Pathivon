@@ -18,13 +18,10 @@ struct MyPathEmptyStateView: View {
             Spacer(minLength: 0)
 
             VStack(spacing: PDS.Space.lg) {
-                Image(systemName: "point.bottomleft.forward.to.point.topright.scurvepath")
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(AppPalette.navy)
-                    .accessibilityHidden(true)
+                PathivonSeekingMark(size: PathivonPathFinderMotion.entryMarkSize)
 
                 VStack(spacing: PDS.Space.sm) {
-                    Text("My Path")
+                    Text("Path Finder")
                         .font(PDS.TypeScale.screenTitle)
                         .foregroundStyle(AppPalette.ink)
 

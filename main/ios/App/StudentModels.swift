@@ -241,6 +241,12 @@ struct StudentProfile: Codable, Equatable {
     var preferredLocationCity: String
     var willingToRelocate: RelocationPreference?
     var costSensitivity: CostSensitivity?
+    /// Ops-granted Path Finder access (`user_profiles.sim_access`, simulator-
+    /// remodel plan §7·c). Read-only from the client — founder-managed via the
+    /// PathivonOps console. `MyPathAccess.isInterviewEntryEnabled` is the only
+    /// place this should be consulted; the S5 seam keeps the gate open until
+    /// it flips to `plusEntitlement || simAccessFlag`.
+    var simAccess: Bool
 
     var isOpenToAnywhereInUS: Bool {
         preferredLocationState.caseInsensitiveCompare("Open to anywhere in the U.S.") == .orderedSame
@@ -485,6 +491,7 @@ struct StudentProfile: Codable, Equatable {
         case preferredRegion
         case willingToRelocate
         case costSensitivity
+        case simAccess
         case fullName
         case email
         case careerInterests
@@ -517,7 +524,8 @@ struct StudentProfile: Codable, Equatable {
         preferredLocationState: String,
         preferredLocationCity: String,
         willingToRelocate: RelocationPreference? = nil,
-        costSensitivity: CostSensitivity? = nil
+        costSensitivity: CostSensitivity? = nil,
+        simAccess: Bool = false
     ) {
         self.username = username
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -557,6 +565,7 @@ struct StudentProfile: Codable, Equatable {
             ? nil
             : willingToRelocate
         self.costSensitivity = costSensitivity
+        self.simAccess = simAccess
     }
 
     init(from decoder: Decoder) throws {
@@ -615,6 +624,11 @@ struct StudentProfile: Codable, Equatable {
             willingToRelocate = nil
         }
         costSensitivity = try container.decodeIfPresent(CostSensitivity.self, forKey: .costSensitivity)
+        // Fail-closed: absent from older persisted local snapshots (this field
+        // is new) as well as from a server payload where the column doesn't
+        // exist yet — either way decodes to `false`, mirroring the
+        // `schoolEmailVerifiedAt` tolerance above.
+        simAccess = try container.decodeIfPresent(Bool.self, forKey: .simAccess) ?? false
     }
 
     func encode(to encoder: Encoder) throws {
@@ -651,6 +665,11 @@ struct StudentProfile: Codable, Equatable {
             try container.encodeIfPresent(willingToRelocate, forKey: .willingToRelocate)
         }
         try container.encodeIfPresent(costSensitivity, forKey: .costSensitivity)
+        // Local persistence only (UserDefaults snapshot) — this is never the
+        // path that reaches Supabase; the network write goes through
+        // `UserProfileWriteRow` in SupabaseProfileService, which has no
+        // `simAccess` field at all.
+        try container.encode(simAccess, forKey: .simAccess)
     }
 
     private static let dateFormatter: DateFormatter = {
@@ -1397,6 +1416,7 @@ struct DashboardContentPost: Identifiable, Hashable {
     let mediaAttachments: [FeedMediaAttachment]
     let sourceURL: String?
     let creatorPostType: CreatorPostType?
+    let moderationPolicy: PostModerationPolicy
 
     var contentType: FeedContentType {
         switch kind {
@@ -1435,7 +1455,8 @@ struct DashboardContentPost: Identifiable, Hashable {
         contentFormat: FeedContentFormat = .post,
         mediaAttachments: [FeedMediaAttachment] = [],
         sourceURL: String? = nil,
-        creatorPostType: CreatorPostType? = nil
+        creatorPostType: CreatorPostType? = nil,
+        moderationPolicy: PostModerationPolicy = .unrestricted
     ) {
         self.id = id
         self.kind = kind
@@ -1453,6 +1474,7 @@ struct DashboardContentPost: Identifiable, Hashable {
         self.mediaAttachments = mediaAttachments
         self.sourceURL = sourceURL
         self.creatorPostType = creatorPostType
+        self.moderationPolicy = moderationPolicy
     }
 }
 

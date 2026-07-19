@@ -205,7 +205,9 @@ private struct AuthenticatedDestinationView: View {
         ZStack {
             AppBackdrop()
 
-            if session.isAdminSession {
+            if session.isAccountRestricted {
+                AccountRestrictionView(session: session)
+            } else if session.isAdminSession {
                 AdminRootView(session: session)
             } else if session.isCreatorSession {
                 CreatorRootView(session: session)
@@ -227,6 +229,44 @@ private struct AuthenticatedDestinationView: View {
         .fullScreenCover(isPresented: $session.isPresentingEmailVerification) {
             EmailVerificationView(session: session)
         }
+    }
+}
+
+private struct AccountRestrictionView: View {
+    @ObservedObject var session: AppSession
+
+    var body: some View {
+        VStack(spacing: PDS.Space.lg) {
+            Image(systemName: "lock.shield")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(AppPalette.navy)
+
+            Text("Account access restricted")
+                .font(PDS.TypeScale.screenTitle)
+                .foregroundStyle(AppPalette.ink)
+
+            Text(restrictionMessage)
+                .font(PDS.TypeScale.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button("Sign out") {
+                Task { await session.signOut() }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(AppPalette.navy)
+        }
+        .padding(PDS.Space.xxl)
+        .frame(maxWidth: 420)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var restrictionMessage: String {
+        if let expiry = session.accountModeration.restrictionExpiresAt {
+            return "Access is unavailable until \(expiry.formatted(date: .abbreviated, time: .shortened))."
+        }
+        return "Access is unavailable for this account. Contact Pathivon support if you believe this is a mistake."
     }
 }
 
@@ -1017,7 +1057,7 @@ private struct FirstRunTourOverlay: View {
     private let steps: [FirstRunTourStep] = [
         FirstRunTourStep(systemImage: "house", title: "Your feed", detail: "Education and career insights are ready the moment you arrive — just scroll."),
         FirstRunTourStep(systemImage: "globe.americas", title: "Explore", detail: "Browse topics and trusted voices, and curate what shows up for you."),
-        FirstRunTourStep(systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", title: "Simulator", detail: "When you're ready, model a stay, switch, or add-a-path decision with your own details."),
+        FirstRunTourStep(systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", title: "Path Finder", detail: "When you're ready, model a stay, switch, or add-a-path decision with your own details."),
         FirstRunTourStep(systemImage: "line.3.horizontal", title: "You", detail: "Your profile, saved items, and settings live in the menu.")
     ]
 

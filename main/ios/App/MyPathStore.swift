@@ -156,13 +156,18 @@ final class MyPathLocalStore {
 
 /// The single decision point for whether a user may start / hold a My Path
 /// interview. **S5 seam:** for now entry is open — no Plus gate, no `sim_access`
-/// check. S5 replaces the body with `plusEntitlement || simAccessFlag`
-/// (fail-closed), adds the teaser for users who fail it, and keeps this exact
-/// call site. Everything that gates interview entry must route through here so
-/// S5 is a one-function change.
+/// check. Both inputs are now plumbed and live at the call sites (Ops-granted
+/// `sim_access` flag: `StudentProfile.simAccess`, read-only, fail-closed —
+/// see `SupabaseProfileService`; Plus entitlement: `SubscriptionService.shared
+/// .hasPlus`) — see `MyPathRootView`'s two call sites. This function still
+/// ignores both and returns `true` unconditionally: S5 flips the body to
+/// `plusEntitlement || simAccessFlag` (fail-closed), adds the teaser for users
+/// who fail it, and keeps these exact call sites. Everything that gates
+/// interview entry must route through here so S5 is a one-function change.
 enum MyPathAccess {
     /// Whether interview entry is currently enabled. Returns `true` today (open
-    /// access, pre-S5). Do not inline this check — keep the seam single.
+    /// access, pre-S5) regardless of the arguments passed in. Do not inline
+    /// this check — keep the seam single.
     static func isInterviewEntryEnabled(
         plusEntitlement: Bool = false,
         simAccessFlag: Bool = false

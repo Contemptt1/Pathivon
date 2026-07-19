@@ -158,10 +158,10 @@ struct ProfileView: View {
                 .tracking(PDS.TypeScale.eyebrowTracking)
                 .foregroundStyle(.secondary)
 
-            Text("My Path not started")
+            Text("Path Finder not started")
                 .font(PDS.TypeScale.bodyStrong)
                 .foregroundStyle(AppPalette.ink)
-            Text("Your personalized path read will be built in the Simulator tab.")
+            Text("Your personalized path read will be built in the Path Finder tab.")
                 .font(PDS.TypeScale.callout)
                 .foregroundStyle(.secondary)
         }

@@ -633,7 +633,7 @@ private struct BottomNavigationBar: View {
     private let items: [PDSBottomNavItem<AppTab>] = [
         PDSBottomNavItem(id: .home, systemImage: AppTab.home.iconName, accessibilityLabel: "Home"),
         PDSBottomNavItem(id: .explore, systemImage: AppTab.explore.iconName, accessibilityLabel: "Explore"),
-        PDSBottomNavItem(id: .simulator, systemImage: AppTab.simulator.iconName, accessibilityLabel: "Pathivon Simulator"),
+        PDSBottomNavItem(id: .simulator, systemImage: AppTab.simulator.iconName, accessibilityLabel: "Pathivon Path Finder"),
         PDSBottomNavItem(id: .dm, systemImage: AppTab.dm.iconName, accessibilityLabel: "Direct messages"),
         PDSBottomNavItem(id: .profile, systemImage: AppTab.profile.iconName, accessibilityLabel: "Profile"),
     ]

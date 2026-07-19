@@ -34,18 +34,26 @@ struct MyPathProgressHeader: View {
                 }
             }
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(AppPalette.line.opacity(1.4))
-                    Capsule()
-                        .fill(AppPalette.navy)
-                        .frame(width: max(8, geo.size.width * CGFloat(min(max(progress, 0), 1))))
+            HStack(spacing: PDS.Space.sm) {
+                PathivonDialInMark(size: PathivonPathFinderMotion.headerMarkSize, progress: progress)
+                    .animation(
+                        reduceMotion ? nil : .snappy(duration: PathivonPathFinderMotion.tickSpringResponse),
+                        value: progress
+                    )
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(AppPalette.line.opacity(1.4))
+                        Capsule()
+                            .fill(AppPalette.navy)
+                            .frame(width: max(8, geo.size.width * CGFloat(min(max(progress, 0), 1))))
+                    }
                 }
+                .frame(height: 6)
+                .animation(reduceMotion ? nil : PDS.Motion.reveal, value: progress)
+                .accessibilityElement()
+                .accessibilityLabel("Progress toward a confident read")
             }
-            .frame(height: 6)
-            .animation(reduceMotion ? nil : PDS.Motion.reveal, value: progress)
-            .accessibilityElement()
-            .accessibilityLabel("Progress toward a confident read")
         }
     }
 }

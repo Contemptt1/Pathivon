@@ -17,6 +17,7 @@ enum SchoolEmailVerificationConfig {
 struct RemoteStudentProfile {
     let profile: StudentProfile
     let isOnboarded: Bool
+    let moderationPolicy: AccountModerationPolicy
 }
 
 @MainActor
@@ -63,6 +64,7 @@ final class SupabaseProfileService: ProfileServicing {
         let alternativePaths = alternativePathsResponse.value
             .filter { !$0.pathLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let preferredLocation = resolvedPreferredLocation(from: profileRow.preferredRegion)
+        let moderationPolicy = await fetchModerationPolicy(for: authUserID)
 
         return RemoteStudentProfile(
             profile: StudentProfile(
@@ -91,14 +93,43 @@ final class SupabaseProfileService: ProfileServicing {
                 preferredLocationState: preferredLocation.state,
                 preferredLocationCity: preferredLocation.city,
                 willingToRelocate: profileRow.willingToRelocate,
-                costSensitivity: profileRow.costSensitivity
+                costSensitivity: profileRow.costSensitivity,
+                simAccess: profileRow.simAccess
             ),
-            isOnboarded: profileRow.isOnboarded
+            isOnboarded: profileRow.isOnboarded,
+            moderationPolicy: moderationPolicy
         )
     }
 
+    /// The moderation migration is review-only today. Until it exists, this
+    /// narrow read fails independently and preserves current app behavior.
+    /// Once the migration is applied, the same build begins enforcing it.
+    private func fetchModerationPolicy(for authUserID: UUID) async -> AccountModerationPolicy {
+        do {
+            let response: PostgrestResponse<[UserModerationRow]> = try await client
+                .from("user_profiles")
+                .select("account_access_state,account_restriction_expires_at,posting_restricted_until,distribution_level,audience_level")
+                .eq("auth_user_id", value: authUserID.uuidString)
+                .limit(1)
+                .execute()
+
+            guard let row = response.value.first else { return .unrestricted }
+            return AccountModerationPolicy(
+                accessState: row.accountAccessState,
+                restrictionExpiresAt: row.accountRestrictionExpiresAt,
+                postingRestrictedUntil: row.postingRestrictedUntil,
+                distributionLevel: row.distributionLevel,
+                audienceLevel: row.audienceLevel
+            )
+        } catch {
+            return .unrestricted
+        }
+    }
+
     func saveProfile(_ profile: StudentProfile, isOnboarded: Bool, for authUserID: UUID) async throws {
-        let profileRow = UserProfileRow(
+        // `sim_access` is intentionally absent from `UserProfileWriteRow` (see
+        // its doc comment) — this upsert can never clobber an Ops-console grant.
+        let profileRow = UserProfileWriteRow(
             authUserID: authUserID,
             fullName: [profile.firstName, profile.middleInitial, profile.lastName]
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -342,7 +373,118 @@ final class DemoProfileService: ProfileServicing {
     func markSchoolEmailVerified(at date: Date, for authUserID: UUID) async throws {}
 }
 
-private struct UserProfileRow: Codable {
+/// Read-only view of a `user_profiles` row. **Decodable only, by design** —
+/// this type must never be used to encode a write. It carries `simAccess`,
+/// the Ops-console-granted Path Finder flag (`sim_access`); the flag is
+/// founder-managed via an admin client (PathivonOps), so the client only
+/// ever reads it here. See `UserProfileWriteRow` below for the type actually
+/// used on writes, which physically cannot carry this field.
+private struct UserProfileRow: Decodable {
+    let authUserID: UUID
+    let fullName: String
+    let email: String
+    let username: String?
+    let preferredName: String?
+    let avatarImageBase64: String?
+    let firstName: String
+    let lastName: String
+    let middleInitial: String
+    let dateOfBirth: String?
+    let schoolEmail: String
+    let homeCity: String?
+    let homeState: String?
+    let school: String
+    let verifiedSchoolName: String
+    let isSchoolVerified: Bool
+    let standing: String
+    let academicStartingPoint: AcademicStartingPoint?
+    let currentMajor: String?
+    let alternateMajor: String
+    let alternateMajorType: AcademicPathType
+    let graduationYear: String
+    let careerInterests: String
+    let primaryGoal: String
+    let preferredRegion: String
+    let willingToRelocate: RelocationPreference?
+    let costSensitivity: CostSensitivity?
+    let isOnboarded: Bool
+    /// Ops-granted Path Finder access (simulator-remodel plan §7·c, S5 seam).
+    /// Fail-closed: absent, null, or unreadable (e.g. the column doesn't
+    /// exist yet in a given environment) all decode to `false`.
+    let simAccess: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case authUserID = "auth_user_id"
+        case fullName = "full_name"
+        case email
+        case username
+        case preferredName = "preferred_name"
+        case avatarImageBase64 = "avatar_image_base64"
+        case firstName = "first_name"
+        case lastName = "last_name"
+        case middleInitial = "middle_initial"
+        case dateOfBirth = "date_of_birth"
+        case schoolEmail = "school_email"
+        case homeCity = "home_city"
+        case homeState = "home_state"
+        case school
+        case verifiedSchoolName = "verified_school_name"
+        case isSchoolVerified = "is_school_verified"
+        case standing
+        case academicStartingPoint = "academic_starting_point"
+        case currentMajor = "current_major"
+        case alternateMajor = "alternate_major"
+        case alternateMajorType = "alternate_major_type"
+        case graduationYear = "graduation_year"
+        case careerInterests = "career_interests"
+        case primaryGoal = "primary_goal"
+        case preferredRegion = "preferred_region"
+        case willingToRelocate = "willing_to_relocate"
+        case costSensitivity = "cost_sensitivity"
+        case isOnboarded = "is_onboarded"
+        case simAccess = "sim_access"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        authUserID = try container.decode(UUID.self, forKey: .authUserID)
+        fullName = try container.decode(String.self, forKey: .fullName)
+        email = try container.decode(String.self, forKey: .email)
+        username = try container.decodeIfPresent(String.self, forKey: .username)
+        preferredName = try container.decodeIfPresent(String.self, forKey: .preferredName)
+        avatarImageBase64 = try container.decodeIfPresent(String.self, forKey: .avatarImageBase64)
+        firstName = try container.decode(String.self, forKey: .firstName)
+        lastName = try container.decode(String.self, forKey: .lastName)
+        middleInitial = try container.decode(String.self, forKey: .middleInitial)
+        dateOfBirth = try container.decodeIfPresent(String.self, forKey: .dateOfBirth)
+        schoolEmail = try container.decode(String.self, forKey: .schoolEmail)
+        homeCity = try container.decodeIfPresent(String.self, forKey: .homeCity)
+        homeState = try container.decodeIfPresent(String.self, forKey: .homeState)
+        school = try container.decode(String.self, forKey: .school)
+        verifiedSchoolName = try container.decode(String.self, forKey: .verifiedSchoolName)
+        isSchoolVerified = try container.decode(Bool.self, forKey: .isSchoolVerified)
+        standing = try container.decode(String.self, forKey: .standing)
+        academicStartingPoint = try container.decodeIfPresent(AcademicStartingPoint.self, forKey: .academicStartingPoint)
+        currentMajor = try container.decodeIfPresent(String.self, forKey: .currentMajor)
+        alternateMajor = try container.decode(String.self, forKey: .alternateMajor)
+        alternateMajorType = try container.decode(AcademicPathType.self, forKey: .alternateMajorType)
+        graduationYear = try container.decode(String.self, forKey: .graduationYear)
+        careerInterests = try container.decode(String.self, forKey: .careerInterests)
+        primaryGoal = try container.decode(String.self, forKey: .primaryGoal)
+        preferredRegion = try container.decode(String.self, forKey: .preferredRegion)
+        willingToRelocate = try container.decodeIfPresent(RelocationPreference.self, forKey: .willingToRelocate)
+        costSensitivity = try container.decodeIfPresent(CostSensitivity.self, forKey: .costSensitivity)
+        isOnboarded = try container.decode(Bool.self, forKey: .isOnboarded)
+        simAccess = (try? container.decodeIfPresent(Bool.self, forKey: .simAccess)) ?? false
+    }
+}
+
+/// Write payload for a `user_profiles` upsert. Deliberately a **separate type**
+/// from `UserProfileRow`, with no `simAccess` property at all — `sim_access`
+/// is granted/revoked only by the founder via the PathivonOps console (an
+/// admin Supabase client), so it must be structurally impossible for a client
+/// upsert to carry any value for it, stale or otherwise.
+private struct UserProfileWriteRow: Encodable {
     let authUserID: UUID
     let fullName: String
     let email: String
@@ -408,6 +550,22 @@ private struct UsernameRow: Decodable {
     let username: String?
 }
 
+private struct UserModerationRow: Decodable {
+    let accountAccessState: AccountAccessState
+    let accountRestrictionExpiresAt: Date?
+    let postingRestrictedUntil: Date?
+    let distributionLevel: ContentDistributionLevel
+    let audienceLevel: ContentAudienceLevel
+
+    enum CodingKeys: String, CodingKey {
+        case accountAccessState = "account_access_state"
+        case accountRestrictionExpiresAt = "account_restriction_expires_at"
+        case postingRestrictedUntil = "posting_restricted_until"
+        case distributionLevel = "distribution_level"
+        case audienceLevel = "audience_level"
+    }
+}
+
 private struct AlternativePathRow: Codable {
     let authUserID: UUID
     let position: Int
@@ -421,4 +579,3 @@ private struct AlternativePathRow: Codable {
         case pathType = "path_type"
     }
 }
-

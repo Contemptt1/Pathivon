@@ -41,54 +41,9 @@ struct PathivonLoadingView: View {
 // destination. Key lesson carried over from the score-ring intro this
 // replaces: fixed-size shapes animated only via transforms (`offset`,
 // `scaleEffect`) composite on the GPU without per-frame layout/mask
-// re-evaluation, which is what hitched on device the first time.
-/// The splash sheet with the triangular iris punched through it: a single
-/// even-odd fill (screen rect + the inner triangle scaled about its own
-/// centroid). Replaces a mask/`destinationOut` compositing stack that
-/// rendered the hole at the wrong scale on device — with one shape the hole
-/// geometry comes from the same constants as the strokes, so the inner
-/// stroke stays glued to the hole edge by construction. The path is seven
-/// points; re-evaluating it per frame is negligible.
-private struct PathivonIrisSheetShape: Shape {
-    var holeScale: CGFloat
-    let markBase: CGFloat
-
-    var animatableData: CGFloat {
-        get { holeScale }
-        set { holeScale = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let square = CGRect(
-            x: rect.midX - markBase / 2,
-            y: rect.midY - markBase / 2,
-            width: markBase,
-            height: markBase
-        )
-        let anchor = CGPoint(
-            x: square.minX + PathivonLogoGeometry.innerCentroid.x * markBase,
-            y: square.minY + PathivonLogoGeometry.innerCentroid.y * markBase
-        )
-        func scaled(_ unit: CGPoint) -> CGPoint {
-            let p = CGPoint(
-                x: square.minX + unit.x * markBase,
-                y: square.minY + unit.y * markBase
-            )
-            return CGPoint(
-                x: anchor.x + (p.x - anchor.x) * holeScale,
-                y: anchor.y + (p.y - anchor.y) * holeScale
-            )
-        }
-
-        var path = Path()
-        path.addRect(rect)
-        path.move(to: scaled(PathivonLogoGeometry.innerApex))
-        path.addLine(to: scaled(PathivonLogoGeometry.innerBottomLeft))
-        path.addLine(to: scaled(PathivonLogoGeometry.innerBottomRight))
-        path.closeSubpath()
-        return path
-    }
-}
+// re-evaluation, which is what hitched on device the first time. The iris
+// sheet itself is `PathivonIrisSheetShape`, shared from `PathivonLogoKit.swift`
+// so the launch intro and the Path Finder reveal use one implementation.
 
 struct PathivonIntroTransitionView<Destination: View>: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion

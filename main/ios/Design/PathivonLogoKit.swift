@@ -96,6 +96,56 @@ struct PathivonLogoEdgeShape: Shape {
     }
 }
 
+/// The splash sheet with the triangular iris punched through it: a single
+/// even-odd fill (screen rect + the inner triangle scaled about its own
+/// centroid). Shared by the launch intro (`PathivonIntroTransitionView`) and
+/// the Path Finder reveal (`MyPathComputeRevealStage`) so there is exactly one
+/// implementation. Replaces a mask/`destinationOut` compositing stack that
+/// rendered the hole at the wrong scale on device (lesson 2026-07-11) — with
+/// one shape the hole geometry comes from the same constants as the strokes,
+/// so the inner stroke stays glued to the hole edge by construction. The path
+/// is seven points; re-evaluating it per frame is negligible.
+struct PathivonIrisSheetShape: Shape {
+    var holeScale: CGFloat
+    let markBase: CGFloat
+
+    var animatableData: CGFloat {
+        get { holeScale }
+        set { holeScale = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let square = CGRect(
+            x: rect.midX - markBase / 2,
+            y: rect.midY - markBase / 2,
+            width: markBase,
+            height: markBase
+        )
+        let anchor = CGPoint(
+            x: square.minX + PathivonLogoGeometry.innerCentroid.x * markBase,
+            y: square.minY + PathivonLogoGeometry.innerCentroid.y * markBase
+        )
+        func scaled(_ unit: CGPoint) -> CGPoint {
+            let p = CGPoint(
+                x: square.minX + unit.x * markBase,
+                y: square.minY + unit.y * markBase
+            )
+            return CGPoint(
+                x: anchor.x + (p.x - anchor.x) * holeScale,
+                y: anchor.y + (p.y - anchor.y) * holeScale
+            )
+        }
+
+        var path = Path()
+        path.addRect(rect)
+        path.move(to: scaled(PathivonLogoGeometry.innerApex))
+        path.addLine(to: scaled(PathivonLogoGeometry.innerBottomLeft))
+        path.addLine(to: scaled(PathivonLogoGeometry.innerBottomRight))
+        path.closeSubpath()
+        return path
+    }
+}
+
 /// The six edges of the mark paired with the travel direction each slides in
 /// along during the intro assembly (animation plan §4). Direction vectors
 /// are unit vectors along each edge's own extended line — by construction no
@@ -214,6 +264,36 @@ enum PathivonWelcomeTiming {
     static let reducedMotionCrossFade: Double = 0.25
 }
 
+/// Timing/geometry constants for the Path Finder motion system (animation
+/// plan `animation-pathfinder.md` §5) — seeking entry, dial-in ticks, lock-in,
+/// and iris reveal. All adjustable; report final values back to Luke after
+/// any tuning pass.
+enum PathivonPathFinderMotion {
+    // Entry — seeking (§3a).
+    static let seekAmplitude: Double = 6
+    static let seekPeriod: Double = 3.0
+    static let entryMarkSize: CGFloat = 56
+
+    // Questions — dial-in ticks (§3b).
+    static let headerMarkSize: CGFloat = 22
+    static let tickSpringResponse: Double = 0.35
+
+    // Lock-in → iris reveal (§3d).
+    static let lockInDuration: Double = 0.5
+    static let lockInOvershoot: Double = 4
+    static let irisOpenDuration: Double = 0.18
+    static let irisExpandDuration: Double = 0.50
+    static let strokeFadeDelay: Double = 0.22
+    static let strokeFadeDuration: Double = 0.26
+
+    // Reduce motion.
+    static let reducedMotionCrossFade: Double = 0.15
+
+    static var irisCurve: Animation {
+        .timingCurve(0.32, 0, 0.12, 1, duration: irisExpandDuration)
+    }
+}
+
 /// Static formed mark — both triangles stroked, light/dark adaptive. Caller
 /// supplies an explicit `size` (no internal GeometryReader) so the stroke
 /// width is resolved once per render, not recomputed from live layout.
@@ -327,6 +407,81 @@ struct PathivonSpinner: View {
     }
 }
 
+/// Entry seeking mark (animation plan §3a) — the instrument quietly
+/// searching. Inner triangle oscillates ±`seekAmplitude` about its own
+/// centroid, ease-in-out, full period `seekPeriod`, autoreversing forever.
+/// Outer triangle stays static. Reduce motion: fully static mark, no
+/// oscillation.
+struct PathivonSeekingMark: View {
+    var size: CGFloat
+    var colorOverride: Color? = nil
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var innerAngle: Double = -PathivonPathFinderMotion.seekAmplitude
+
+    private var strokeColor: Color {
+        colorOverride ?? (colorScheme == .dark ? Color.white : AppPalette.navy)
+    }
+
+    var body: some View {
+        Group {
+            if reduceMotion {
+                PathivonLogoMark(size: size, colorOverride: colorOverride)
+            } else {
+                let width = PathivonLogoGeometry.strokeWidth(forMarkSize: size)
+                ZStack {
+                    PathivonTriangleShape(kind: .outer)
+                        .stroke(strokeColor, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                    PathivonTriangleShape(kind: .inner)
+                        .stroke(strokeColor, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                        .rotationEffect(.degrees(innerAngle), anchor: PathivonLogoGeometry.innerCentroid)
+                }
+                .frame(width: size, height: size)
+                .onAppear {
+                    withAnimation(
+                        .easeInOut(duration: PathivonPathFinderMotion.seekPeriod / 2)
+                            .repeatForever(autoreverses: true)
+                    ) {
+                        innerAngle = PathivonPathFinderMotion.seekAmplitude
+                    }
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Header dial-in mark (animation plan §3b) — sits beside the interview's
+/// progress bar. Inner triangle rotation tracks `progress × 360°` about its
+/// own centroid, so it completes exactly one revolution as the interview
+/// completes. Outer triangle stays static. The caller drives the animation
+/// by wrapping the `progress` change in an `.animation(_:value:)` (spring,
+/// `tickSpringResponse`); reduce motion callers should disable that
+/// animation so the rotation jumps instead of easing.
+struct PathivonDialInMark: View {
+    var size: CGFloat
+    var progress: Double
+    var colorOverride: Color? = nil
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var strokeColor: Color {
+        colorOverride ?? (colorScheme == .dark ? Color.white : AppPalette.navy)
+    }
+
+    var body: some View {
+        let width = PathivonLogoGeometry.strokeWidth(forMarkSize: size)
+        ZStack {
+            PathivonTriangleShape(kind: .outer)
+                .stroke(strokeColor, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            PathivonTriangleShape(kind: .inner)
+                .stroke(strokeColor, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                .rotationEffect(.degrees(progress * 360), anchor: PathivonLogoGeometry.innerCentroid)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 #Preview("Mark — Light") {
     PathivonLogoMark(size: 120)
         .padding(40)
@@ -346,6 +501,26 @@ struct PathivonSpinner: View {
         PathivonSpinner(size: .regular)
         PathivonSpinner(size: .large)
         PathivonSpinner(diameter: 96)
+    }
+    .padding(40)
+    .background(AppPalette.pageBackground)
+}
+
+#Preview("Seeking mark") {
+    VStack(spacing: 24) {
+        PathivonSeekingMark(size: PathivonPathFinderMotion.entryMarkSize)
+        PathivonSeekingMark(size: PathivonPathFinderMotion.headerMarkSize)
+    }
+    .padding(40)
+    .background(AppPalette.pageBackground)
+}
+
+#Preview("Dial-in mark") {
+    HStack(spacing: 24) {
+        PathivonDialInMark(size: PathivonPathFinderMotion.headerMarkSize, progress: 0.0)
+        PathivonDialInMark(size: PathivonPathFinderMotion.headerMarkSize, progress: 0.35)
+        PathivonDialInMark(size: PathivonPathFinderMotion.headerMarkSize, progress: 0.75)
+        PathivonDialInMark(size: PathivonPathFinderMotion.headerMarkSize, progress: 1.0)
     }
     .padding(40)
     .background(AppPalette.pageBackground)
