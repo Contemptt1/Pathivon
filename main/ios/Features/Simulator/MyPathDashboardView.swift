@@ -1,13 +1,14 @@
 import SwiftUI
 
-// MARK: - My Path living dashboard (simulator remodel S4-B, plan §6)
+// MARK: - My Path living dashboard (simulator remodel S4-B/S4-C, plan §6)
 //
 // The `active`-state container for the Simulator tab: an ordered PDS scroll of
-// modules. S4-B ships MODULE 1 ONLY — path read + match meter + alternatives
-// drill-down (plan §6·1). Modules 2–4 (field pulse, trend line, check-in card)
-// are LATER slices; this container is structured so they insert as ordered
-// siblings, one line each, when their own slices land. Calm density: an absent
-// module simply isn't there — no placeholder UI.
+// modules. S4-B shipped MODULE 1 — path read + match meter + alternatives
+// drill-down (plan §6·1). S4-C adds MODULE 2 — field pulse (plan §6·2).
+// Modules 3–4 (trend line, check-in card) are LATER slices; this container is
+// structured so they insert as ordered siblings, one line each, when their own
+// slices land. Calm density: an absent module simply isn't there — no
+// placeholder UI.
 //
 // This same view is also the reveal surface (plan §5·h): `MyPathComputeRevealStage`
 // (`MyPathInterviewView.swift`) mounts it under the iris transition with
@@ -17,6 +18,7 @@ import SwiftUI
 // (`MyPathRevealView.swift`) and is untouched here; this view only adds the
 // scroll shell, the honesty footnote, and the drill-down push.
 struct MyPathDashboardView: View {
+    @ObservedObject var session: AppSession
     let read: MyPathRead
     let firstName: String
     var anchorType: AcademicPathType = .major
@@ -45,8 +47,21 @@ struct MyPathDashboardView: View {
                         onSelect: { select($0) }
                     )
 
+                    // MARK: Module 2 — field pulse (plan §6·2)
+                    //
+                    // `isReveal`-gated: the reveal (`MyPathComputeRevealStage`) mounts
+                    // this same view under the iris transition specifically to keep
+                    // that moment focused on the read landing (plan §5·h — "the reveal
+                    // IS the dashboard's first render... the companion surface is the
+                    // thing they remember, not a modal"). Field pulse is a
+                    // return-visit module — "coming back a week later and finding it
+                    // still working for you" (plan §1) — not part of the reveal beat,
+                    // so it renders only on later dashboard visits (`isReveal == false`).
+                    if !isReveal {
+                        MyPathFieldPulseModule(session: session, cluster: read.anchor.cluster)
+                    }
+
                     // Later slices insert here as ordered siblings, one line each:
-                    // MyPathFieldPulseModule(...)  — Module 2, field pulse (plan §6·2)
                     // MyPathTrendLineModule(...)   — Module 3, trend line (plan §6·3)
                     // MyPathCheckInCard(...)       — Module 4, check-in card (plan §6·4)
 

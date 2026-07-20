@@ -35,6 +35,7 @@ struct MyPathRootView: View {
                     .padding(.top, topContentInset)
             } else if let debugRead = debugDashboardRead {
                 MyPathDashboardView(
+                    session: session,
                     read: debugRead,
                     firstName: debugDashboardFirstName,
                     anchorType: .major,
@@ -62,6 +63,7 @@ struct MyPathRootView: View {
         case .active:
             if let read = session.currentMyPathRead() {
                 MyPathDashboardView(
+                    session: session,
                     read: read,
                     firstName: session.profile.firstName,
                     anchorType: session.myPath.anchor?.type ?? .major,
@@ -142,6 +144,22 @@ struct MyPathRootView: View {
             let fixtureSession = MyPathDebugFixtures.filledSession(strong: true)
             let planner = MyPathInterviewPlanner(pool: pool, engine: session.myPathEngine, insights: session.explorePathInsights)
             debugDashboardRead = planner.read(base: .debugAutoLoginStudent, session: fixtureSession)
+            debugDashboardFirstName = fixtureSession.firstName
+        } else if args.contains("-PathivonDebugMyPathFieldPulseEmpty") {
+            // Same active-dashboard fixture as -PathivonDebugMyPathDashboard
+            // (module 2, plan §6·2), but with the anchor's resolved cluster
+            // cleared — the real code path an undecided/unmapped major hits
+            // (`MajorTaxonomy.cluster` fails closed to `nil`), which
+            // `MyPathFieldPulseModule` also treats as its honest empty state
+            // ("A quiet week in your field"). Screenshotting the empty state
+            // this way exercises the real nil-cluster branch rather than a
+            // mocked flag, since the seed market-update tags currently
+            // overlap every cluster's `contentTags` (no natural zero-match
+            // fixture exists yet).
+            let fixtureSession = MyPathDebugFixtures.filledSession(strong: true)
+            let planner = MyPathInterviewPlanner(pool: pool, engine: session.myPathEngine, insights: session.explorePathInsights)
+            let read = planner.read(base: .debugAutoLoginStudent, session: fixtureSession)
+            debugDashboardRead = MyPathDebugFixtures.withoutCluster(read)
             debugDashboardFirstName = fixtureSession.firstName
         } else if args.contains("-PathivonDebugMyPathReveal") {
             present({ $0.debugForceReveal() }, session: MyPathDebugFixtures.filledSession(strong: true), stage: .question)
@@ -235,6 +253,34 @@ enum MyPathDebugFixtures {
             s.currentIndex = idx
         }
         return s
+    }
+
+    /// Rebuilds `read` with its anchor's resolved cluster cleared, leaving
+    /// every other computed field untouched. Used only to screenshot the
+    /// field pulse module's honest empty state (plan §6·2) over the real
+    /// nil-cluster branch (`MyPathFieldPulseModule.relevantUpdates`),
+    /// standing in for an undecided/unmapped-major account.
+    static func withoutCluster(_ read: MyPathRead) -> MyPathRead {
+        let anchor = read.anchor
+        let clusterlessAnchor = MyPathMatch(
+            id: anchor.id,
+            label: anchor.label,
+            type: anchor.type,
+            cluster: nil,
+            dimensions: anchor.dimensions,
+            weights: anchor.weights,
+            matchPercent: anchor.matchPercent,
+            tier: anchor.tier,
+            rationale: anchor.rationale,
+            tradeoffs: anchor.tradeoffs,
+            sources: anchor.sources
+        )
+        return MyPathRead(
+            anchor: clusterlessAnchor,
+            alternatives: read.alternatives,
+            strongMatchFound: read.strongMatchFound,
+            widened: read.widened
+        )
     }
 }
 #endif
