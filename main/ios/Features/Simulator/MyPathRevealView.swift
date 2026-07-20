@@ -1,12 +1,16 @@
 import SwiftUI
 
-// MARK: - My Path read + reveal (simulator remodel S3, plan §5·h, §6·1)
+// MARK: - My Path read module (simulator remodel S3 reveal → S4-B dashboard
+// Module 1, plan §5·h, §6·1)
 //
 // The reveal IS the first render of the My Path active surface (plan §5·h): the
 // match meter animates in, the conditional read + rationale + ranked
 // alternatives land, and the user is left ON their dashboard — not in a modal.
-// The SAME view renders the persistent ACTIVE state afterward (S4 extends the
-// dashboard around it). Honest throughout: the tier is never inflated; a
+// This view is MODULE 1 of the living dashboard (`MyPathDashboardView`
+// composes it as the anchor, top module): the match meter, conditional
+// headline, top rationale, and ranked alternatives — tapping the anchor or an
+// alternative calls `onSelect`, which the dashboard container turns into the
+// drill-down push. Honest throughout: the tier is never inflated; a
 // non-strong read is framed with "what would strengthen this," never doom.
 
 /// Tier → semantic color (plan §4: ≥70 green / 40–69 yellow / <40 red).
@@ -18,7 +22,7 @@ private func tierColor(_ tier: MatchTier) -> Color {
     }
 }
 
-struct MyPathReadResultView: View {
+struct MyPathReadModule: View {
     let read: MyPathRead
     let firstName: String
     var anchorType: AcademicPathType = .major
@@ -30,7 +34,10 @@ struct MyPathReadResultView: View {
     /// §3d·3). Defaults to `true`, so the dashboard/non-reveal path and any
     /// direct reveal caller behave exactly as before.
     var meterFillTrigger: Bool = true
-    var onDone: (() -> Void)? = nil
+    /// Drill-down (plan §6·1 — absorbs old Compare's "show your work" job).
+    /// Called with the anchor or an alternative when tapped; the dashboard
+    /// container owns the actual navigation.
+    var onSelect: ((MyPathMatch) -> Void)? = nil
 
     @State private var animatedPercent: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -38,35 +45,17 @@ struct MyPathReadResultView: View {
     private var anchor: MyPathMatch { read.anchor }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: PDS.Space.xl) {
-                    header
-                    meterCard
-                    rationaleCard
-                    if !read.strongMatchFound {
-                        strengthenCard
-                    }
-                    if !read.alternatives.isEmpty {
-                        alternativesSection
-                    }
-                    honestyFootnote
-                }
-                .padding(.horizontal, PDS.Space.screenH)
-                .padding(.top, PDS.Space.lg)
-                .padding(.bottom, PDS.Space.xxxl)
+        VStack(alignment: .leading, spacing: PDS.Space.xl) {
+            header
+            meterCard
+            rationaleCard
+            if !read.strongMatchFound {
+                strengthenCard
             }
-
-            if let onDone {
-                VStack {
-                    Button(action: onDone) { Text("Go to my path") }
-                        .pdsButton(.primary)
-                }
-                .padding(.horizontal, PDS.Space.screenH)
-                .padding(.vertical, PDS.Space.lg)
+            if !read.alternatives.isEmpty {
+                alternativesSection
             }
         }
-        .screenBackground()
         .onAppear(perform: animateIn)
         .onChange(of: meterFillTrigger) { _, _ in animateIn() }
     }
@@ -109,10 +98,22 @@ struct MyPathReadResultView: View {
                         .font(PDS.TypeScale.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                    if onSelect != nil {
+                        HStack(spacing: 4) {
+                            Text("See the full read")
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .font(PDS.TypeScale.label)
+                        .foregroundStyle(AppPalette.navy)
+                    }
                 }
             }
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
+        .onTapGesture { onSelect?(anchor) }
+        .accessibilityAddTraits(onSelect != nil ? .isButton : [])
     }
 
     private var badgeTone: PDSStatusBadge.Tone {
@@ -221,37 +222,41 @@ struct MyPathReadResultView: View {
                 .font(PDS.TypeScale.sectionTitle)
                 .foregroundStyle(AppPalette.ink)
             ForEach(read.alternatives.prefix(4)) { alt in
-                HStack(spacing: PDS.Space.md) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(alt.label)
-                            .font(PDS.TypeScale.bodyStrong)
-                            .foregroundStyle(AppPalette.ink)
-                        Text("\(alt.tier.title) match")
-                            .font(PDS.TypeScale.label)
-                            .foregroundStyle(.secondary)
+                Button {
+                    onSelect?(alt)
+                } label: {
+                    HStack(spacing: PDS.Space.md) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(alt.label)
+                                .font(PDS.TypeScale.bodyStrong)
+                                .foregroundStyle(AppPalette.ink)
+                            Text("\(alt.tier.title) match")
+                                .font(PDS.TypeScale.label)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("\(alt.matchPercent)%")
+                            .font(PDS.TypeScale.mono)
+                            .foregroundStyle(tierColor(alt.tier))
+                        if onSelect != nil {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
                     }
-                    Spacer()
-                    Text("\(alt.matchPercent)%")
-                        .font(PDS.TypeScale.mono)
-                        .foregroundStyle(tierColor(alt.tier))
+                    .padding(.horizontal, PDS.Space.lg)
+                    .padding(.vertical, PDS.Space.md)
+                    .background(AppPalette.surfaceRaised)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
+                            .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, PDS.Space.lg)
-                .padding(.vertical, PDS.Space.md)
-                .background(AppPalette.surfaceRaised)
-                .overlay(
-                    RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous)
-                        .stroke(AppPalette.line, lineWidth: PDS.Border.hairline)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: PDS.Radius.md, style: .continuous))
+                .buttonStyle(.plain)
             }
         }
-    }
-
-    private var honestyFootnote: some View {
-        Text("Pathivon is a structured, deterministic read — not advice and not a guarantee. It updates as your field's data and your own answers change.")
-            .font(PDS.TypeScale.label)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Animation

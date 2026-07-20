@@ -17,6 +17,11 @@ struct MyPathRootView: View {
     /// DEBUG screenshot hooks render the interview INLINE (not via the cover),
     /// so headless captures don't race the cover's presentation animation.
     @State private var debugInterviewViewModel: MyPathInterviewViewModel?
+    /// `-PathivonDebugMyPathDashboard`: renders the active dashboard inline with
+    /// a seeded strong read (reused `MyPathDebugFixtures`), for headless
+    /// screenshots of the S4-B dashboard without a real account/interview run.
+    @State private var debugDashboardRead: MyPathRead?
+    @State private var debugDashboardFirstName = ""
 
     var body: some View {
         Group {
@@ -28,6 +33,14 @@ struct MyPathRootView: View {
                 // tab states get.
                 MyPathInterviewView(viewModel: debugVM, session: session)
                     .padding(.top, topContentInset)
+            } else if let debugRead = debugDashboardRead {
+                MyPathDashboardView(
+                    read: debugRead,
+                    firstName: debugDashboardFirstName,
+                    anchorType: .major,
+                    isReveal: false
+                )
+                .padding(.top, topContentInset)
             } else {
                 content
             }
@@ -48,7 +61,7 @@ struct MyPathRootView: View {
         switch session.myPath.lifecycleState {
         case .active:
             if let read = session.currentMyPathRead() {
-                MyPathReadResultView(
+                MyPathDashboardView(
                     read: read,
                     firstName: session.profile.firstName,
                     anchorType: session.myPath.anchor?.type ?? .major,
@@ -120,7 +133,17 @@ struct MyPathRootView: View {
             debugInterviewViewModel = vm
         }
 
-        if args.contains("-PathivonDebugMyPathReveal") {
+        if args.contains("-PathivonDebugMyPathDashboard") {
+            // Active dashboard, inline, seeded strong — headless screenshots of
+            // the S4-B container + Module 1 without a real interview run.
+            // `-PathivonDebugMyPathDashboardDetail` (checked inside
+            // `MyPathDashboardView` itself) additionally auto-presents the
+            // alternatives drill-down, since `xcrun simctl` can't drive a tap.
+            let fixtureSession = MyPathDebugFixtures.filledSession(strong: true)
+            let planner = MyPathInterviewPlanner(pool: pool, engine: session.myPathEngine, insights: session.explorePathInsights)
+            debugDashboardRead = planner.read(base: .debugAutoLoginStudent, session: fixtureSession)
+            debugDashboardFirstName = fixtureSession.firstName
+        } else if args.contains("-PathivonDebugMyPathReveal") {
             present({ $0.debugForceReveal() }, session: MyPathDebugFixtures.filledSession(strong: true), stage: .question)
         } else if args.contains("-PathivonDebugMyPathRevealWeak") {
             present({ $0.debugForceReveal() }, session: MyPathDebugFixtures.filledSession(strong: false), stage: .question)

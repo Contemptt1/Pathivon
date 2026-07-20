@@ -237,7 +237,7 @@ struct MyPathComputeRevealStage: View {
     var body: some View {
         ZStack {
             if let read = viewModel.read {
-                MyPathReadResultView(
+                MyPathDashboardView(
                     read: read,
                     firstName: viewModel.firstName,
                     anchorType: session.myPath.anchor?.type ?? .major,

@@ -1,0 +1,258 @@
+import SwiftUI
+
+// MARK: - My Path living dashboard (simulator remodel S4-B, plan §6)
+//
+// The `active`-state container for the Simulator tab: an ordered PDS scroll of
+// modules. S4-B ships MODULE 1 ONLY — path read + match meter + alternatives
+// drill-down (plan §6·1). Modules 2–4 (field pulse, trend line, check-in card)
+// are LATER slices; this container is structured so they insert as ordered
+// siblings, one line each, when their own slices land. Calm density: an absent
+// module simply isn't there — no placeholder UI.
+//
+// This same view is also the reveal surface (plan §5·h): `MyPathComputeRevealStage`
+// (`MyPathInterviewView.swift`) mounts it under the iris transition with
+// `isReveal: true` and a deferred `meterFillTrigger` — the reveal IS the
+// dashboard's first render, so the companion surface is what the user
+// remembers, not a modal. That contract lives inside `MyPathReadModule`
+// (`MyPathRevealView.swift`) and is untouched here; this view only adds the
+// scroll shell, the honesty footnote, and the drill-down push.
+struct MyPathDashboardView: View {
+    let read: MyPathRead
+    let firstName: String
+    var anchorType: AcademicPathType = .major
+    var isReveal: Bool = false
+    var meterFillTrigger: Bool = true
+    var onDone: (() -> Void)? = nil
+
+    /// `MyPathMatch` isn't `Hashable` (its dimension/weight/source payloads
+    /// aren't), so the drill-down push uses the codebase's `isPresented:`
+    /// navigation idiom (matches `FeedContentCard`'s `showingPostDetail`)
+    /// rather than `navigationDestination(item:)`.
+    @State private var selectedMatch: MyPathMatch?
+    @State private var showingMatchDetail = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: PDS.Space.xl) {
+                    // MARK: Module 1 — path read + match meter (plan §6·1)
+                    MyPathReadModule(
+                        read: read,
+                        firstName: firstName,
+                        anchorType: anchorType,
+                        isReveal: isReveal,
+                        meterFillTrigger: meterFillTrigger,
+                        onSelect: { select($0) }
+                    )
+
+                    // Later slices insert here as ordered siblings, one line each:
+                    // MyPathFieldPulseModule(...)  — Module 2, field pulse (plan §6·2)
+                    // MyPathTrendLineModule(...)   — Module 3, trend line (plan §6·3)
+                    // MyPathCheckInCard(...)       — Module 4, check-in card (plan §6·4)
+
+                    honestyFootnote
+                }
+                .padding(.horizontal, PDS.Space.screenH)
+                .padding(.top, PDS.Space.lg)
+                .padding(.bottom, PDS.Space.xxxl)
+            }
+
+            if let onDone {
+                VStack {
+                    Button(action: onDone) { Text("Go to my path") }
+                        .pdsButton(.primary)
+                }
+                .padding(.horizontal, PDS.Space.screenH)
+                .padding(.vertical, PDS.Space.lg)
+            }
+        }
+        .screenBackground()
+        .navigationDestination(isPresented: $showingMatchDetail) {
+            if let selectedMatch {
+                MyPathAlternativeDetailView(match: selectedMatch)
+            }
+        }
+        #if DEBUG
+        .task { applyDebugDetailHookIfNeeded() }
+        #endif
+    }
+
+    private func select(_ match: MyPathMatch) {
+        selectedMatch = match
+        showingMatchDetail = true
+    }
+
+    private var honestyFootnote: some View {
+        Text("Pathivon is a structured, deterministic read — not advice and not a guarantee. It updates as your field's data and your own answers change.")
+            .font(PDS.TypeScale.label)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: DEBUG — headless drill-down verification
+    //
+    // `xcrun simctl` can't drive a tap for screenshot verification, so this
+    // second debug arg auto-presents the drill-down (preferring the top
+    // alternative, falling back to the anchor) — the same push a real tap
+    // triggers via `select(_:)`. DEBUG-only; never compiled into release.
+    #if DEBUG
+    private func applyDebugDetailHookIfNeeded() {
+        guard ProcessInfo.processInfo.arguments.contains("-PathivonDebugMyPathDashboardDetail") else { return }
+        select(read.alternatives.first ?? read.anchor)
+    }
+    #endif
+}
+
+// MARK: - Alternatives drill-down (plan §6·1 — absorbs old Compare's "show
+// your work" job)
+//
+// Full rationale, tradeoffs, and citations for one path — the anchor itself or
+// any ranked alternative. Same PDS styling as the dashboard; honest, conditional
+// framing throughout (never a command).
+struct MyPathAlternativeDetailView: View {
+    let match: MyPathMatch
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: PDS.Space.xl) {
+                header
+                meterSummaryCard
+                rationaleSection
+                if !match.tradeoffs.isEmpty {
+                    tradeoffsSection
+                }
+                if !match.sources.isEmpty {
+                    sourcesSection
+                }
+            }
+            .padding(.horizontal, PDS.Space.screenH)
+            .padding(.top, PDS.Space.lg)
+            .padding(.bottom, PDS.Space.xxxl)
+        }
+        .screenBackground()
+        .navigationTitle(match.label)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.xs) {
+            Text("FULL READ")
+                .font(PDS.TypeScale.label)
+                .tracking(PDS.TypeScale.eyebrowTracking)
+                .foregroundStyle(.secondary)
+            Text(match.label)
+                .font(PDS.TypeScale.screenTitle)
+                .foregroundStyle(AppPalette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Meter summary
+
+    private var meterSummaryCard: some View {
+        PDSCard {
+            HStack(spacing: PDS.Space.lg) {
+                MyPathMatchMeter(percent: match.matchPercent, tier: match.tier)
+                VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                    PDSStatusBadge(label: "\(match.tier.title) match", tone: badgeTone)
+                    Text("If you look closely at \(match.label), here's the full read behind the number — not a command, just the data.")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var badgeTone: PDSStatusBadge.Tone {
+        switch match.tier {
+        case .strong: return .positive
+        case .moderate: return .warning
+        case .weak: return .negative
+        }
+    }
+
+    // MARK: Rationale (full, not the dashboard's top-4 preview)
+
+    private var rationaleSection: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            Text("Why this read")
+                .font(PDS.TypeScale.sectionTitle)
+                .foregroundStyle(AppPalette.ink)
+            if match.rationale.isEmpty {
+                Text("No rationale lines were generated for this path.")
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(match.rationale.enumerated()), id: \.offset) { _, line in
+                    HStack(alignment: .top, spacing: PDS.Space.sm) {
+                        Image(systemName: "circle.fill")
+                            .font(.system(size: 5))
+                            .foregroundStyle(AppPalette.navy)
+                            .padding(.top, 7)
+                        Text(line)
+                            .font(PDS.TypeScale.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Tradeoffs
+
+    private var tradeoffsSection: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            Text("Tradeoffs")
+                .font(PDS.TypeScale.sectionTitle)
+                .foregroundStyle(AppPalette.ink)
+            ForEach(Array(match.tradeoffs.enumerated()), id: \.offset) { _, line in
+                HStack(alignment: .top, spacing: PDS.Space.sm) {
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(PDS.Semantic.warning)
+                        .padding(.top, 2)
+                    Text(line)
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    // MARK: Sources — the full citation, fail-closed (never invented, plan §4)
+
+    private var sourcesSection: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.md) {
+            Text("Cited sources")
+                .font(PDS.TypeScale.sectionTitle)
+                .foregroundStyle(AppPalette.ink)
+            VStack(alignment: .leading, spacing: PDS.Space.md) {
+                ForEach(Array(match.sources.enumerated()), id: \.offset) { index, source in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(source.label)
+                            .font(PDS.TypeScale.monoSmall)
+                            .foregroundStyle(AppPalette.ink)
+                        Text(source.vintage)
+                            .font(PDS.TypeScale.label)
+                            .foregroundStyle(.secondary)
+                        if let caveat = source.caveat, !caveat.isEmpty {
+                            Text(caveat)
+                                .font(PDS.TypeScale.label)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if index != match.sources.count - 1 {
+                        PDSDivider()
+                    }
+                }
+            }
+        }
+    }
+}
