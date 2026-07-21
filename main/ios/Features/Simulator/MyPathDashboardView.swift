@@ -25,6 +25,17 @@ struct MyPathDashboardView: View {
     var isReveal: Bool = false
     var meterFillTrigger: Bool = true
     var onDone: (() -> Void)? = nil
+    /// DEBUG-only injection points (inert in release; only the `-PathivonDebug*`
+    /// hooks in `MyPathRootView` ever set them). `debugToday` overrides the
+    /// check-in card's "today" so a milestone window can be forced open for
+    /// screenshots; `debugTrendSeries` overrides the trend source with a seeded
+    /// series so the line renders without writing real check-in history.
+    var debugToday: Date? = nil
+    var debugTrendSeries: [MyPathCheckIn]? = nil
+    /// DEBUG screenshot aid: scrolls to a named module on appear ("trend" /
+    /// "checkin") so a below-the-fold module is captured. `xcrun simctl` can't
+    /// drive a scroll gesture headlessly. Inert in release.
+    var debugScrollTarget: String? = nil
 
     /// `MyPathMatch` isn't `Hashable` (its dimension/weight/source payloads
     /// aren't), so the drill-down push uses the codebase's `isPresented:`
@@ -35,6 +46,7 @@ struct MyPathDashboardView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: PDS.Space.xl) {
                     // MARK: Module 1 — path read + match meter (plan §6·1)
@@ -59,11 +71,33 @@ struct MyPathDashboardView: View {
                     // so it renders only on later dashboard visits (`isReveal == false`).
                     if !isReveal {
                         MyPathFieldPulseModule(session: session, cluster: read.anchor.cluster)
-                    }
 
-                    // Later slices insert here as ordered siblings, one line each:
-                    // MyPathTrendLineModule(...)   — Module 3, trend line (plan §6·3)
-                    // MyPathCheckInCard(...)       — Module 4, check-in card (plan §6·4)
+                        // MARK: Module 3 — trend line (plan §6·3)
+                        //
+                        // Same reveal-beat reasoning as field pulse: the trend is
+                        // a return-visit module, and a freshly-revealed path has no
+                        // check-ins yet anyway. Included only when there is a real
+                        // series to show — 0 points ⇒ omitted entirely (calm
+                        // density; no fake/placeholder chart, honest invariant).
+                        let trend = debugTrendSeries ?? session.myPathTrendSeries
+                        if MyPathTrendLineModule.presentation(for: trend) != .hidden {
+                            MyPathTrendLineModule(series: trend, animateDrawIn: debugTrendSeries == nil)
+                                .id("trend")
+                        }
+
+                        // MARK: Module 4 — check-in card (plan §6·4)
+                        //
+                        // Contextual: renders only inside an open, unanswered
+                        // milestone window (the card itself makes that call, and
+                        // returns nothing otherwise — no placeholder). Active
+                        // dashboard only; never part of the reveal beat.
+                        MyPathCheckInCard(
+                            session: session,
+                            today: debugToday ?? Date(),
+                            confidenceScale: confidenceScale
+                        )
+                        .id("checkin")
+                    }
 
                     honestyFootnote
                 }
@@ -71,6 +105,14 @@ struct MyPathDashboardView: View {
                 .padding(.top, PDS.Space.lg)
                 .padding(.bottom, PDS.Space.xxxl)
             }
+            .onAppear {
+                guard let target = debugScrollTarget else { return }
+                // A beat after mount so the ScrollView has laid out its content.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    withAnimation(.none) { proxy.scrollTo(target, anchor: .top) }
+                }
+            }
+            } // ScrollViewReader
 
             if let onDone {
                 VStack {
@@ -95,6 +137,14 @@ struct MyPathDashboardView: View {
     private func select(_ match: MyPathMatch) {
         selectedMatch = match
         showingMatchDetail = true
+    }
+
+    /// The confidence scale the check-in micro-interview reuses — pulled from the
+    /// live question pool so it's literally the interview's `confidence_level`
+    /// control, with a documented fallback when the pool is unavailable.
+    private var confidenceScale: MyPathScaleConfig {
+        session.myPathQuestionPool?.question(id: "confidence_level")?.scale
+            ?? MyPathCheckInCard.defaultConfidenceScale
     }
 
     private var honestyFootnote: some View {

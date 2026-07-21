@@ -22,6 +22,18 @@ struct MyPathRootView: View {
     /// screenshots of the S4-B dashboard without a real account/interview run.
     @State private var debugDashboardRead: MyPathRead?
     @State private var debugDashboardFirstName = ""
+    /// `-PathivonDebugMyPathCheckIn`: a date forced inside a milestone window so
+    /// the check-in card (module 4) surfaces for headless screenshots.
+    @State private var debugCheckInToday: Date?
+    /// `-PathivonDebugMyPathTrend`: a seeded trend series (module 3) so the line
+    /// renders — injected here, never written to the real check-in store.
+    @State private var debugTrendSeries: [MyPathCheckIn]?
+    /// `-PathivonDebugMyPathCheckInInterview`: renders the micro-interview inline
+    /// (mid-flow) for screenshots; submit/cancel are inert (no account mutation).
+    @State private var debugCheckInInterview = false
+    /// DEBUG screenshot aid: scrolls the dashboard to a below-the-fold module
+    /// ("trend" / "checkin") so it lands in the capture.
+    @State private var debugScrollTarget: String?
 
     var body: some View {
         Group {
@@ -33,13 +45,34 @@ struct MyPathRootView: View {
                 // tab states get.
                 MyPathInterviewView(viewModel: debugVM, session: session)
                     .padding(.top, topContentInset)
+            } else if debugCheckInInterview {
+                MyPathCheckInInterviewView(
+                    window: MyPathMilestoneCalendar().openWindow(on: MyPathDebugFixtures.openMilestoneWindowDate)
+                        ?? MyPathMilestoneWindow(
+                            kind: .semesterStart,
+                            windowID: "semester-start-fall-2026",
+                            displayName: "Start of semester",
+                            start: MyPathDebugFixtures.openMilestoneWindowDate,
+                            end: MyPathDebugFixtures.openMilestoneWindowDate
+                        ),
+                    confidenceScale: session.myPathQuestionPool?.question(id: "confidence_level")?.scale
+                        ?? MyPathCheckInCard.defaultConfidenceScale,
+                    onSubmit: { _ in },   // DEBUG: never mutate real account state
+                    onCancel: {},
+                    debugStartStep: 1,     // land on the "biggest concern" step, mid-flow
+                    debugConfidence: 75
+                )
+                .padding(.top, topContentInset)
             } else if let debugRead = debugDashboardRead {
                 MyPathDashboardView(
                     session: session,
                     read: debugRead,
                     firstName: debugDashboardFirstName,
                     anchorType: .major,
-                    isReveal: false
+                    isReveal: false,
+                    debugToday: debugCheckInToday,
+                    debugTrendSeries: debugTrendSeries,
+                    debugScrollTarget: debugScrollTarget
                 )
                 .padding(.top, topContentInset)
             } else {
@@ -161,6 +194,40 @@ struct MyPathRootView: View {
             let read = planner.read(base: .debugAutoLoginStudent, session: fixtureSession)
             debugDashboardRead = MyPathDebugFixtures.withoutCluster(read)
             debugDashboardFirstName = fixtureSession.firstName
+        } else if args.contains("-PathivonDebugMyPathCheckIn") {
+            // Active dashboard (module 4, plan §6·4) with "today" forced inside a
+            // real milestone window so the check-in card surfaces. The card's own
+            // `hasCheckedIn` gate reads the (empty, for a debug account) store, so
+            // this exercises the real visibility predicate — no mocked flag. The
+            // micro-interview is reachable from the rendered card; a real submit
+            // would append via `applyCheckIn`, but headless screenshots stop at
+            // the card, so no real history is written.
+            let fixtureSession = MyPathDebugFixtures.filledSession(strong: true)
+            let planner = MyPathInterviewPlanner(pool: pool, engine: session.myPathEngine, insights: session.explorePathInsights)
+            debugDashboardRead = planner.read(base: .debugAutoLoginStudent, session: fixtureSession)
+            debugDashboardFirstName = fixtureSession.firstName
+            debugCheckInToday = MyPathDebugFixtures.openMilestoneWindowDate
+            debugScrollTarget = "checkin"
+        } else if args.contains("-PathivonDebugMyPathTrend") {
+            // Active dashboard (module 3, plan §6·3) with a seeded 4-point trend
+            // series injected via `debugTrendSeries` (NOT written to the real
+            // check-in store), so the hand-drawn line renders for screenshots.
+            let fixtureSession = MyPathDebugFixtures.filledSession(strong: true)
+            let planner = MyPathInterviewPlanner(pool: pool, engine: session.myPathEngine, insights: session.explorePathInsights)
+            debugDashboardRead = planner.read(base: .debugAutoLoginStudent, session: fixtureSession)
+            debugDashboardFirstName = fixtureSession.firstName
+            debugTrendSeries = MyPathDebugFixtures.seededTrendSeries()
+            debugScrollTarget = "trend"
+        } else if args.contains("-PathivonDebugMyPathTrendSingle") {
+            // One-point trend → the honest sub-2-points state (no chart).
+            let fixtureSession = MyPathDebugFixtures.filledSession(strong: true)
+            let planner = MyPathInterviewPlanner(pool: pool, engine: session.myPathEngine, insights: session.explorePathInsights)
+            debugDashboardRead = planner.read(base: .debugAutoLoginStudent, session: fixtureSession)
+            debugDashboardFirstName = fixtureSession.firstName
+            debugTrendSeries = Array(MyPathDebugFixtures.seededTrendSeries().prefix(1))
+            debugScrollTarget = "trend"
+        } else if args.contains("-PathivonDebugMyPathCheckInInterview") {
+            debugCheckInInterview = true
         } else if args.contains("-PathivonDebugMyPathReveal") {
             present({ $0.debugForceReveal() }, session: MyPathDebugFixtures.filledSession(strong: true), stage: .question)
         } else if args.contains("-PathivonDebugMyPathRevealWeak") {
@@ -240,6 +307,32 @@ enum MyPathDebugFixtures {
                               "constraints_time_work", "resilience_select"]
         s.currentIndex = s.askedQuestionIDs.count - 1
         return s
+    }
+
+    /// A Gregorian date inside the semester-start window (never dropped by the
+    /// graduation/standing refinement), so the check-in card is forced open for
+    /// screenshots regardless of the debug account's standing/grad year.
+    static let openMilestoneWindowDate: Date = {
+        var comps = DateComponents()
+        comps.year = 2026; comps.month = 9; comps.day = 1; comps.hour = 12
+        return Calendar(identifier: .gregorian).date(from: comps) ?? .now
+    }()
+
+    /// A seeded 4-point trend series (one per window, rising confidence) for the
+    /// trend-line screenshot. Already one-point-per-window and chronological, so
+    /// it maps straight onto the module's series contract.
+    static func seededTrendSeries() -> [MyPathCheckIn] {
+        let cal = Calendar(identifier: .gregorian)
+        func date(_ y: Int, _ m: Int, _ d: Int) -> Date {
+            var c = DateComponents(); c.year = y; c.month = m; c.day = d; c.hour = 12
+            return cal.date(from: c) ?? .now
+        }
+        return [
+            MyPathCheckIn(windowID: "semester-start-fall-2025", takenAt: date(2025, 9, 1), confidence: 45, concern: .rightFit, change: .nothingMajor),
+            MyPathCheckIn(windowID: "registration-fall-2025", takenAt: date(2025, 11, 1), confidence: 55, concern: .workload, change: .gradesOrPerformance),
+            MyPathCheckIn(windowID: "registration-spring-2026", takenAt: date(2026, 4, 1), confidence: 68, concern: .competition, change: .advisorOrMentorInput),
+            MyPathCheckIn(windowID: "summer-midpoint-2026", takenAt: date(2026, 7, 10), confidence: 82, concern: .noneRightNow, change: nil)
+        ]
     }
 
     /// A session paused at a specific base question (for step screenshots).

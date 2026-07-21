@@ -51,6 +51,19 @@ struct MyPathMilestoneWindow: Equatable, Identifiable {
             }
         }
 
+        /// A terse label for the trend line's x-axis (plan §6·3), where full
+        /// display names would crowd. Deliberately compact.
+        var shortDisplayName: String {
+            switch self {
+            case .semesterStart:      return "Fall start"
+            case .registrationFall:   return "Fall reg."
+            case .semesterEndFall:    return "Fall end"
+            case .registrationSpring: return "Spring reg."
+            case .semesterEndSpring:  return "Spring end"
+            case .summerMidpoint:     return "Summer"
+            }
+        }
+
         /// Inclusive first day of the window (month, day).
         fileprivate var start: (month: Int, day: Int) {
             switch self {
@@ -104,6 +117,19 @@ struct MyPathMilestoneWindow: Equatable, Identifiable {
     /// Whether the window is open on `date`: `start <= date < end`.
     func contains(_ date: Date) -> Bool {
         date >= start && date < end
+    }
+
+    /// Resolve a stored `windowID` (`"<kind-slug>-<year>"`) back to its `Kind` by
+    /// matching the slug prefix. Deterministic; nil for an unrecognized id (the
+    /// trend line then falls back to a neutral label rather than crashing).
+    static func kind(forWindowID windowID: String) -> Kind? {
+        Kind.allCases.first { windowID.hasPrefix($0.slug + "-") }
+    }
+
+    /// The terse trend-axis label for a stored `windowID` (plan §6·3). Falls back
+    /// to a neutral "Check-in" for any id that doesn't resolve to a known kind.
+    static func shortLabel(forWindowID windowID: String) -> String {
+        kind(forWindowID: windowID)?.shortDisplayName ?? "Check-in"
     }
 }
 
