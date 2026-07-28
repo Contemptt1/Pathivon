@@ -58,23 +58,106 @@ final class StudentProfileSimAccessCodableTests: XCTestCase {
     }
 }
 
-/// The S5 entry-gating seam (`App/MyPathStore.swift`). This task only plumbs
-/// the `sim_access` flag end-to-end — it does not flip the gate. Until S5,
+/// The S5-A entry-gating seam (`App/MyPathStore.swift`). The gate machinery
+/// now exists (`MyPathAccess.gateActive`), but it stays off today — real only
+/// when `PaywallConfig.purchasesEnabled` is (currently `false`) — so
 /// `MyPathAccess.isInterviewEntryEnabled` must keep returning `true`
 /// unconditionally, including for a user with neither Plus nor `sim_access`.
+/// This is the "no lockout today" invariant; do not weaken these assertions
+/// without a corresponding founder-approved gate flip.
 final class MyPathAccessSeamTests: XCTestCase {
 
     func testEntryStaysOpenWithNeitherPlusNorSimAccess() {
         XCTAssertTrue(
             MyPathAccess.isInterviewEntryEnabled(plusEntitlement: false, simAccessFlag: false),
-            "Pre-S5, interview entry must remain open regardless of entitlement/grant state"
+            "Gate inactive by default, interview entry must remain open regardless of entitlement/grant state"
         )
     }
 
     func testEntryStaysOpenEvenWithBothGrantsPresent() {
         XCTAssertTrue(
             MyPathAccess.isInterviewEntryEnabled(plusEntitlement: true, simAccessFlag: true),
-            "The seam ignores its inputs until S5 flips the body — this documents that today's `true` isn't accidentally caused by the arguments"
+            "The gate is inactive today so the inputs don't matter either way — this documents that today's `true` isn't accidentally caused by the arguments"
+        )
+    }
+
+    func testGateIsInactiveByDefault() {
+        XCTAssertEqual(
+            MyPathAccess.gateActive,
+            PaywallConfig.purchasesEnabled,
+            "The gate must track purchasesEnabled exactly, mirroring PlusGate.limitsActive's discipline"
+        )
+        XCTAssertFalse(
+            MyPathAccess.gateActive,
+            "Purchases are dark, so the gate must be inactive — nobody may be locked out before there's a way to unlock"
+        )
+    }
+}
+
+/// Forced-active gate behavior via the test-only `gateActiveOverride`
+/// (never by flipping `PaywallConfig.purchasesEnabled` itself): fail-closed
+/// `plusEntitlement || simAccessFlag`, per plan §7·b/c.
+final class MyPathAccessForcedGateTests: XCTestCase {
+
+    func testForcedGateDeniesWithNeitherEntitlement() {
+        XCTAssertFalse(
+            MyPathAccess.isInterviewEntryEnabled(
+                plusEntitlement: false,
+                simAccessFlag: false,
+                gateActiveOverride: true
+            ),
+            "Active gate + no Plus + no sim_access must fail closed"
+        )
+    }
+
+    func testForcedGateGrantsWithPlusOnly() {
+        XCTAssertTrue(
+            MyPathAccess.isInterviewEntryEnabled(
+                plusEntitlement: true,
+                simAccessFlag: false,
+                gateActiveOverride: true
+            )
+        )
+    }
+
+    func testForcedGateGrantsWithSimAccessOnly() {
+        XCTAssertTrue(
+            MyPathAccess.isInterviewEntryEnabled(
+                plusEntitlement: false,
+                simAccessFlag: true,
+                gateActiveOverride: true
+            )
+        )
+    }
+
+    func testForcedGateGrantsWithBothEntitlements() {
+        XCTAssertTrue(
+            MyPathAccess.isInterviewEntryEnabled(
+                plusEntitlement: true,
+                simAccessFlag: true,
+                gateActiveOverride: true
+            )
+        )
+    }
+}
+
+/// `MyPathAccess.accessState` — the minimal accessor S5-B's teaser will branch
+/// on. Since the gate is inactive today, it must resolve `.granted` for
+/// everyone regardless of entitlement inputs.
+final class MyPathAccessStateTests: XCTestCase {
+
+    func testAccessStateGrantedWhenGateInactive() {
+        XCTAssertEqual(
+            MyPathAccess.accessState(plusEntitlement: false, simAccessFlag: false),
+            .granted,
+            "Gate inactive today — accessState must resolve granted for everyone, matching isInterviewEntryEnabled"
+        )
+    }
+
+    func testAccessStateGrantedWhenGateInactiveEvenWithGrants() {
+        XCTAssertEqual(
+            MyPathAccess.accessState(plusEntitlement: true, simAccessFlag: true),
+            .granted
         )
     }
 }

@@ -182,27 +182,80 @@ final class MyPathLocalStore {
     }
 }
 
-// MARK: - Entry gating seam (plan §7, S5)
+// MARK: - Entry gating seam (plan §7, S5-A)
 
 /// The single decision point for whether a user may start / hold a My Path
-/// interview. **S5 seam:** for now entry is open — no Plus gate, no `sim_access`
-/// check. Both inputs are now plumbed and live at the call sites (Ops-granted
-/// `sim_access` flag: `StudentProfile.simAccess`, read-only, fail-closed —
-/// see `SupabaseProfileService`; Plus entitlement: `SubscriptionService.shared
-/// .hasPlus`) — see `MyPathRootView`'s two call sites. This function still
-/// ignores both and returns `true` unconditionally: S5 flips the body to
-/// `plusEntitlement || simAccessFlag` (fail-closed), adds the teaser for users
-/// who fail it, and keeps these exact call sites. Everything that gates
-/// interview entry must route through here so S5 is a one-function change.
+/// interview. Honest-by-construction, mirroring `PlusGate.limitsActive`
+/// (App/SubscriptionService.swift) exactly: **the gate only turns real when
+/// purchases do.** `gateActive` defaults to `PaywallConfig.purchasesEnabled`
+/// (currently `false`), so `isInterviewEntryEnabled` stays open for every
+/// account today — the app must not lock a door nobody has a way to unlock,
+/// so none is raised. Deliberately flipping the gate on ahead of purchases
+/// (teaser rehearsal aside) is a founder decision, never a code default; this
+/// file does not do it on its own.
+///
+/// Once `gateActive` is true, access is fail-closed: `plusEntitlement ||
+/// simAccessFlag` (Ops-granted `sim_access`: `StudentProfile.simAccess`,
+/// read-only — see `SupabaseProfileService`; Plus entitlement:
+/// `SubscriptionService.shared.hasPlus`) — see `MyPathRootView`'s two call
+/// sites, unchanged since S4. Everything that gates interview entry must
+/// route through here so the gate stays a single seam.
 enum MyPathAccess {
-    /// Whether interview entry is currently enabled. Returns `true` today (open
-    /// access, pre-S5) regardless of the arguments passed in. Do not inline
-    /// this check — keep the seam single.
+    /// True when the My Path entry gate actually enforces. Mirrors
+    /// `PlusGate.limitsActive`'s discipline exactly: real only when purchases
+    /// are (`PaywallConfig.purchasesEnabled`).
+    static var gateActive: Bool {
+        #if DEBUG
+        // Teaser-rehearsal hook for S5-B screenshots (never ships: DEBUG-only,
+        // same convention as `-PathivonDebugSimulatePlusLimits`). Forces the
+        // gate on WITHOUT flipping `PaywallConfig.purchasesEnabled` and
+        // without mutating any real account state.
+        if ProcessInfo.processInfo.arguments.contains("-PathivonDebugMyPathTeaser") {
+            return true
+        }
+        #endif
+        return PaywallConfig.purchasesEnabled
+    }
+
+    /// The resolved access state for a My Path entry decision. `.teaser` is
+    /// the branch S5-B's sample-overlay screen will render against; with
+    /// `gateActive` false today this always resolves `.granted` for everyone.
+    enum AccessState: Equatable {
+        case granted
+        case teaser
+    }
+
+    static func accessState(plusEntitlement: Bool, simAccessFlag: Bool) -> AccessState {
+        isInterviewEntryEnabled(plusEntitlement: plusEntitlement, simAccessFlag: simAccessFlag)
+            ? .granted
+            : .teaser
+    }
+
+    /// Whether interview entry is currently enabled.
+    ///
+    /// - Gate inactive (today's default): always `true`, identical to
+    ///   pre-S5 behavior, regardless of the entitlement/grant inputs.
+    /// - Gate active: fail-closed `plusEntitlement || simAccessFlag`.
+    ///
+    /// `gateActiveOverride` exists only for tests — it lets a test force the
+    /// active branch deterministically without flipping the real default
+    /// (`PaywallConfig.purchasesEnabled`) or depending on process arguments.
+    /// Production call sites never pass it and get the real `gateActive`.
+    /// Do not inline this check anywhere — keep the seam single.
     static func isInterviewEntryEnabled(
         plusEntitlement: Bool = false,
-        simAccessFlag: Bool = false
+        simAccessFlag: Bool = false,
+        gateActiveOverride: Bool? = nil
     ) -> Bool {
-        // S5 will return `plusEntitlement || simAccessFlag`. Until then, open.
-        return true
+        guard gateActiveOverride ?? gateActive else { return true }
+        #if DEBUG
+        // The teaser-rehearsal hook simulates a non-granted user: even a real
+        // Plus/sim_access test account renders the no-access branch, so S5-B
+        // can be screenshotted without needing a genuinely ungranted account.
+        if gateActiveOverride == nil, ProcessInfo.processInfo.arguments.contains("-PathivonDebugMyPathTeaser") {
+            return false
+        }
+        #endif
+        return plusEntitlement || simAccessFlag
     }
 }

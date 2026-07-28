@@ -36,6 +36,13 @@ enum PlusEntitlements {
     /// sourced figure stay free on every tier — provenance is positioning,
     /// never a lock. (No deep-trail surface exists yet; nothing to gate.)
     static let deepEvidenceTrailRequiresPlus = true
+
+    /// My Path (plan §7·b) is conceptually a Plus feature — the full guided
+    /// interview + living dashboard is the paid tier's flagship surface. This
+    /// is a naming/documentation constant, not itself a switch: the actual
+    /// enforcement toggle is `MyPathAccess.gateActive` (App/MyPathStore.swift),
+    /// which mirrors `PlusGate.limitsActive` and stays off until purchases do.
+    static let myPathAccessRequiresPlus = true
 }
 
 /// Pure gating decisions for the free/paid seam. Honest by construction:
