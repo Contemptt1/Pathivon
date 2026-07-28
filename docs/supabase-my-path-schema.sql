@@ -96,10 +96,16 @@ create index if not exists user_my_path_archive_auth_user_id_idx
 -- sim_access flag (plan §7·c): founder-granted access to the full simulator
 -- pre-purchases, read (never written) by the iOS client. Lives on the profile
 -- row. S5 reads it: hasMyPathAccess = plusEntitlement || sim_access.
--- Fail-closed: absent/null ⇒ no access.
+--
+-- OWNED BY THE PATHIVONOPS MIGRATION, NOT THIS FILE:
+-- `PathivonOps/main/supabase/migrations/20260712000000_add_sim_access.sql`
+-- adds BOTH `sim_access` and `sim_access_granted_at` (+ column comments); the
+-- Ops grant console reads/writes `sim_access_granted_at`. Applying only the
+-- single-column version here would leave the Ops console missing a column, so
+-- this migration deliberately does NOT touch `sim_access` — apply the Ops
+-- migration for that. (The iOS client reads `sim_access` fail-closed and never
+-- writes it, so ordering between the two migrations is safe either way.)
 -- ----------------------------------------------------------------------------
-alter table public.user_profiles
-  add column if not exists sim_access boolean not null default false;
 
 -- ----------------------------------------------------------------------------
 -- updated_at triggers
