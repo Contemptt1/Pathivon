@@ -54,6 +54,7 @@ struct LoginView: View {
     @State private var acceptedPolicies = false
     @State private var activePolicy: PolicyDocumentKind?
     @FocusState private var focusedField: Field?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(session: AppSession) {
         self.session = session
@@ -121,9 +122,47 @@ struct LoginView: View {
         focusedField != nil
     }
 
+    private var birthdayPicker: some View {
+        DatePicker(
+            "Date of birth",
+            selection: Binding(
+                get: { dateOfBirth },
+                set: { dateOfBirth = $0; hasChosenBirthday = true }
+            ),
+            in: ...Date.now,
+            displayedComponents: .date
+        )
+        .datePickerStyle(.compact)
+    }
+
+    /// Trusted Voice / Creator entry. Shared by the default-size overlay and
+    /// the accessibility-size in-flow placement so both render identically.
+    private var nonStudentAuthButton: some View {
+        Button("Trying to post?") {
+            focusedField = nil
+            session.setAuthError(nil)
+            showingNonStudentAuth = true
+        }
+        .font(PDS.TypeScale.label)
+        .foregroundStyle(.secondary)
+        .accessibilityHint("Opens the Trusted Voice and Creator entry.")
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: PDS.Space.xxl) {
+                // Dynamic Type: "Trying to post?" is normally a topTrailing
+                // overlay floating in the header's margin. At accessibility
+                // sizes it grows to two lines and lands on top of the wordmark,
+                // so there it moves into the scroll flow instead. Below
+                // accessibility sizes it stays an overlay — layout unchanged.
+                if dynamicTypeSize.isAccessibilitySize, !isEditingForm {
+                    HStack {
+                        Spacer(minLength: 0)
+                        nonStudentAuthButton
+                    }
+                }
+
                 brandHeader
 
                 HStack {
@@ -149,18 +188,11 @@ struct LoginView: View {
         // Founder redesign (2026-07-12): quiet top-right entry for Trusted
         // Voices / Creators — the front-page form itself is General-User only.
         .overlay(alignment: .topTrailing) {
-            if !isEditingForm {
-                Button("Trying to post?") {
-                    focusedField = nil
-                    session.setAuthError(nil)
-                    showingNonStudentAuth = true
-                }
-                .font(PDS.TypeScale.label)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, PDS.Space.screenH)
-                .padding(.top, PDS.Space.md)
-                .accessibilityHint("Opens the Trusted Voice and Creator entry.")
-                .transition(.opacity)
+            if !isEditingForm, !dynamicTypeSize.isAccessibilitySize {
+                nonStudentAuthButton
+                    .padding(.horizontal, PDS.Space.screenH)
+                    .padding(.top, PDS.Space.md)
+                    .transition(.opacity)
             }
         }
         .onChange(of: focusedField) { _, newValue in
@@ -233,18 +265,27 @@ struct LoginView: View {
                 usernameSignupField
 
                 VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
-                    DatePicker(
-                        "Date of birth",
-                        selection: Binding(
-                            get: { dateOfBirth },
-                            set: { dateOfBirth = $0; hasChosenBirthday = true }
-                        ),
-                        in: ...Date.now,
-                        displayedComponents: .date
-                    )
-                    .datePickerStyle(.compact)
-                    .pdsField()
-                    .accessibilityLabel("Date of birth")
+                    // Dynamic Type: a `.compact` DatePicker keeps its wheel
+                    // control at a fixed width, so at accessibility sizes the
+                    // inline label is crushed into a one-character-per-line
+                    // column. There the label is lifted above the control
+                    // instead. Below accessibility sizes the inline label is
+                    // kept and the field is unchanged.
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text("Date of birth")
+                            .font(PDS.TypeScale.body)
+                            .foregroundStyle(AppPalette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        birthdayPicker
+                            .labelsHidden()
+                            .pdsField()
+                            .accessibilityLabel("Date of birth")
+                    } else {
+                        birthdayPicker
+                            .pdsField()
+                            .accessibilityLabel("Date of birth")
+                    }
 
                     if isUnderMinimum {
                         PDSInlineNote(

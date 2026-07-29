@@ -380,8 +380,8 @@ struct WelcomeInterstitialView: View {
             }
 
             Text("Welcome")
-                .font(.system(size: 40, weight: .semibold))
                 .tracking(0.5)
+                .font(PDSFont(size: 40, weight: .semibold, relativeTo: .largeTitle))
                 .foregroundStyle(inkColor)
                 .opacity(welcomeOpacity)
                 .accessibilityHidden(welcomeOpacity < 0.5)

@@ -13,6 +13,148 @@ import UIKit
 // rounded pill controls, big-number hierarchy, restrained accent (navy).
 // Cards only where grouping/interaction warrants it.
 
+// MARK: - Dynamic Type font token
+
+/// A type token: an exact design size paired with the Dynamic Type text style
+/// it scales along.
+///
+/// **Why this isn't just a `Font`.** SwiftUI has no
+/// `Font.system(size:relativeTo:)` — `relativeTo:` exists only on
+/// `Font.custom`, which would drag us off the system face. A bare
+/// `Font.system(size:)` is frozen at that point size and ignores the user's
+/// text-size setting entirely. So a token stores its metrics and resolves to a
+/// concrete `Font` inside a view modifier that can read the environment.
+///
+/// **The safety property.** `UIFontMetrics.scaledValue(for:)` returns its input
+/// unchanged at the default content size category, so every token renders at
+/// *exactly* its literal size for a user who has not changed Text Size.
+/// Converting a fixed `Font.system(size: 15)` to `PDSFont(size: 15, ...)` is a
+/// visual no-op at default settings, by construction.
+///
+/// **Why `\.dynamicTypeSize` and not the app-wide category.** Resolving through
+/// the environment means a `.dynamicTypeSize(...)` cap applied by an ancestor
+/// still clamps this text — the fixed-geometry caps elsewhere in the app keep
+/// working.
+struct PDSFont: Equatable {
+    var size: CGFloat
+    var weight: Font.Weight
+    var design: Font.Design
+    /// The stock text style whose growth curve this token follows.
+    var textStyle: Font.TextStyle
+
+    init(
+        size: CGFloat,
+        weight: Font.Weight = .regular,
+        design: Font.Design = .default,
+        relativeTo textStyle: Font.TextStyle
+    ) {
+        self.size = size
+        self.weight = weight
+        self.design = design
+        self.textStyle = textStyle
+    }
+
+    /// Same token at a different weight (mirrors `Font.weight(_:)`).
+    func weight(_ weight: Font.Weight) -> PDSFont {
+        var copy = self
+        copy.weight = weight
+        return copy
+    }
+
+    /// The non-scaling font, for the rare call site whose geometry is genuinely
+    /// fixed. Prefer letting the token scale and reflowing the layout instead.
+    var fixed: Font {
+        .system(size: size, weight: weight, design: design)
+    }
+
+    /// The concrete font for a given Dynamic Type size.
+    func resolved(for dynamicTypeSize: DynamicTypeSize) -> Font {
+        .system(
+            size: PDSFont.scaledSize(size, textStyle: textStyle, dynamicTypeSize: dynamicTypeSize),
+            weight: weight,
+            design: design
+        )
+    }
+
+    /// `size` scaled along `textStyle`'s curve for `dynamicTypeSize`.
+    /// Exposed for tests, which assert the tokens actually move.
+    static func scaledSize(
+        _ size: CGFloat,
+        textStyle: Font.TextStyle,
+        dynamicTypeSize: DynamicTypeSize
+    ) -> CGFloat {
+        UIFontMetrics(forTextStyle: uiTextStyle(for: textStyle))
+            .scaledValue(
+                for: size,
+                compatibleWith: UITraitCollection(
+                    preferredContentSizeCategory: contentSizeCategory(for: dynamicTypeSize)
+                )
+            )
+    }
+
+    static func uiTextStyle(for style: Font.TextStyle) -> UIFont.TextStyle {
+        switch style {
+        case .largeTitle: return .largeTitle
+        case .title: return .title1
+        case .title2: return .title2
+        case .title3: return .title3
+        case .headline: return .headline
+        case .subheadline: return .subheadline
+        case .body: return .body
+        case .callout: return .callout
+        case .footnote: return .footnote
+        case .caption: return .caption1
+        case .caption2: return .caption2
+        @unknown default: return .body
+        }
+    }
+
+    static func contentSizeCategory(for size: DynamicTypeSize) -> UIContentSizeCategory {
+        switch size {
+        case .xSmall: return .extraSmall
+        case .small: return .small
+        case .medium: return .medium
+        case .large: return .large
+        case .xLarge: return .extraLarge
+        case .xxLarge: return .extraExtraLarge
+        case .xxxLarge: return .extraExtraExtraLarge
+        case .accessibility1: return .accessibilityMedium
+        case .accessibility2: return .accessibilityLarge
+        case .accessibility3: return .accessibilityExtraLarge
+        case .accessibility4: return .accessibilityExtraExtraLarge
+        case .accessibility5: return .accessibilityExtraExtraExtraLarge
+        @unknown default: return .large
+        }
+    }
+}
+
+private struct PDSFontModifier: ViewModifier {
+    let token: PDSFont
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    // `ViewModifier` is `@MainActor`, which would make the memberwise init —
+    // and therefore the `font(_:)` overload below — main-actor isolated.
+    // SwiftUI's own `font(_:)` is `nonisolated`, and some `@ViewBuilder`
+    // closures (e.g. `PhotosPicker`'s label) are evaluated in a nonisolated
+    // context, so the overload has to match SwiftUI's isolation to be usable
+    // everywhere the built-in one is.
+    nonisolated init(token: PDSFont) {
+        self.token = token
+    }
+
+    func body(content: Content) -> some View {
+        content.font(token.resolved(for: dynamicTypeSize))
+    }
+}
+
+extension View {
+    /// Apply a Dynamic Type–aware PDS type token. Overloads `View.font(_:)` so
+    /// existing `.font(PDS.TypeScale.body)` call sites keep working verbatim.
+    nonisolated func font(_ token: PDSFont) -> some View {
+        modifier(PDSFontModifier(token: token))
+    }
+}
+
 enum PDS {
 
     // MARK: Spacing — 8pt foundation, 4pt half-steps where needed
@@ -59,21 +201,35 @@ enum PDS {
         static var expand: Animation { .easeInOut(duration: base) }
     }
 
-    // MARK: Type scale — system font, Dynamic Type friendly
+    // MARK: Type scale — system font, anchored to Dynamic Type text styles
+    //
+    // Every token is a `PDSFont`: an exact design size plus the text style
+    // whose growth curve it follows. The literal size is what renders at the
+    // *default* text size; the `relativeTo:` anchor is the style the token
+    // scales along when the user changes Text Size or turns on Larger
+    // Accessibility Sizes. Anchors are the stock style nearest the token's
+    // design size, so proportions between tokens stay stable as they scale.
+    //
+    // Do not replace these with bare `Font.system(size:)` — that pins text at a
+    // fixed point size and silently ignores the user's accessibility setting,
+    // which is exactly the bug this scale used to have.
     enum TypeScale {
         /// Big hero metric (e.g. composite score, dollar totals).
-        static let displayXL = Font.system(size: 40, weight: .bold, design: .default)
-        static let display = Font.system(size: 32, weight: .bold, design: .default)
-        static let screenTitle = Font.system(size: 26, weight: .semibold)
-        static let sectionTitle = Font.system(size: 19, weight: .semibold)
-        static let bodyStrong = Font.system(size: 15, weight: .semibold)
-        static let body = Font.system(size: 15, weight: .regular)
-        static let callout = Font.system(size: 14, weight: .regular)
-        static let label = Font.system(size: 12, weight: .semibold)
-        static let mono = Font.system(size: 15, weight: .semibold, design: .rounded)
+        static let displayXL = PDSFont(size: 40, weight: .bold, design: .default, relativeTo: .largeTitle)
+        static let display = PDSFont(size: 32, weight: .bold, design: .default, relativeTo: .title)
+        static let screenTitle = PDSFont(size: 26, weight: .semibold, relativeTo: .title2)
+        static let sectionTitle = PDSFont(size: 19, weight: .semibold, relativeTo: .title3)
+        static let bodyStrong = PDSFont(size: 15, weight: .semibold, relativeTo: .subheadline)
+        static let body = PDSFont(size: 15, weight: .regular, relativeTo: .subheadline)
+        /// 14 sits exactly between `.footnote` (13) and `.subheadline` (15);
+        /// anchored to `.subheadline` so secondary prose scales in step with
+        /// `body`/`bodyStrong` rather than drifting smaller than them.
+        static let callout = PDSFont(size: 14, weight: .regular, relativeTo: .subheadline)
+        static let label = PDSFont(size: 12, weight: .semibold, relativeTo: .caption)
+        static let mono = PDSFont(size: 15, weight: .semibold, design: .rounded, relativeTo: .subheadline)
         /// True monospace for evidence/proof text — sourced figures should
         /// read as data, not prose. (`mono` above is rounded, not monospaced.)
-        static let monoSmall = Font.system(size: 13, weight: .medium, design: .monospaced)
+        static let monoSmall = PDSFont(size: 13, weight: .medium, design: .monospaced, relativeTo: .footnote)
 
         /// Eyebrow tracking for uppercase labels.
         static let eyebrowTracking: CGFloat = 1.4
@@ -267,9 +423,23 @@ struct PDSSegmentedControl<Value: Hashable>: View {
     @Binding var selection: Value
     let title: (Value) -> String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Namespace private var ns
 
     var body: some View {
+        // Dynamic Type: at accessibility sizes the pill row can no longer fit
+        // the screen width, and squeezing it wraps labels mid-word ("Voice/s").
+        // Labels stay on one line and the row scrolls horizontally instead.
+        // Below accessibility sizes this is the original layout untouched, so
+        // default-size rendering is unchanged.
+        if dynamicTypeSize.isAccessibilitySize {
+            ScrollView(.horizontal, showsIndicators: false) { row }
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         HStack(spacing: PDS.Space.xs) {
             ForEach(options, id: \.self) { option in
                 let isSelected = option == selection
@@ -277,8 +447,10 @@ struct PDSSegmentedControl<Value: Hashable>: View {
                     selection = option
                 } label: {
                     Text(title(option))
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                        .font(PDSFont(size: 13, weight: isSelected ? .semibold : .medium, relativeTo: .footnote))
                         .foregroundStyle(isSelected ? AppPalette.ink : Color.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, PDS.Space.md)
                         .padding(.vertical, PDS.Space.sm)
                         .background {
@@ -309,7 +481,7 @@ struct PDSFilterPill: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(PDSFont(size: 13, weight: .medium, relativeTo: .footnote))
                 .foregroundStyle(isOn ? .white : AppPalette.ink)
                 .padding(.horizontal, PDS.Space.lg)
                 .padding(.vertical, PDS.Space.sm)
@@ -713,6 +885,12 @@ struct PDSStatusBadge: View {
                 .font(.system(size: 10, weight: .bold))
             Text(label)
                 .font(PDS.TypeScale.label)
+                // Dynamic Type: badge labels are single status words. Without
+                // this the enclosing row squeezes the capsule and the word
+                // breaks mid-token ("Approv/ed"). Refusing to compress lets the
+                // host row reflow around the badge instead.
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .foregroundStyle(color)
         .padding(.horizontal, PDS.Space.sm)
@@ -1069,57 +1247,90 @@ struct PDSSettingsRow: View {
     var isDestructive: Bool = false
     var action: (() -> Void)? = nil
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         Button {
             action?()
         } label: {
-            HStack(alignment: .top, spacing: PDS.Space.md) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(isDestructive ? PDS.Semantic.negative : AppPalette.navy)
-                    .frame(width: 24, height: 24)
-                    .padding(.top, 2)
-
-                VStack(alignment: .leading, spacing: PDS.Space.xxs) {
-                    Text(title)
-                        .font(PDS.TypeScale.bodyStrong)
-                        .foregroundStyle(isDestructive ? PDS.Semantic.negative : AppPalette.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(PDS.TypeScale.callout)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                HStack(spacing: PDS.Space.sm) {
-                    if let value, !value.isEmpty {
-                        if let badgeTone {
-                            PDSStatusBadge(label: value, tone: badgeTone)
-                        } else {
-                            Text(value)
-                                .font(PDS.TypeScale.callout)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+            Group {
+                // Dynamic Type: side-by-side text and trailing value stop
+                // fitting at accessibility sizes — the title clipped mid-word
+                // and status badges wrapped. The accessory drops onto its own
+                // line there. Below accessibility sizes this is the original
+                // single-row layout, unchanged.
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                        HStack(alignment: .top, spacing: PDS.Space.md) {
+                            icon
+                            textBlock
                         }
+                        accessory
+                            .padding(.leading, 24 + PDS.Space.md)
                     }
-
-                    if action != nil {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+                } else {
+                    HStack(alignment: .top, spacing: PDS.Space.md) {
+                        icon
+                        textBlock
+                        accessory
+                            .padding(.top, 2)
                     }
                 }
-                .padding(.top, 2)
             }
             .padding(.vertical, 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(action == nil)
+    }
+
+    private var icon: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(isDestructive ? PDS.Semantic.negative : AppPalette.navy)
+            .frame(width: 24, height: 24)
+            .padding(.top, 2)
+    }
+
+    private var textBlock: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.xxs) {
+            Text(title)
+                .font(PDS.TypeScale.bodyStrong)
+                .foregroundStyle(isDestructive ? PDS.Semantic.negative : AppPalette.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Lets the title take the height it needs instead of being
+                // clipped when it wraps at large text sizes.
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let subtitle {
+                Text(subtitle)
+                    .font(PDS.TypeScale.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var accessory: some View {
+        HStack(spacing: PDS.Space.sm) {
+            if let value, !value.isEmpty {
+                if let badgeTone {
+                    PDSStatusBadge(label: value, tone: badgeTone)
+                } else {
+                    Text(value)
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            if action != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
     }
 }
 
@@ -1384,8 +1595,14 @@ struct PDSFeedModeTabs<Value: Hashable>: View {
                 } label: {
                     VStack(spacing: PDS.Space.xs + 2) {
                         Text(title(option))
-                            .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                            .font(PDSFont(size: 15, weight: isSelected ? .semibold : .medium, relativeTo: .subheadline))
                             .foregroundStyle(isSelected ? foreground : foreground.opacity(0.6))
+                            // Dynamic Type: the tab row lives in fixed-height
+                            // top chrome, so a squeezed label truncated to
+                            // "Followi…". Refusing to compress keeps the words
+                            // whole; the row spacing below absorbs the width.
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
 
                         ZStack {
                             Capsule()

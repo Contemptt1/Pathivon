@@ -24,12 +24,26 @@ struct BaseAccountCompletionView: View {
     @State private var isSubmitting = false
     @State private var moderationMessage: String?
     @FocusState private var focusedField: Field?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(session: AppSession) {
         self.session = session
         _username = State(initialValue: session.profile.username)
         _dateOfBirth = State(initialValue: session.profile.dateOfBirth ?? Self.defaultBirthDate)
         _hasChosenBirthday = State(initialValue: session.profile.dateOfBirth != nil)
+    }
+
+    private var birthdayPicker: some View {
+        DatePicker(
+            "Date of birth",
+            selection: Binding(
+                get: { dateOfBirth },
+                set: { dateOfBirth = $0; hasChosenBirthday = true }
+            ),
+            in: ...Date.now,
+            displayedComponents: .date
+        )
+        .datePickerStyle(.compact)
     }
 
     private static let defaultBirthDate: Date = {
@@ -118,17 +132,25 @@ struct BaseAccountCompletionView: View {
                     .tracking(PDS.TypeScale.eyebrowTracking)
                     .foregroundStyle(.secondary)
 
-                DatePicker(
-                    "Date of birth",
-                    selection: Binding(
-                        get: { dateOfBirth },
-                        set: { dateOfBirth = $0; hasChosenBirthday = true }
-                    ),
-                    in: ...Date.now,
-                    displayedComponents: .date
-                )
-                .datePickerStyle(.compact)
-                .pdsField()
+                // Dynamic Type: a `.compact` DatePicker keeps its wheel control
+                // at a fixed width, so at accessibility sizes the inline label
+                // is crushed into a one-word-per-line column. There the label
+                // moves above the control. Below accessibility sizes the inline
+                // label is kept and the field is unchanged.
+                if dynamicTypeSize.isAccessibilitySize {
+                    Text("Date of birth")
+                        .font(PDS.TypeScale.body)
+                        .foregroundStyle(AppPalette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    birthdayPicker
+                        .labelsHidden()
+                        .pdsField()
+                        .accessibilityLabel("Date of birth")
+                } else {
+                    birthdayPicker
+                        .pdsField()
+                }
 
                 Text("Used only to confirm you're old enough to use Pathivon.")
                     .font(PDS.TypeScale.callout)

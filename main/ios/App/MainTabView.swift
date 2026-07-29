@@ -797,7 +797,7 @@ private struct StudentSidebarRow: View {
                     .frame(width: 24, height: 24)
 
                 Text(title)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(PDSFont(size: 18, weight: .semibold, relativeTo: .body))
                     .foregroundStyle(AppPalette.ink)
 
                 Spacer()
@@ -1013,7 +1013,7 @@ private struct StudentPlusView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Pathivon Plus")
-                    .font(.system(size: 32, weight: .bold))
+                    .font(PDSFont(size: 32, weight: .bold, relativeTo: .title))
                     .foregroundStyle(AppPalette.ink)
 
                 Text("Deeper evidence, more saved scenarios, richer comparisons, and stronger signal tracking across your path decisions.")
@@ -1055,7 +1055,7 @@ private struct StudentHelpCenterView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Help Center")
-                    .font(.system(size: 32, weight: .bold))
+                    .font(PDSFont(size: 32, weight: .bold, relativeTo: .title))
                     .foregroundStyle(AppPalette.ink)
 
                 VStack(spacing: 0) {

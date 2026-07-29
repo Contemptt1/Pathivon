@@ -22,6 +22,7 @@ struct FeedContentCard: View {
     @State private var showingReportSheet = false
     @State private var showingCreatorProfile = false
     @State private var showingPostInfo = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         // Twitter-style anatomy (founder spec 2026-07-06): the avatar forms a
@@ -103,56 +104,91 @@ struct FeedContentCard: View {
         }
     }
 
+    // Dynamic Type: name + Follow + timestamp + menu cannot share one row at
+    // accessibility sizes — the name truncated to "Pa…" and the Follow pill
+    // wrapped to three lines. There the row splits in two: identity and menu on
+    // top, Follow and timestamp beneath. Below accessibility sizes this is the
+    // original single row, unchanged.
     private var header: some View {
-        HStack(alignment: .top, spacing: PDS.Space.sm) {
-            if let creator = item.creator {
-                PreciseTapButton(interactionLocked: interactionLocked) {
-                    showingCreatorProfile = true
-                } label: {
-                    // Handle sits under the display name (founder spec).
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            Text(creator.displayName)
-                                .font(PDS.TypeScale.bodyStrong)
-                                .foregroundStyle(AppPalette.ink)
-                                .lineLimit(1)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                    HStack(alignment: .top, spacing: PDS.Space.sm) {
+                        identityBlock
+                        Spacer(minLength: PDS.Space.sm)
+                        postMenu
+                    }
 
-                            if creator.isVerified {
-                                Image(systemName: "checkmark.seal.fill")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(AppPalette.navy)
-                            }
-                        }
-
-                        Text("@\(creator.handle)")
-                            .font(PDS.TypeScale.callout)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: PDS.Space.sm) {
+                        followButton
+                        Spacer(minLength: PDS.Space.sm)
+                        timestampLabel
                     }
                 }
-
-                FollowBoxButton(
-                    isFollowing: session.isFollowingCreator(creator.id),
-                    interactionLocked: interactionLocked
-                ) {
-                    Task { await session.toggleCreatorFollow(creatorID: creator.id) }
-                }
             } else {
-                Text(item.post.sourceLabel)
-                    .font(PDS.TypeScale.bodyStrong)
-                    .foregroundStyle(AppPalette.ink)
-                    .lineLimit(1)
+                HStack(alignment: .top, spacing: PDS.Space.sm) {
+                    identityBlock
+                    followButton
+                    Spacer(minLength: PDS.Space.sm)
+                    timestampLabel
+                    postMenu
+                }
             }
-
-            Spacer(minLength: PDS.Space.sm)
-
-            Text(FeedPostDate.relativeLabel(for: item.post.publishedAt, fallback: item.post.timestampLabel))
-                .font(PDS.TypeScale.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            postMenu
         }
+    }
+
+    @ViewBuilder
+    private var identityBlock: some View {
+        if let creator = item.creator {
+            PreciseTapButton(interactionLocked: interactionLocked) {
+                showingCreatorProfile = true
+            } label: {
+                // Handle sits under the display name (founder spec).
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(creator.displayName)
+                            .font(PDS.TypeScale.bodyStrong)
+                            .foregroundStyle(AppPalette.ink)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+
+                        if creator.isVerified {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AppPalette.navy)
+                        }
+                    }
+
+                    Text("@\(creator.handle)")
+                        .font(PDS.TypeScale.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                }
+            }
+        } else {
+            Text(item.post.sourceLabel)
+                .font(PDS.TypeScale.bodyStrong)
+                .foregroundStyle(AppPalette.ink)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+        }
+    }
+
+    @ViewBuilder
+    private var followButton: some View {
+        if let creator = item.creator {
+            FollowBoxButton(
+                isFollowing: session.isFollowingCreator(creator.id),
+                interactionLocked: interactionLocked
+            ) {
+                Task { await session.toggleCreatorFollow(creatorID: creator.id) }
+            }
+        }
+    }
+
+    private var timestampLabel: some View {
+        Text(FeedPostDate.relativeLabel(for: item.post.publishedAt, fallback: item.post.timestampLabel))
+            .font(PDS.TypeScale.callout)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
     }
 
     private var postMenu: some View {
@@ -748,6 +784,10 @@ struct FollowBoxButton: View {
             Text(isFollowing ? "Following" : "Follow +")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(isFollowing ? AnyShapeStyle(.secondary) : AnyShapeStyle(AppPalette.navy))
+                // Dynamic Type: without this the pill is compressed by the
+                // header row and breaks mid-word ("Fol-/low/+").
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .overlay(

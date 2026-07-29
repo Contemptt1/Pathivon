@@ -14,6 +14,7 @@ struct ProfileView: View {
     @State private var activeSheet: ActiveSheet?
     @State private var activePolicy: PolicyDocumentKind?
     @State private var showingPublicProfile = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showingDataSources = false
     @State private var activeFollowList: FollowListPresentation?
     @State private var searchText = ""
@@ -135,19 +136,34 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: PDS.Space.md) {
                 decisionSnapshot
 
-                HStack(spacing: PDS.Space.sm + 2) {
-                    Button("Edit account") {
-                        activeSheet = .editAccount
+                // Dynamic Type: the two pills stop fitting side by side at
+                // accessibility sizes ("Preview public profile" clipped), so
+                // they stack there. Below accessibility sizes this is the
+                // original row, unchanged.
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: PDS.Space.sm + 2) {
+                        profileActionButtons
                     }
-                    .pdsButton(.secondary, fullWidth: false)
-
-                    Button("Preview public profile") {
-                        showingPublicProfile = true
+                } else {
+                    HStack(spacing: PDS.Space.sm + 2) {
+                        profileActionButtons
                     }
-                    .pdsButton(.ghost, fullWidth: false)
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var profileActionButtons: some View {
+        Button("Edit account") {
+            activeSheet = .editAccount
+        }
+        .pdsButton(.secondary, fullWidth: false)
+
+        Button("Preview public profile") {
+            showingPublicProfile = true
+        }
+        .pdsButton(.ghost, fullWidth: false)
     }
 
     @ViewBuilder

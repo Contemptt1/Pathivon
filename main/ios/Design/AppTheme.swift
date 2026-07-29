@@ -62,18 +62,31 @@ enum AppPalette {
     )
 }
 
+/// Legacy type tokens (pre-PDS screens still on this scale).
+///
+/// `sectionTitle` / `label` / `bodyStrong` were already stock text styles and
+/// already scaled — they are left exactly as they were, so their rendering is
+/// untouched. The three fixed-size tokens below are now `PDSFont` tokens: same
+/// literal size at the default text size, but they scale along a text style
+/// instead of ignoring the user's setting. Mixing `Font` and `PDSFont` here is
+/// fine — `View.font(_:)` has an overload for each.
 enum AppTypography {
-    static let heroTitle = Font.system(size: 34, weight: .bold)
-    static let screenTitle = Font.system(size: 30, weight: .semibold)
+    static let heroTitle = PDSFont(size: 34, weight: .bold, relativeTo: .largeTitle)
+    static let screenTitle = PDSFont(size: 30, weight: .semibold, relativeTo: .title)
     static let sectionTitle = Font.title3.weight(.semibold)
     static let label = Font.caption.weight(.semibold)
     static let bodyStrong = Font.subheadline.weight(.semibold)
 
-    static func onboardingTitle(compact: Bool, isEditing: Bool) -> Font {
-        .system(
-            size: isEditing ? 20 : (compact ? 24 : 28),
-            weight: .semibold
-        )
+    /// Anchors per branch to the stock style nearest that branch's size:
+    /// 20 → `.title3` (20, exact) · 24 → `.title2` (22) · 28 → `.title` (28,
+    /// exact).
+    static func onboardingTitle(compact: Bool, isEditing: Bool) -> PDSFont {
+        if isEditing {
+            return PDSFont(size: 20, weight: .semibold, relativeTo: .title3)
+        }
+        return compact
+            ? PDSFont(size: 24, weight: .semibold, relativeTo: .title2)
+            : PDSFont(size: 28, weight: .semibold, relativeTo: .title)
     }
 }
 

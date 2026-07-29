@@ -536,6 +536,12 @@ private struct ExploreTopicChip: View {
                 Text(title)
                     .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(isSelected ? AppPalette.navy : AppPalette.ink)
+                    // Dynamic Type: the chip row already scrolls horizontally,
+                    // but the trailing "+" button squeezed the last chip until
+                    // its label truncated ("Busines"). Refusing to compress
+                    // keeps topic names whole and lets the row scroll instead.
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 // Selected: the navy underline stretches across the full
                 // title width; unselected keeps the short quiet tick.
