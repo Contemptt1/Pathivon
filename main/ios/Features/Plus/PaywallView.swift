@@ -107,7 +107,7 @@ struct PaywallView: View {
             Text("Go deeper on every decision")
                 .font(PDS.TypeScale.display)
                 .foregroundStyle(AppPalette.ink)
-            Text("The recommendation engine stays free. Plus unlocks the layers around it — deeper comparisons, more saved scenarios, and the full evidence trail.")
+            Text("The recommendation engine stays free. Plus is your own guided read on it — a living dashboard, milestone check-ins, and a confidence trend you build over time.")
                 .font(PDS.TypeScale.body)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -117,27 +117,27 @@ struct PaywallView: View {
     private var featureList: some View {
         VStack(spacing: 0) {
             PDSDataRow(
-                title: "Richer compare mode",
-                subtitle: "Full tradeoff breakdowns between your primary and alternate paths.",
-                systemImage: "arrow.left.arrow.right"
+                title: "Your own read",
+                subtitle: "A guided interview about your path, scored by the same engine on the same cited data — reliable and explainable, not a black-box guess.",
+                systemImage: "person.crop.circle"
             )
             PDSDivider(inset: 40)
             PDSDataRow(
-                title: "Expanded saved history",
-                subtitle: "Keep every scenario, save, and snapshot — not just the latest.",
-                systemImage: "clock.arrow.circlepath"
+                title: "A dashboard that stays",
+                subtitle: "Your read lives on the Path Finder tab and updates as your field's data and your answers change.",
+                systemImage: "square.stack"
             )
             PDSDivider(inset: 40)
             PDSDataRow(
-                title: "Full evidence trail",
-                subtitle: "Every sourced figure with its citation, vintage, and caveats.",
-                systemImage: "checkmark.seal"
+                title: "Milestone check-ins",
+                subtitle: "A short check-in at the few points in the year when plans actually shift. Skipping one costs you nothing.",
+                systemImage: "calendar"
             )
             PDSDivider(inset: 40)
             PDSDataRow(
-                title: "Unlimited simulator runs",
-                subtitle: "Test as many path scenarios as you want, whenever plans shift.",
-                systemImage: "slider.horizontal.3"
+                title: "Your confidence trend",
+                subtitle: "Each check-in adds a point, so you can see how your confidence — your own sense of how sure you feel, not the match percentage — has moved over time.",
+                systemImage: "chart.line.uptrend.xyaxis"
             )
         }
     }
@@ -178,7 +178,7 @@ struct PaywallView: View {
                         planCard(option)
                     }
                 }
-                Text("Priced against the compare depth and evidence trail you've already seen in Explore Paths and Compare.")
+                Text("Priced against the guided read, the living dashboard, and the milestone check-ins on Path Finder.")
                     .font(PDS.TypeScale.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
