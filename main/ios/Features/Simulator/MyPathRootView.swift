@@ -94,6 +94,9 @@ struct MyPathRootView: View {
     @ViewBuilder private var content: some View {
         switch session.myPath.lifecycleState {
         case .active:
+            // Deliberately NOT access-branched. The S5 gate is on interview
+            // ENTRY (plan §7·b); a read the user already built stays theirs. We
+            // never replace someone's own committed read with a sample.
             if let read = session.currentMyPathRead() {
                 MyPathDashboardView(
                     session: session,
@@ -108,11 +111,22 @@ struct MyPathRootView: View {
                 emptyEntry
             }
         case .interviewing:
-            MyPathEmptyStateView(
-                topContentInset: topContentInset,
-                onStart: startOrResumeInterview,
-                isResuming: session.hasResumableMyPathInterview
-            )
+            // Same access branch as `.empty`: without access the resume CTA
+            // would be inert (`startOrResumeInterview` fail-closes), and a dead
+            // button is exactly the fake-lock feel §7·a rules out. Show the
+            // sample teaser instead.
+            if MyPathAccess.accessState(
+                plusEntitlement: SubscriptionService.shared.hasPlus,
+                simAccessFlag: session.profile.simAccess
+            ) == .teaser {
+                MyPathTeaserView(session: session, topContentInset: topContentInset)
+            } else {
+                MyPathEmptyStateView(
+                    topContentInset: topContentInset,
+                    onStart: startOrResumeInterview,
+                    isResuming: session.hasResumableMyPathInterview
+                )
+            }
         case .rebuilding:
             MyPathComputingView(message: "Rebuilding your path…")
                 .padding(.top, topContentInset)
@@ -121,16 +135,29 @@ struct MyPathRootView: View {
         }
     }
 
-    private var emptyEntry: some View {
-        let entryEnabled = MyPathAccess.isInterviewEntryEnabled(
+    /// The entry surface for an account with no committed path. With access,
+    /// the honest empty state + "Get started". WITHOUT access, the S5-B sample
+    /// teaser (plan §7·a) — a fully worked read for a labelled fictional
+    /// student, never a locked or blurred version of the user's own.
+    ///
+    /// `MyPathAccess.gateActive` is false today (it mirrors
+    /// `PaywallConfig.purchasesEnabled`), so `accessState` resolves `.granted`
+    /// for every real account and this branch is reachable only through the
+    /// DEBUG `-PathivonDebugMyPathTeaser` rehearsal hook. No real user loses
+    /// entry to anything because of this slice.
+    @ViewBuilder private var emptyEntry: some View {
+        switch MyPathAccess.accessState(
             plusEntitlement: SubscriptionService.shared.hasPlus,
             simAccessFlag: session.profile.simAccess
-        )
-        let start: (() -> Void)? = entryEnabled ? { startOrResumeInterview() } : nil
-        return MyPathEmptyStateView(
-            topContentInset: topContentInset,
-            onStart: start
-        )
+        ) {
+        case .granted:
+            MyPathEmptyStateView(
+                topContentInset: topContentInset,
+                onStart: { startOrResumeInterview() }
+            )
+        case .teaser:
+            MyPathTeaserView(session: session, topContentInset: topContentInset)
+        }
     }
 
     // MARK: Entry

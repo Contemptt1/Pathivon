@@ -38,6 +38,14 @@ struct MyPathReadModule: View {
     /// Called with the anchor or an alternative when tapped; the dashboard
     /// container owns the actual navigation.
     var onSelect: ((MyPathMatch) -> Void)? = nil
+    /// S5-B teaser (plan §7·a). When set, this module is rendering a FICTIONAL
+    /// sample student's read, and the second-person framing that is correct for
+    /// a real user ("if you stay in Finance…", "what you've told us") would
+    /// read as the viewer's own result. Setting the name rewrites those two
+    /// lines in the third person so the sample can never be mistaken for the
+    /// viewer's — the same words, about a named someone else. Everything else,
+    /// including the score and the engine's rationale, is untouched.
+    var sampleStudentName: String? = nil
 
     @State private var animatedPercent: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -64,7 +72,8 @@ struct MyPathReadModule: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: PDS.Space.xs) {
-            Text(isReveal ? (firstName.isEmpty ? "Your read is ready" : "\(firstName), here's your read") : "Path Finder")
+            Text(sampleStudentName.map { "SAMPLE READ — \($0.uppercased())" }
+                 ?? (isReveal ? (firstName.isEmpty ? "Your read is ready" : "\(firstName), here's your read") : "Path Finder"))
                 .font(PDS.TypeScale.label)
                 .tracking(PDS.TypeScale.eyebrowTracking)
                 .foregroundStyle(.secondary)
@@ -94,7 +103,7 @@ struct MyPathReadModule: View {
                         .foregroundStyle(AppPalette.ink)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Based on what you've told us and our cited data.")
+                    Text(provenanceLine)
                         .font(PDS.TypeScale.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -145,15 +154,31 @@ struct MyPathReadModule: View {
         return "Stay Path"
     }
 
+    /// Who the conditional headline is about: the viewer, or (in the S5-B
+    /// teaser) the named fictional sample student.
+    private var subject: String { sampleStudentName ?? "you" }
+    private func verb(_ base: String, thirdPerson: String) -> String {
+        sampleStudentName == nil ? base : thirdPerson
+    }
+
     private var conditionalHeadline: String {
         if pathLabel == "Stay Path" {
-            return "If you stay in \(anchor.label), here's how it lines up."
+            return "If \(subject) \(verb("stay", thirdPerson: "stays")) in \(anchor.label), here's how it lines up."
         }
         if let top = read.alternatives.first {
-            let verb = pathLabel == "Add Path" ? "add" : "switch to"
-            return "If you \(verb) \(top.label), the read is stronger."
+            let base = pathLabel == "Add Path" ? "add" : "switch to"
+            let third = pathLabel == "Add Path" ? "adds" : "switches to"
+            return "If \(subject) \(verb(base, thirdPerson: third)) \(top.label), the read is stronger."
         }
-        return "If you stay in \(anchor.label), here's how it lines up."
+        return "If \(subject) \(verb("stay", thirdPerson: "stays")) in \(anchor.label), here's how it lines up."
+    }
+
+    /// The provenance line under the meter — whose answers produced this score.
+    private var provenanceLine: String {
+        guard let sampleStudentName else {
+            return "Based on what you've told us and our cited data."
+        }
+        return "Based on what \(sampleStudentName) told us and our cited data."
     }
 
     // MARK: Rationale
@@ -164,6 +189,14 @@ struct MyPathReadModule: View {
                 Text("Why this read")
                     .font(PDS.TypeScale.bodyStrong)
                     .foregroundStyle(AppPalette.ink)
+                // The engine writes its rationale in the second person. In the
+                // sample that "you" is the fictional student, so say so plainly
+                // rather than leaving the reader to infer it.
+                if let sampleStudentName {
+                    Text("Below, “you” means \(sampleStudentName).")
+                        .font(PDS.TypeScale.label)
+                        .foregroundStyle(.secondary)
+                }
                 ForEach(Array(anchor.rationale.prefix(4).enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .top, spacing: PDS.Space.sm) {
                         Image(systemName: "circle.fill")

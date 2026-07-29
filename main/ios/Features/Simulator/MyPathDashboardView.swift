@@ -36,6 +36,24 @@ struct MyPathDashboardView: View {
     /// "checkin") so a below-the-fold module is captured. `xcrun simctl` can't
     /// drive a scroll gesture headlessly. Inert in release.
     var debugScrollTarget: String? = nil
+    /// S5-B teaser (plan §7·a). When true this dashboard is rendering a
+    /// FICTIONAL sample student's read, not the viewer's, so the two modules
+    /// sourced from the *viewer's* live account — the trend line (module 3) and
+    /// the check-in card (module 4) — are omitted. Mixing the viewer's real
+    /// check-in history into a sample frame would be exactly the kind of
+    /// ambiguity §7·a forbids, and the sample student has no check-in history
+    /// of her own to show. Module 1 (the read) and module 2 (field pulse, real
+    /// cited data for the sample's field) render normally — the point of the
+    /// teaser is that it looks like the real thing, because it is. Setting the
+    /// name also switches Module 1's second-person copy into the third person
+    /// (see `MyPathReadModule.sampleStudentName`), so no line in the sample
+    /// ever addresses the viewer as though the read were theirs.
+    var sampleStudentName: String? = nil
+    private var sampleMode: Bool { sampleStudentName != nil }
+    /// Optional content appended below the modules, inside the same scroll.
+    /// Used by the teaser to place the Plus ledger *under* the worked sample
+    /// (plan §7·a) without forking this container.
+    var footer: AnyView? = nil
 
     /// `MyPathMatch` isn't `Hashable` (its dimension/weight/source payloads
     /// aren't), so the drill-down push uses the codebase's `isPresented:`
@@ -56,7 +74,8 @@ struct MyPathDashboardView: View {
                         anchorType: anchorType,
                         isReveal: isReveal,
                         meterFillTrigger: meterFillTrigger,
-                        onSelect: { select($0) }
+                        onSelect: { select($0) },
+                        sampleStudentName: sampleStudentName
                     )
 
                     // MARK: Module 2 — field pulse (plan §6·2)
@@ -71,7 +90,9 @@ struct MyPathDashboardView: View {
                     // so it renders only on later dashboard visits (`isReveal == false`).
                     if !isReveal {
                         MyPathFieldPulseModule(session: session, cluster: read.anchor.cluster)
+                    }
 
+                    if !isReveal && !sampleMode {
                         // MARK: Module 3 — trend line (plan §6·3)
                         //
                         // Same reveal-beat reasoning as field pulse: the trend is
@@ -100,6 +121,10 @@ struct MyPathDashboardView: View {
                     }
 
                     honestyFootnote
+
+                    if let footer {
+                        footer
+                    }
                 }
                 .padding(.horizontal, PDS.Space.screenH)
                 .padding(.top, PDS.Space.lg)
