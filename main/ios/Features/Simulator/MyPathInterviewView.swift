@@ -107,8 +107,15 @@ struct MyPathDisclosureView: View {
                 HStack {
                     Spacer()
                     Button(action: onClose) {
-                        Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary).padding(10)
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            // S6-A (hit target): 15pt glyph + 10pt padding is a
+                            // ~35pt target; 44×44pt minimum.
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Close")
                 }
                 .padding(.horizontal, PDS.Space.sm)
@@ -246,6 +253,12 @@ struct MyPathComputeRevealStage: View {
                     meterFillTrigger: meterArmed,
                     onDone: onFinished
                 )
+                // S6-A: the read is mounted UNDER an opaque splash for the whole
+                // compute + lock-in beat. Visually it's hidden; without this it
+                // stayed in the accessibility tree, so VoiceOver could read out
+                // the match % while the user is still looking at the spinner —
+                // the reveal happening early, and only for blind users.
+                .accessibilityHidden(showSplash)
             }
 
             if showSplash {
@@ -253,6 +266,9 @@ struct MyPathComputeRevealStage: View {
                     splashOverlay(in: geo.size)
                 }
                 .ignoresSafeArea()
+                // Keep focus on the splash for the duration of the beat.
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
             }
         }
         .task { startIfNeeded() }
@@ -566,6 +582,15 @@ struct MyPathQuestionView: View {
                     isSelected: isSelected,
                     isMulti: true,
                     action: { toggleMulti(option.value) },
+                    // S6-A: the star lives inside the row's own Button label, so
+                    // VoiceOver flattens it away. Offer it as a custom action on
+                    // the row instead — same handler, reachable without sight.
+                    trailingAccessibilityActionName: (question.marksPrimary == true && isSelected)
+                        ? (primaryGoal == option.value ? "Top priority" : "Mark as top priority")
+                        : nil,
+                    trailingAccessibilityAction: (question.marksPrimary == true && isSelected)
+                        ? { primaryGoal = option.value }
+                        : nil,
                     trailing: {
                         if question.marksPrimary == true, isSelected {
                             Button {
@@ -574,9 +599,13 @@ struct MyPathQuestionView: View {
                                 Image(systemName: primaryGoal == option.value ? "star.fill" : "star")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(primaryGoal == option.value ? AppPalette.navy : Color.secondary)
+                                    // S6-A (hit target): a bare 15pt glyph is a
+                                    // ~17pt target. 44×44pt minimum.
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(primaryGoal == option.value ? "Top priority" : "Mark as top priority")
+                            .accessibilityHidden(true)
                         }
                     }
                 )

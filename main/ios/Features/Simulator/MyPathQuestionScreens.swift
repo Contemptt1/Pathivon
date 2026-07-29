@@ -22,19 +22,28 @@ struct MyPathProgressHeader: View {
                     .font(PDS.TypeScale.label)
                     .tracking(PDS.TypeScale.eyebrowTracking)
                     .foregroundStyle(.secondary)
-                Spacer()
+                    // S6-A: wrap rather than squeeze the close button off-screen.
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: PDS.Space.sm)
                 if let onAbandon {
                     Button(action: onAbandon) {
                         Image(systemName: "xmark")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .padding(6)
+                            // S6-A (hit target): a 13pt glyph with 6pt padding is
+                            // a ~25pt target — well under the 44×44pt minimum.
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Close interview")
                 }
             }
 
             HStack(spacing: PDS.Space.sm) {
+                // Decorative; `PathivonDialInMark` hides itself from the
+                // accessibility tree internally (PathivonLogoKit) — verified, so
+                // the S5 dial-in mark did not disturb this header's semantics.
                 PathivonDialInMark(size: PathivonPathFinderMotion.headerMarkSize, progress: progress)
                     .animation(
                         reduceMotion ? nil : .snappy(duration: PathivonPathFinderMotion.tickSpringResponse),
@@ -53,7 +62,26 @@ struct MyPathProgressHeader: View {
                 .animation(reduceMotion ? nil : PDS.Motion.reveal, value: progress)
                 .accessibilityElement()
                 .accessibilityLabel("Progress toward a confident read")
+                // S6-A: the bar had a label but no value, so VoiceOver conveyed
+                // that progress exists and nothing about how much — while a
+                // sighted user reads the fill at a glance. The value is
+                // deliberately COARSE, not a percentage: plan §5 hides the exact
+                // number until the reveal, and a spoken "62 percent" would leak
+                // what the bar itself never shows. This is parity, not a leak.
+                .accessibilityValue(Self.coarseProgressDescription(progress))
             }
+        }
+    }
+
+    /// Qualitative progress, matched to what the bar communicates visually.
+    /// Pure + `static` so it is unit-tested rather than eyeballed.
+    static func coarseProgressDescription(_ progress: Double) -> String {
+        switch min(max(progress, 0), 1) {
+        case ..<0.05:  return "Just started"
+        case ..<0.35:  return "Early on"
+        case ..<0.65:  return "About halfway"
+        case ..<0.95:  return "Most of the way"
+        default:       return "Nearly there"
         }
     }
 }
@@ -128,14 +156,35 @@ struct MyPathSelectableRow<Trailing: View>: View {
     let isSelected: Bool
     var isMulti: Bool = true
     let action: () -> Void
+    /// S6-A. A control placed in `trailing` is nested inside this row's own
+    /// `Button` label, so VoiceOver flattens the row to a single element and the
+    /// nested button becomes unreachable — the "mark as top priority" star was
+    /// a dead end without sight. Callers that put a real control in `trailing`
+    /// pass its name + handler here and it is offered as a VoiceOver custom
+    /// action on the row instead. Purely additive: rows without a trailing
+    /// control are unchanged.
+    var trailingAccessibilityActionName: String? = nil
+    var trailingAccessibilityAction: (() -> Void)? = nil
     @ViewBuilder var trailing: () -> Trailing
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if let name = trailingAccessibilityActionName, let trailingAction = trailingAccessibilityAction {
+            rowButton.accessibilityAction(named: Text(name), trailingAction)
+        } else {
+            rowButton
+        }
+    }
+
+    private var rowButton: some View {
         Button(action: action) {
             HStack(spacing: PDS.Space.md) {
                 Image(systemName: symbol)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(isSelected ? AppPalette.navy : Color.secondary.opacity(0.7))
+                    // The checkbox/radio state is carried by the `.isSelected`
+                    // trait below; letting VoiceOver also derive a name from the
+                    // SF Symbol just doubles it up.
+                    .accessibilityHidden(true)
                 Text(label)
                     .font(PDS.TypeScale.body)
                     .foregroundStyle(AppPalette.ink)
@@ -168,7 +217,15 @@ struct MyPathSelectableRow<Trailing: View>: View {
 
 extension MyPathSelectableRow where Trailing == EmptyView {
     init(label: String, isSelected: Bool, isMulti: Bool = true, action: @escaping () -> Void) {
-        self.init(label: label, isSelected: isSelected, isMulti: isMulti, action: action, trailing: { EmptyView() })
+        self.init(
+            label: label,
+            isSelected: isSelected,
+            isMulti: isMulti,
+            action: action,
+            trailingAccessibilityActionName: nil,
+            trailingAccessibilityAction: nil,
+            trailing: { EmptyView() }
+        )
     }
 }
 
@@ -204,18 +261,43 @@ struct MyPathScaleControl: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(step) out of \(config.max)")
+                    .accessibilityLabel(Self.stepAccessibilityLabel(step: step, config: config))
                     .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 }
             }
-            HStack {
+            // S6-A (hit target): 14pt of vertical padding around a 13pt glyph is
+            // ~41pt — just under the 44×44pt minimum at the default text size.
+            .frame(minHeight: 44)
+
+            // S6-A: `Text` + `Spacer` + `Text` truncated both scale anchors at
+            // accessibility sizes ("Not sure yet" → "Not su…"). Give each half
+            // the row and let them wrap.
+            HStack(alignment: .top, spacing: PDS.Space.sm) {
                 Text(config.lowLabel)
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(config.highLabel)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .font(PDS.TypeScale.label)
             .foregroundStyle(.secondary)
+            // The endpoints are spoken as part of each step's own label; as
+            // standalone elements they'd just be two orphaned fragments.
+            .accessibilityHidden(true)
         }
+    }
+
+    /// Spoken label for one step of the scale (S6-A). The glyphs (○ ◔ ◑ ◕ ●)
+    /// carry no meaning to a screen reader, and a bare "0 out of 100" doesn't
+    /// say which end is which — so the endpoints name themselves. Pure +
+    /// `static` so it's unit-tested.
+    static func stepAccessibilityLabel(step: Int, config: MyPathScaleConfig) -> String {
+        let base = "\(step) out of \(config.max)"
+        if step == config.min { return "\(base), \(config.lowLabel)" }
+        if step == config.max { return "\(base), \(config.highLabel)" }
+        return base
     }
 
     private func shortLabel(for step: Int) -> String {

@@ -91,12 +91,23 @@ struct MyPathReadModule: View {
             VStack(spacing: PDS.Space.lg) {
                 MyPathMatchMeter(
                     percent: Int(animatedPercent.rounded()),
-                    tier: anchor.tier
+                    tier: anchor.tier,
+                    sampleStudentName: sampleStudentName
                 )
                 VStack(spacing: PDS.Space.sm) {
-                    HStack(spacing: PDS.Space.sm) {
-                        PDSStatusBadge(label: "\(anchor.tier.title) match", tone: badgeTone)
-                        pathLabelChip
+                    // S6-A: two capsules side by side overflow the card at
+                    // accessibility text sizes; stack them instead of letting
+                    // either truncate. `ViewThatFits` keeps the default layout
+                    // untouched and only reflows when it genuinely doesn't fit.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: PDS.Space.sm) {
+                            PDSStatusBadge(label: "\(anchor.tier.title) match", tone: badgeTone)
+                            pathLabelChip
+                        }
+                        VStack(spacing: PDS.Space.sm) {
+                            PDSStatusBadge(label: "\(anchor.tier.title) match", tone: badgeTone)
+                            pathLabelChip
+                        }
                     }
                     Text(conditionalHeadline)
                         .font(PDS.TypeScale.sectionTitle)
@@ -107,14 +118,17 @@ struct MyPathReadModule: View {
                         .font(PDS.TypeScale.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                     if onSelect != nil {
                         HStack(spacing: 4) {
                             Text("See the full read")
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 10, weight: .semibold))
+                                .accessibilityHidden(true)
                         }
                         .font(PDS.TypeScale.label)
                         .foregroundStyle(AppPalette.navy)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -122,7 +136,17 @@ struct MyPathReadModule: View {
             .contentShape(Rectangle())
         }
         .onTapGesture { onSelect?(anchor) }
+        // S6-A: the whole card is ONE tap target, so it has to be one
+        // accessibility element too. `.accessibilityAddTraits(.isButton)` alone
+        // (the previous code) put the trait on a container whose children were
+        // still separate elements, so VoiceOver never offered the activation —
+        // the anchor's drill-down was unreachable without sight. Combining also
+        // means the meter's sample-framed label is read as part of the same
+        // breath as the headline, which is exactly the honesty guarantee the
+        // teaser needs.
+        .accessibilityElement(children: onSelect != nil ? .combine : .contain)
         .accessibilityAddTraits(onSelect != nil ? .isButton : [])
+        .accessibilityHint(onSelect != nil ? "Opens the full read behind this number" : "")
     }
 
     private var badgeTone: PDSStatusBadge.Tone {
@@ -258,23 +282,25 @@ struct MyPathReadModule: View {
                 Button {
                     onSelect?(alt)
                 } label: {
-                    HStack(spacing: PDS.Space.md) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(alt.label)
-                                .font(PDS.TypeScale.bodyStrong)
-                                .foregroundStyle(AppPalette.ink)
-                            Text("\(alt.tier.title) match")
-                                .font(PDS.TypeScale.label)
-                                .foregroundStyle(.secondary)
+                    // S6-A: at accessibility text sizes the label + percentage +
+                    // chevron can't share a row without the label truncating, so
+                    // the percentage drops to its own line. `ViewThatFits` leaves
+                    // the default layout byte-identical and only reflows when the
+                    // row genuinely overflows.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: PDS.Space.md) {
+                            alternativeTitle(alt)
+                            Spacer()
+                            alternativePercent(alt)
+                            alternativeChevron
                         }
-                        Spacer()
-                        Text("\(alt.matchPercent)%")
-                            .font(PDS.TypeScale.mono)
-                            .foregroundStyle(tierColor(alt.tier))
-                        if onSelect != nil {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.tertiary)
+                        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+                            alternativeTitle(alt)
+                            HStack(spacing: PDS.Space.md) {
+                                alternativePercent(alt)
+                                Spacer()
+                                alternativeChevron
+                            }
                         }
                     }
                     .padding(.horizontal, PDS.Space.lg)
@@ -288,7 +314,43 @@ struct MyPathReadModule: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // S6-A: read as one button — "Finance, moderate match, 62 percent" —
+                // instead of three fragments, and say the percent as a word so
+                // VoiceOver doesn't render "%" inconsistently.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(alt.label), \(alt.tier.title) match, \(alt.matchPercent) percent")
+                .accessibilityAddTraits(.isButton)
             }
+        }
+    }
+
+    private func alternativeTitle(_ alt: MyPathMatch) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(alt.label)
+                .font(PDS.TypeScale.bodyStrong)
+                .foregroundStyle(AppPalette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(alt.tier.title) match")
+                .font(PDS.TypeScale.label)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func alternativePercent(_ alt: MyPathMatch) -> some View {
+        Text("\(alt.matchPercent)%")
+            .font(PDS.TypeScale.mono)
+            .foregroundStyle(tierColor(alt.tier))
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    @ViewBuilder private var alternativeChevron: some View {
+        if onSelect != nil {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
     }
 
@@ -318,6 +380,29 @@ struct MyPathReadModule: View {
 struct MyPathMatchMeter: View {
     let percent: Int
     let tier: MatchTier
+    /// S6-A (accessibility). When this meter is showing a FICTIONAL sample
+    /// student's score (the S5-B teaser), the sample framing must be carried in
+    /// the meter's OWN VoiceOver label — not only in the pinned banner above it.
+    /// A sighted user cannot look at the number without the "SAMPLE" banner in
+    /// frame; a VoiceOver user can land directly on this element via the rotor,
+    /// a direct-touch drag, or by resuming focus mid-screen. Same failure mode
+    /// as the second-person bug caught in S5-B: whatever makes the sample
+    /// unmistakable visually has to be unmistakable in the accessibility tree.
+    var sampleStudentName: String? = nil
+
+    /// S6-A (Dynamic Type). The ring is a fixed-geometry gauge — a circle with a
+    /// number centred in it cannot reflow — so instead of capping Dynamic Type
+    /// the ring itself GROWS with it, clamped at 240pt so it still fits inside
+    /// the card gutters on the narrowest supported device (320pt wide screen,
+    /// 2 × 20pt screen gutter, 2 × 16pt card padding ⇒ 248pt of usable width).
+    /// The number then shrinks-to-fit inside whatever ring we ended up with, so
+    /// the digits are never clipped by the stroke. No `.dynamicTypeSize(...max)`
+    /// anywhere — at AX5 this reads noticeably larger than at the default size.
+    @ScaledMetric(relativeTo: .largeTitle) private var scaledDiameter: CGFloat = 168
+    private var diameter: CGFloat { min(max(scaledDiameter, 168), 240) }
+    /// Stroke inset the centred text has to clear on both sides (ring stroke +
+    /// breathing room), so `minimumScaleFactor` has a real box to fit into.
+    private let textInset: CGFloat = 24
 
     var body: some View {
         ZStack {
@@ -332,14 +417,29 @@ struct MyPathMatchMeter: View {
                     .font(PDS.TypeScale.displayXL)
                     .foregroundStyle(AppPalette.ink)
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
                 Text("match")
                     .font(PDS.TypeScale.label)
                     .tracking(PDS.TypeScale.eyebrowTracking)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
+            .padding(.horizontal, textInset)
         }
-        .frame(width: 168, height: 168)
+        .frame(width: diameter, height: diameter)
         .accessibilityElement()
-        .accessibilityLabel("\(tier.title) match, \(percent) percent")
+        .accessibilityLabel(
+            Self.accessibilityLabel(percent: percent, tier: tier, sampleStudentName: sampleStudentName)
+        )
+    }
+
+    /// Pure, testable label composition (S6-A). Kept `static` so the sample
+    /// framing is covered by a unit test rather than only by inspection.
+    static func accessibilityLabel(percent: Int, tier: MatchTier, sampleStudentName: String?) -> String {
+        let core = "\(tier.title) match, \(percent) percent"
+        guard let name = sampleStudentName, !name.isEmpty else { return core }
+        return "Sample. \(core). This is \(name)'s score — a made-up student — not yours."
     }
 }

@@ -115,7 +115,23 @@ struct MyPathTrendLineModule: View {
             PDSCard {
                 VStack(alignment: .leading, spacing: PDS.Space.sm) {
                     MyPathTrendChart(points: points, animateDrawIn: animateDrawIn)
-                        .frame(height: 172)
+                        .frame(height: chartHeight)
+                    // S6-A (Dynamic Type): a hand-drawn polyline can't reflow —
+                    // its in-plot labels live at fixed x-positions, so past a
+                    // point they'd collide however large the canvas gets. Rather
+                    // than let a low-vision user lose the numbers, the series is
+                    // ALSO written out as ordinary, fully-scaling text once the
+                    // reader is at an accessibility size. Same data, same honest
+                    // framing, no chart required to read it.
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(MyPathTrendLineModule.accessibilitySummary(for: points))
+                            .font(PDS.TypeScale.callout)
+                            .foregroundStyle(AppPalette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                            // The chart above already carries this exact string
+                            // as its VoiceOver value; don't say it twice.
+                            .accessibilityHidden(true)
+                    }
                     Text("Self-reported confidence, 0 (not sure) to 100 (very sure). Not the match % — this is only how you've said you feel.")
                         .font(PDS.TypeScale.label)
                         .foregroundStyle(.secondary)
@@ -124,7 +140,58 @@ struct MyPathTrendLineModule: View {
             }
         }
     }
-}
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The plot canvas grows with Dynamic Type so the scaled in-plot labels have
+    /// somewhere to go, clamped so the chart never eats a whole screen.
+    @ScaledMetric(relativeTo: .caption) private var scaledChartHeight: CGFloat = 172
+    private var chartHeight: CGFloat { min(max(scaledChartHeight, 172), 260) }
+
+    /// The series in words (S6-A). Pure and `static` so it is unit-tested rather
+    /// than trusted: this string IS the chart for a VoiceOver user, and it is
+    /// also what a low-vision user reads at accessibility text sizes.
+    ///
+    /// Honest framing is baked in, not decoration: every number is named as
+    /// self-reported confidence "out of 100", and the word "match" never appears
+    /// — a check-in moves this line and nothing else. Abbreviated in-plot window
+    /// labels ("Fall reg.") are expanded to their full names here, because a
+    /// screen reader pronouncing "reg." is not a label.
+    static func accessibilitySummary(for points: [MyPathCheckIn]) -> String {
+        let values = points.map { max(0, min(100, $0.confidence ?? 0)) }
+        guard let first = values.first, let last = values.last else {
+            return "No check-ins recorded yet."
+        }
+
+        let count = points.count
+        let plural = count == 1 ? "check-in" : "check-ins"
+        var parts = ["\(count) \(plural), self-reported confidence out of 100."]
+
+        parts.append(
+            zip(points, values)
+                .map { "\(longLabel(for: $0.0.windowID)): \($0.1)" }
+                .joined(separator: ". ")
+                + "."
+        )
+
+        let delta = last - first
+        if delta > 0 {
+            parts.append("Up \(delta) since the first check-in.")
+        } else if delta < 0 {
+            parts.append("Down \(-delta) since the first check-in.")
+        } else {
+            parts.append("Unchanged since the first check-in.")
+        }
+
+        return parts.joined(separator: " ")
+    }
+
+    /// Full milestone name for spoken/large-type output, falling back to the
+    /// in-plot short label (and then to a generic term) so this can never
+    /// produce an empty or misleading name.
+    private static func longLabel(for windowID: String) -> String {
+        MyPathMilestoneWindow.kind(forWindowID: windowID)?.displayName
+            ?? MyPathMilestoneWindow.shortLabel(forWindowID: windowID)
+    }}
 
 // MARK: - Hand-drawn polyline (plan §6·3)
 //
@@ -141,18 +208,35 @@ private struct MyPathTrendChart: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawProgress: CGFloat = 0
 
-    private let leftGutter: CGFloat = 26
-    private let topInset: CGFloat = 18
-    private let labelBand: CGFloat = 30
+    /// S6-A: the axis gutter and the label band have to grow with the type they
+    /// contain, or the scaled "0 / 50 / 100" and window labels get clipped by
+    /// the plot edges.
+    @ScaledMetric(relativeTo: .caption) private var scaledLeftGutter: CGFloat = 26
+    @ScaledMetric(relativeTo: .caption) private var scaledTopInset: CGFloat = 18
+    @ScaledMetric(relativeTo: .caption) private var scaledLabelBand: CGFloat = 30
+    @ScaledMetric(relativeTo: .caption) private var valueLabelLift: CGFloat = 14
     private let sideInset: CGFloat = 10
+
+    /// The gutters grow with the type they hold, but are CAPPED: past these
+    /// values they stop buying legibility and start stealing plot width, which
+    /// squeezes the window labels into each other — trading one Dynamic Type
+    /// problem for another. Caps are on chart chrome only; no text is capped.
+    private var leftGutter: CGFloat { min(scaledLeftGutter, 40) }
+    private var topInset: CGFloat { min(scaledTopInset, 28) }
+    private var labelBand: CGFloat { min(scaledLabelBand, 48) }
 
     var body: some View {
         GeometryReader { geo in
             chart(in: geo.size)
         }
+        // S6-A (honesty-critical). A `Path` polyline is literally invisible to
+        // VoiceOver — without this the whole module would read as an unlabeled
+        // blank. One element carrying the full series in words, framed exactly
+        // the way the visible caption frames it: SELF-REPORTED confidence, never
+        // the engine's match %. The two must never be conflated, in any modality.
         .accessibilityElement()
-        .accessibilityLabel("Self-reported confidence trend")
-        .accessibilityValue(accessibilitySummary)
+        .accessibilityLabel("Confidence trend chart. Self-reported, not the match percentage.")
+        .accessibilityValue(MyPathTrendLineModule.accessibilitySummary(for: points))
     }
 
     /// All geometry math lives in this plain method (not a ViewBuilder closure),
@@ -163,12 +247,36 @@ private struct MyPathTrendChart: View {
         let plotBottom = size.height - labelBand
         let plotLeft = leftGutter
         let plotRight = size.width - sideInset
-        let laneWidth = (plotRight - plotLeft) / CGFloat(max(points.count, 1)) + 24
+        // S6-A: the lane is derived from the ACTUAL spacing between markers, less
+        // a gutter — the previous `span / count + 24` produced lanes exactly as
+        // wide as the spacing, so neighbouring labels sat flush against each
+        // other with no visible gap ("Spring reg.Summer").
+        let markerSpacing = points.count > 1
+            ? (plotRight - plotLeft) / CGFloat(points.count - 1)
+            : max(plotRight - plotLeft, 1)
+        let laneWidth = max(markerSpacing - PDS.Space.sm, 36)
 
         let xs: [CGFloat] = points.indices.map { index in
             guard points.count > 1 else { return (plotLeft + plotRight) / 2 }
             let t = CGFloat(index) / CGFloat(points.count - 1)
             return plotLeft + (plotRight - plotLeft) * t
+        }
+        // S6-A: a window label is centred on its point, so the FIRST and LAST
+        // labels hung half a lane past the plot and were clipped by the card
+        // edge ("Summer" lost its tail). Standard charting answer: anchor the
+        // outer labels to the plot edge (leading / trailing) instead of centring
+        // them, and centre only the interior ones. That keeps every label inside
+        // the canvas without pulling it off its own marker into its neighbour —
+        // which is what a naive centre-clamp does.
+        func labelAlignment(_ index: Int) -> Alignment {
+            if index == 0 { return .leading }
+            if index == points.count - 1 { return .trailing }
+            return .center
+        }
+        func labelX(_ index: Int) -> CGFloat {
+            if index == 0 { return plotLeft + laneWidth / 2 }
+            if index == points.count - 1 { return plotRight - laneWidth / 2 }
+            return xs[index]
         }
         let ys: [CGFloat] = points.map { point in
             let clamped = min(100, max(0, CGFloat(point.confidence ?? 0)))
@@ -195,16 +303,24 @@ private struct MyPathTrendChart: View {
                 Text("\(point.confidence ?? 0)")
                     .font(PDS.TypeScale.label)
                     .foregroundStyle(AppPalette.ink)
+                    .lineLimit(1)
                     .fixedSize()
-                    .position(x: xs[index], y: max(plotTop - 6, ys[index] - 14))
+                    // S6-A: the lift above the marker scales with the type, so a
+                    // large value label doesn't sit on top of its own point.
+                    .position(x: xs[index], y: max(topInset * 0.4, ys[index] - valueLabelLift))
 
                 Text(MyPathMilestoneWindow.shortLabel(forWindowID: point.windowID))
                     .font(PDS.TypeScale.label)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .fixedSize()
-                    .frame(width: laneWidth)
-                    .position(x: xs[index], y: plotBottom + labelBand / 2)
+                    // S6-A: was `.fixedSize()`, which refuses to shrink — at
+                    // accessibility sizes adjacent window labels overlapped into
+                    // an unreadable smear. Shrink-to-fit inside the lane instead;
+                    // the full names are spoken by the accessibility summary and
+                    // written out in the accessibility-size text ledger below.
+                    .minimumScaleFactor(0.6)
+                    .frame(width: laneWidth, alignment: labelAlignment(index))
+                    .position(x: labelX(index), y: plotBottom + labelBand / 2)
             }
         }
         .onAppear {
@@ -229,8 +345,13 @@ private struct MyPathTrendChart: View {
 
                 Text("\(level)")
                     .font(PDS.TypeScale.label)
-                    .foregroundStyle(.tertiary)
-                    .position(x: plotLeft - 13, y: ly)
+                    // S6-A (contrast): `.tertiary` is ~2.2:1 on the card in light
+                    // mode — well under WCAG AA for text this size. These are
+                    // real axis values, not decoration, so they get `.secondary`
+                    // (~5.7:1). Decorative glyphs elsewhere keep `.tertiary`.
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .position(x: plotLeft / 2, y: ly)
             }
         }
     }
@@ -248,9 +369,5 @@ private struct MyPathTrendChart: View {
         }
     }
 
-    private var accessibilitySummary: String {
-        points
-            .map { "\(MyPathMilestoneWindow.shortLabel(forWindowID: $0.windowID)): \($0.confidence ?? 0)" }
-            .joined(separator: ", ")
-    }
+
 }

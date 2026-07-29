@@ -243,17 +243,31 @@ struct MyPathAlternativeDetailView: View {
 
     private var meterSummaryCard: some View {
         PDSCard {
-            HStack(spacing: PDS.Space.lg) {
-                MyPathMatchMeter(percent: match.matchPercent, tier: match.tier)
-                VStack(alignment: .leading, spacing: PDS.Space.sm) {
-                    PDSStatusBadge(label: "\(match.tier.title) match", tone: badgeTone)
-                    Text("If you look closely at \(match.label), here's the full read behind the number — not a command, just the data.")
-                        .font(PDS.TypeScale.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            // S6-A: at accessibility text sizes a 240pt meter beside a wrapping
+            // paragraph leaves the copy a few characters wide. Stack them
+            // instead. `ViewThatFits` keeps the default side-by-side layout
+            // exactly as shipped and only reflows when it truly doesn't fit.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PDS.Space.lg) {
+                    MyPathMatchMeter(percent: match.matchPercent, tier: match.tier)
+                    meterSummaryCopy
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: PDS.Space.lg) {
+                    MyPathMatchMeter(percent: match.matchPercent, tier: match.tier)
+                    meterSummaryCopy
+                }
             }
+        }
+    }
+
+    private var meterSummaryCopy: some View {
+        VStack(alignment: .leading, spacing: PDS.Space.sm) {
+            PDSStatusBadge(label: "\(match.tier.title) match", tone: badgeTone)
+            Text("If you look closely at \(match.label), here's the full read behind the number — not a command, just the data.")
+                .font(PDS.TypeScale.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -23,6 +23,7 @@ struct MyPathFieldPulseModule: View {
 
     @State private var selectedPost: DashboardContentPost?
     @State private var showingDetail = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var updates: [DashboardContentPost] {
         Self.relevantUpdates(cluster: cluster, posts: session.dashboardPosts)
@@ -63,16 +64,21 @@ struct MyPathFieldPulseModule: View {
                     Text(post.headline)
                         .font(PDS.TypeScale.bodyStrong)
                         .foregroundStyle(AppPalette.ink)
-                        .lineLimit(2)
+                        // S6-A: 2 lines is right for the calm compact idiom at
+                        // ordinary sizes, but at accessibility sizes it clipped
+                        // most headlines mid-word. Let it run longer there.
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 5 : 2)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("\(post.sourceLabel) • \(post.timestampLabel)")
                         .font(PDS.TypeScale.label)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: PDS.Space.sm)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, PDS.Space.lg)
             .padding(.vertical, PDS.Space.md)
@@ -111,10 +117,11 @@ struct MyPathFieldPulseModule: View {
     // `PDSEmptyState` (that component's icon + title + message is sized for a
     // whole screen going empty, not one module inside a living companion).
     private var emptyState: some View {
-        HStack(spacing: PDS.Space.sm) {
+        HStack(alignment: .top, spacing: PDS.Space.sm) {
             Image(systemName: "leaf")
                 .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
             Text("A quiet week in your field. Check back soon.")
                 .font(PDS.TypeScale.callout)
                 .foregroundStyle(.secondary)

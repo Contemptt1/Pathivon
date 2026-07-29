@@ -94,22 +94,22 @@ struct MyPathTeaserView: View {
     // above the match meter.
     private func sampleBanner(_ persona: MyPathSamplePersona) -> some View {
         VStack(alignment: .leading, spacing: PDS.Space.xs) {
-            HStack(spacing: PDS.Space.sm) {
-                Text("SAMPLE")
-                    .font(PDS.TypeScale.label)
-                    .tracking(PDS.TypeScale.eyebrowTracking)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(
-                        Capsule().fill(AppPalette.navy)
-                    )
-                Text("\(persona.name) · \(persona.fieldLabel) · \(persona.standing)")
-                    .font(PDS.TypeScale.bodyStrong)
-                    .foregroundStyle(AppPalette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
+            // S6-A (Dynamic Type): the badge and the "who" line shared one row
+            // with `lineLimit(1)`, so at accessibility sizes the student's name,
+            // field and standing truncated to an ellipsis — the exact words that
+            // make the sample framing legible were the first thing to go. They
+            // now stack and wrap rather than truncate. `ViewThatFits` leaves the
+            // shipped single-row layout untouched at ordinary sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PDS.Space.sm) {
+                    sampleBadge
+                    sampleWhoLine(persona)
+                    Spacer(minLength: 0)
+                }
+                VStack(alignment: .leading, spacing: PDS.Space.xs) {
+                    sampleBadge
+                    sampleWhoLine(persona)
+                }
             }
             // Pronoun-free on purpose — the cast isn't all one gender, and the
             // name doing the work is what makes the framing unmistakable.
@@ -129,6 +129,33 @@ struct MyPathTeaserView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Sample read for \(persona.name), a fictional \(persona.standing.lowercased()) studying \(persona.fieldLabel). Not your result.")
+        // S6-A: mark it a header so it also appears in VoiceOver's heading
+        // rotor, and pin it to the front of the traversal order. It is the first
+        // child of the outer VStack already, but sort priority makes that
+        // explicit rather than incidental — the framing has to be the first
+        // thing announced on this screen, ahead of any number below it.
+        .accessibilityAddTraits(.isHeader)
+        .accessibilitySortPriority(1)
+    }
+
+    private var sampleBadge: some View {
+        Text("SAMPLE")
+            .font(PDS.TypeScale.label)
+            .tracking(PDS.TypeScale.eyebrowTracking)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(
+                Capsule().fill(AppPalette.navy)
+            )
+    }
+
+    private func sampleWhoLine(_ persona: MyPathSamplePersona) -> some View {
+        Text("\(persona.name) · \(persona.fieldLabel) · \(persona.standing)")
+            .font(PDS.TypeScale.bodyStrong)
+            .foregroundStyle(AppPalette.ink)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: The Plus ledger + entry point (below the sample)

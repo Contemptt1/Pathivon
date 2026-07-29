@@ -60,6 +60,9 @@ struct MyPathCheckInCard: View {
                         .font(PDS.TypeScale.label)
                         .tracking(PDS.TypeScale.eyebrowTracking)
                         .foregroundStyle(.secondary)
+                        // S6-A: wrap instead of shoving the dismiss button off
+                        // the card at accessibility text sizes.
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: PDS.Space.sm)
                     Button {
                         dismissedThisSession = true
@@ -67,12 +70,25 @@ struct MyPathCheckInCard: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .padding(6)
+                            // S6-A (hit target): 12pt glyph + 6pt padding was a
+                            // ~24pt target. 44×44pt minimum — and this is the
+                            // affordance the honest-psychology invariant depends
+                            // on (skipping must be genuinely easy), so it is the
+                            // last control that should be hard to hit.
+                            // Glyph pinned to the top of its 44pt box so it still
+                            // sits on the eyebrow's line rather than dropping
+                            // half a row below it.
+                            .frame(minWidth: 44, minHeight: 44, alignment: .top)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Dismiss check-in")
+                    .accessibilityHint("Hides this card until your next visit. Skipping costs you nothing.")
                 }
+                // The 44pt button is taller than the eyebrow it sits beside;
+                // pull the extra height back out so the card doesn't gain a
+                // visible gap under the header.
+                .padding(.bottom, -18)
 
                 Text(window.displayName)
                     .font(PDS.TypeScale.sectionTitle)
@@ -228,6 +244,8 @@ struct MyPathCheckInInterviewView: View {
                         .frame(width: index == step ? 18 : 6, height: 6)
                 }
             }
+            // Fixed-size dots are a pure progress graphic, not text — they
+            // intentionally don't scale; the step count is spoken instead.
             .accessibilityElement()
             .accessibilityLabel("Step \(step + 1) of \(totalSteps)")
 
