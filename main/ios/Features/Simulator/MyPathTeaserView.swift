@@ -166,7 +166,10 @@ struct MyPathTeaserView: View {
                 PDSDivider(inset: 40)
                 PDSDataRow(
                     title: "Your confidence trend",
-                    subtitle: "Each check-in adds a point, so you can see how your read has moved over time.",
+                    // Claims review 2026-07-29: "confidence," not "read" — a
+                    // check-in never moves the match %, and the trend module's
+                    // own caption ("your words, not the match number") says so.
+                    subtitle: "Each check-in adds a point, so you can see how your confidence has moved over time.",
                     systemImage: "chart.line.uptrend.xyaxis"
                 )
             }
